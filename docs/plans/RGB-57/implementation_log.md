@@ -72,3 +72,41 @@ Los `_rsc` de `/projects` que aparecen como `requestfailed` son prefetches abort
 - El visor 3D no se pudo ejercitar: `/projects/PRY-EJ-004/phase/3` en modo `dev` muestra la vista previa de fase (formulario deshabilitado), no el visor WebGL.
 - Sin API real, no se verificó ninguna pantalla con datos de la API cargados (solo su estado de error).
 - No se probó el flujo OAuth real de Google ni el despliegue en Vercel.
+
+## Juez
+
+Fecha: 2026-12-03. Node 22.11.0 (`/usr/local/bin`), npm 10.9.0.
+
+**Veredicto: APROBADO.** Sin bloqueantes.
+
+### Evidencia propia
+
+1. **Versiones.** `git diff main...HEAD -- frontend/package.json`: solo `next` y `eslint-config-next` de `^16.4.2` a `^16.4.6`. El diff de `frontend/package-lock.json` toca solo las entradas `node_modules/next`, `node_modules/eslint-config-next`, `node_modules/@next/env`, `node_modules/@next/eslint-plugin-next` y los ocho `@next/swc-*`, todos a `16.4.6` (además de los rangos del paquete raíz); ningún otro paquete cambia y no aparece ningún 16.5.x. `npm ls`: `next@16.4.6`, `eslint-config-next@16.4.6`, `@next/env@16.4.6`. Cumple el criterio 1.
+2. **Auditoría.** `npm audit --omit=dev`: `found 0 vulnerabilities`. Cumple el criterio 2.
+3. **Tests y build.** jest: 127 suites, 2842 tests en verde. `next build` (cabecera «Next.js 16.4.6 (Turbopack)»): termina y lista todas las rutas; 0 apariciones de `SecurityFatalError` en la salida. Lint y typecheck los dan en verde Desarrollador y Tester; no los repetí. Cumple el criterio 3.
+4. **Pantallazos.** Revisados `login-supabase-light`, `projects-dark`, `plan-and-timing-light`, `phase3-viewer-3d-dark` y `portfolio-light`: maquetación, tokens de color de ambos temas, navegación lateral y estados de error controlados correctos, sin páginas de error de Next. `home-*` y `portfolio-*` son idénticos porque `/` redirige a `/portfolio` (esperado). Cumple el criterio 4.
+5. **Cambios de código.** Fuera de `docs/` solo cambian `frontend/package.json` y `frontend/package-lock.json`. Sin código ni tests tocados.
+
+### Lockfile, CI y Vercel
+
+CI (`.github/workflows/ci.yml`) hace `npm ci` en `frontend/` con Node 22, que instala exactamente lo del lockfile (16.4.6) y falla si no cuadra con `package.json`. Vercel (Root Directory `frontend`, sin `vercel.json`) instala con npm respetando el lockfile, que satisface `^16.4.6`, así que no sube a 16.5.x. Mantener `^` es coherente con el resto de dependencias de framework (`react`, `react-dom`); fijar sin `^` solo protegería frente a un `npm update` o una regeneración del lockfile, que ya resolvería 16.5.0 (pasó en el primer intento del Desarrollador). No lo considero bloqueante; queda como seguimiento opcional.
+
+### Texto más estrecho en `/login`
+
+Comparados `RGB-56/screenshots/login-light-1280.png` y `RGB-57/screenshots/login-supabase-light-1280.png`: misma maquetación, mismas posiciones de caja y botón, mismos glifos de Inter; el título y el texto secundario ocupan entre un 1 y un 1,5 % menos de ancho. No es una regresión de la actualización:
+
+- `frontend/app/layout.tsx` carga Inter y Newsreader con `next/font/google` (autoalojadas en el build) y `globals.css` usa `--font-sans: var(--font-inter), system-ui, sans-serif`. Ni el layout ni los estilos cambian en esta rama.
+- Las fuentes generadas por el build de 16.4.6 son Inter «Version 4.001» con solo el eje `wght` (comprobado con fontTools en `.next/static/media`), es decir, Inter real y no la fuente de reserva.
+- RGB-56 capturó con Chromium de Playwright y RGB-57 con el Chrome del sistema: el rasterizado y el hinting del texto cambian entre navegadores. Ya hay variaciones así entre tareas anteriores (p. ej. `RGB-11/screenshots/project-PRY-EJ-001-plan-and-timing-light.png` muestra un espaciado claramente más ancho que las capturas actuales).
+
+### Riesgo de lo no verificado
+
+- **Visor 3D:** bajo. `three` no cambia, el visor es código de cliente y una versión de parche de Next no toca WebGL. La suite de jest lo cubre con sus tests y el build compila la ruta. Conviene una mirada rápida en la vista previa de Vercel con un proyecto en fase actual 3.
+- **Pantallas con datos de la API real:** bajo. Las pantallas renderizan y muestran su error controlado sin API; la obtención de datos (servidor con token desde cookies, cliente con `fetch`) no depende de cambios de esta versión de parche. El riesgo restante está en el `proxy` y la sesión de Supabase, que conviene probar entrando una vez en la vista previa de Vercel antes de mergear o justo después.
+
+### Seguimientos (no bloqueantes)
+
+1. Probar en la vista previa de Vercel: login con Google, Cartera con datos y el visor 3D de un proyecto en fase 3.
+2. Opcional: fijar `next` y `eslint-config-next` a `16.4.6` sin `^`, o anotar en `docs/` que no se use `npm update` hasta la tarea de 16.5.
+3. Hacer las capturas siempre con el mismo navegador (Chromium de Playwright o Chrome del sistema) para que las comparaciones entre tareas sean fiables.
+4. Tarea aparte para Next 16.5.x.
