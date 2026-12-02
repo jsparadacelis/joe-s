@@ -35,3 +35,26 @@ Verificado con el build real (`next build` + `next start -p 3456`) en modo `supa
   - Con la respuesta simulada 204 (la página no navega) el botón queda `Redirigiendo a Google…`, `disabled` y `aria-busy="true"`.
 - No verificable: el selector real de cuentas de Google (requiere cuenta y red reales); la evidencia es la URL generada.
 - Pantallazos (`docs/plans/RGB-56/screenshots/`): `login-light-1280.png`, `login-dark-1280.png`, `login-light-mobile-390.png`, `login-dark-mobile-390.png`, `login-error-notice-light-1280.png`, `login-redirecting-light-1280.png`.
+
+### Juez
+
+**Veredicto: APROBADO.** Sin bloqueantes.
+
+Evidencia propia (2026-12-02):
+
+- **Criterio 1.** `frontend/components/auth/LoginForm.tsx` llama a `signInWithOAuth({ provider: "google", options: { redirectTo: callbackUrl, queryParams: GOOGLE_OAUTH_QUERY_PARAMS } })` con `GOOGLE_OAUTH_QUERY_PARAMS = { prompt: "select_account" }`; `redirectTo` no cambia. El tipo `AuthClient` de `frontend/lib/auth.ts` se amplía solo con `queryParams?: Record<string, string>`.
+- **Criterio 2.** `__tests__/lib/supabase-oauth-url.test.ts` pasa: la URL de `AuthClient` (auth-js 2.118.0, la misma versión que usa `@supabase/supabase-js` 2.118.0 bajo `@supabase/ssr`) lleva `provider=google`, `prompt=select_account` y `redirect_to` intacto. Lo confirma la URL interceptada por el Tester con el build real.
+- **Criterio 3.** El diff de producción son 2 archivos y 9 líneas; ningún texto, estado ni aviso cambia. Los 19 tests de `LoginForm` (pendiente, error, teclado, avisos `?error=`) siguen verdes, y los pantallazos (normal, «Redirigiendo a Google…», aviso `not_invited`, claro/oscuro, 1280/390) se ven como antes.
+- **Criterio 4.** `lint`: 0 errores (3 avisos preexistentes). `typecheck`: limpio. `jest`: 127 suites, 2842 tests en verde. `build`: compila y genera las 8 páginas; la primera ejecución salió con 1 por `SecurityFatalError` y el reintento con 0.
+- **TDD.** En un worktree temporal de `26436e1`, `LoginForm › starts the Google flow with the callback URL` falla (1 de 19) y en `HEAD` pasa. La aserción no se debilita: sigue `toHaveBeenCalledWith` exacto, ahora con el objeto completo, y lleva un comentario justificando el cambio de contrato. El test de integración nace en verde, como era de esperar al probar la librería y no nuestro código (así consta en su cabecera).
+- **Reglas.** Código, tests y comentarios en inglés; la interfaz sigue en español. Solo hay URL y clave ficticias (`example.supabase.co`, `fake-anon-key`, `app.example.test`); ni credenciales ni datos reales. `package.json` no cambia.
+
+Valoraciones:
+
+- **`@supabase/auth-js` sin declarar: aceptable, no bloquea.** Es solo de test, se resuelve de forma determinista (`npm ls`: `supabase-js@2.118.0 → auth-js@2.118.0`, versión exacta fijada) y prueba la misma implementación que usa la app. El riesgo es que una reorganización futura de dependencias la deje fuera de la raíz de `node_modules`.
+- **`SecurityFatalError` de Next: no afecta a esta tarea.** Aparece después de compilar y generar todas las páginas, depende de una consulta a npm por la versión de Next (`^16.4.2`) y no del cambio. CI (`npm run build`) podría verlo igual en cualquier rama.
+
+Seguimientos no bloqueantes:
+
+1. En `frontend/__tests__/lib/supabase-oauth-url.test.ts:9`, importar `AuthClient` desde `@supabase/supabase-js` (lo reexporta: `export * from "@supabase/auth-js"`) en lugar de usar la dependencia transitiva, si al cargarlo en Node no se pide WebSocket. Otra opción es declararla en `devDependencies`.
+2. Actualizar Next a una versión sin el aviso de seguridad (`next upgrade`) en una tarea aparte, para que `build` no corte de forma intermitente en local ni en CI.
