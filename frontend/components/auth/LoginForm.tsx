@@ -6,6 +6,9 @@ import { Notice } from "@/components/ui/Notice";
 import { Panel } from "@/components/ui/Panel";
 import { getLoginNotice, type AuthClient } from "@/lib/auth";
 
+// Makes Google always show the account chooser instead of silently reusing the last session.
+const GOOGLE_OAUTH_QUERY_PARAMS = { prompt: "select_account" };
+
 const SIGN_IN_FAILED = "No se pudo iniciar sesión con Google. Inténtalo de nuevo.";
 
 export type LoginFormProps = {
@@ -33,7 +36,10 @@ export function LoginForm({ client, callbackUrl, error }: LoginFormProps) {
     setFailed(false);
     setPending(true);
     try {
-      const { error: signInError } = await client.auth.signInWithOAuth({ provider: "google", options: { redirectTo: callbackUrl } });
+      const { error: signInError } = await client.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: callbackUrl, queryParams: GOOGLE_OAUTH_QUERY_PARAMS },
+      });
       if (signInError) throw signInError;
       // On success the browser leaves for Google; the button stays busy until then.
     } catch {

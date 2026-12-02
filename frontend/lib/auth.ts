@@ -74,7 +74,7 @@ type Factor = { id: string; factor_type?: string; status?: string };
 /** The slice of the Supabase browser client the access components use (injectable in tests). */
 export interface AuthClient {
   auth: {
-    signInWithOAuth(credentials: { provider: "google"; options?: { redirectTo?: string } }): AuthResult<unknown>;
+    signInWithOAuth(credentials: { provider: "google"; options?: { redirectTo?: string; queryParams?: Record<string, string> } }): AuthResult<unknown>;
     signOut(): Promise<{ error: { code?: string; message?: string } | null }>;
     mfa: {
       listFactors(): AuthResult<{ all?: Factor[]; totp?: Factor[] } | null>;
