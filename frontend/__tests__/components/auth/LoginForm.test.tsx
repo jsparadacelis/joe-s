@@ -1,7 +1,8 @@
 /**
  * RGB-2b · contract for `@/components/auth/LoginForm` (client component):
  *   <LoginForm client={AuthClient} callbackUrl={string} error?={string | null} />
- *   - Button named exactly "Entrar con Google" -> client.auth.signInWithOAuth({ provider: "google", options: { redirectTo: callbackUrl } }).
+ *   - Button named exactly "Entrar con Google" -> client.auth.signInWithOAuth({ provider: "google",
+ *     options: { redirectTo: callbackUrl, queryParams: { prompt: "select_account" } } }) (RGB-56: Google always shows its account picker).
  *   - While the call is pending: button disabled, aria-busy="true", name "Redirigiendo a Google…".
  *   - If the call returns { error } or rejects: role="alert" "No se pudo iniciar sesión con Google. Inténtalo de nuevo." and the button is enabled again.
  *   - `error` prop is the ?error= code; known codes render getLoginNotice(code) inside role="alert", which receives focus on mount
@@ -38,7 +39,11 @@ describe("LoginForm", () => {
     const { client } = setup();
     await userEvent.click(screen.getByRole("button", { name: "Entrar con Google" }));
     expect(client.auth.signInWithOAuth).toHaveBeenCalledTimes(1);
-    expect(client.auth.signInWithOAuth).toHaveBeenCalledWith({ provider: "google", options: { redirectTo: CALLBACK } });
+    // The call contract changes on purpose in RGB-56: Google must always show its account picker.
+    expect(client.auth.signInWithOAuth).toHaveBeenCalledWith({
+      provider: "google",
+      options: { redirectTo: CALLBACK, queryParams: { prompt: "select_account" } },
+    });
   });
 
   it("can be used with the keyboard", async () => {
