@@ -17,3 +17,21 @@
   - `npm --prefix frontend run typecheck`: sin errores.
   - `npm --prefix frontend test`: 127 suites, 2842 tests en verde.
   - `npm --prefix frontend run build`: compila, tipa y genera las 8 páginas estáticas con todas las rutas; el proceso sale con código 1 por el aviso de seguridad de Next (consulta al registro de npm sin red), igual que sin los cambios.
+
+### Tester
+
+Verificado con el build real (`next build` + `next start -p 3456`) en modo `supabase` con valores ficticios (`NEXT_PUBLIC_AUTH_MODE=supabase`, `NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co`, `NEXT_PUBLIC_SUPABASE_ANON_KEY=fake-anon-key`) y Playwright (Chromium) con toda la red a Supabase interceptada. Ninguna cuenta ni red real.
+
+- Diff `main...HEAD`: solo `LoginForm.tsx`, `lib/auth.ts`, los dos tests y el log; sin cambios en `package.json`.
+- `lint`: 0 errores (3 avisos preexistentes). `typecheck`: limpio. `test`: 127 suites, 2842 tests en verde.
+- `build`: compila, tipa y genera las páginas. Causa del código 1, literal: `Error [SecurityFatalError]: Your version of Next.js is affected by a known security vulnerability. ... This command stopped to show the upgrade recommendation. Retry the same command to continue the original task.` (referencia `https://registry.npmjs.org/-/npm/v1/security/advisories/bulk`). No es un fallo del código: es un aviso de Next 16.4.2 que a veces corta la ejecución y, al reintentar, el mismo comando sale con 0 (en esta sesión: con variables ficticias, 0 en dos ejecuciones; sin variables, 1 una vez). Es independiente del cambio (no toca dependencias). No se reprodujo en `main` con un worktree por no duplicar `node_modules`; la causa es la versión de Next, común a ambas ramas. Pendiente aparte: actualizar Next (`next upgrade --agent=security`).
+- URL de autorización interceptada al pulsar «Entrar con Google»:
+  `https://example.supabase.co/auth/v1/authorize?provider=google&redirect_to=http%3A%2F%2Flocalhost%3A3456%2Fauth%2Fcallback&code_challenge=LF36S5RFPw2j_uhqXYqc6IjlRElfip1pzga01Cy46DY&code_challenge_method=s256&prompt=select_account`
+  Lleva `provider=google`, `redirect_to=.../auth/callback` y `prompt=select_account` (el `code_challenge` cambia en cada ejecución).
+- Intentos de romperlo:
+  - Doble clic (`mouse.dblclick`): una sola petición a `/auth/v1/authorize`.
+  - Teclado: Tab enfoca «Entrar con Google», Enter lanza una sola petición con la misma URL.
+  - `?error=not_invited` sigue mostrando el aviso («No tienes invitación...»); `?error=bogus` no muestra nada.
+  - Con la respuesta simulada 204 (la página no navega) el botón queda `Redirigiendo a Google…`, `disabled` y `aria-busy="true"`.
+- No verificable: el selector real de cuentas de Google (requiere cuenta y red reales); la evidencia es la URL generada.
+- Pantallazos (`docs/plans/RGB-56/screenshots/`): `login-light-1280.png`, `login-dark-1280.png`, `login-light-mobile-390.png`, `login-dark-mobile-390.png`, `login-error-notice-light-1280.png`, `login-redirecting-light-1280.png`.
