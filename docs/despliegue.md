@@ -188,6 +188,13 @@ Estaba pendiente: producción tenía migradas la 001–005 y el backend anterior
 - **Qué NO se hizo a propósito:** activar el acceso con usuarios. Sigue el orden de la sección siguiente: Google en Supabase y primer socio → `NEXT_PUBLIC_AUTH_MODE=supabase` y variables de Supabase en Vercel (redesplegar) → solo entonces `AUTH_MODE=supabase` en Cloud Run.
 - **Qué cambia ya en producción con el usuario de desarrollo (socio):** nada visible. Con otro rol o con el acceso activado, puntuar, cambiar ajustes y dar de alta oportunidades queda para los roles de la política (RGB-4/4b), y las fases 2 y 3 las promueve el director de proyecto asignado a ese proyecto.
 
+### Puesta al día: RGB-55 (hecha el 2026-12-02)
+
+- **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1` desde `main` (`8b86137`). Revisión `rgb-api-00002-9wd` con el 100 % del tráfico; la anterior, `rgb-api-00001-7t7`. Vuelta atrás: `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00001-7t7=100`. Sin migraciones (la última sigue siendo la 016). Variables y secretos intactos (`AUTH_MODE=supabase`).
+- **Comprobado:** `/api/health` en 200 `ok`, un endpoint de negocio sin token en 401 y ningún error en los logs de la revisión nueva.
+- **Pendiente:** medir `GET /api/projects/{code}` con una sesión real (criterio de RGB-55: mediana ≤ 120 ms).
+- **Front:** sin cambios; Vercel publicó `main` al mergear.
+
 La guía de abajo se conserva como referencia del procedimiento.
 
 1. **Antes:** CI en verde en `main` y `curl https://rgb-api-368607571687.europe-west1.run.app/api/health` responde `ok`.

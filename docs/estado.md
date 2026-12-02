@@ -1,6 +1,6 @@
 # Estado del MVP
 
-Actualizado: 2026-11-12 (tras mergear RGB-51b y RGB-12b, PR #72 y #73). Notion: 5 tareas en «Hecho», 32 en «En revisión», 1 en curso (RGB-11, falta su parte de servidor) y 14 en backlog (E7, E8, E9 y 3 sueltas). Fuente de verdad del backlog: Notion («RGB Proyectos · PRD y backlog del MVP»).
+Actualizado: 2026-12-02 (tras mergear RGB-55, PR #82, y desplegar la API en `europe-west1`, revisión `rgb-api-00002-9wd`). Notion: 5 tareas en «Hecho», 34 en «En revisión», 2 en curso (RGB-11, falta su parte de servidor; RGB-54, faltan la comprobación con sesión real y retirar `us-central1`) y 14 en backlog (E7, E8, E9, RGB-35 y RGB-50). Fuente de verdad del backlog: Notion («RGB Proyectos · PRD y backlog del MVP»).
 
 ## Hecho
 
@@ -303,6 +303,6 @@ El visor de la fase 3 de un proyecto real pide el relieve a `GET /api/cadastre/{
 Front: aviso de fuentes no disponibles tras «Obtener datos técnicos» (`unavailable`: polígono INSPIRE, altitud y pendiente, producción fotovoltaica), panel de alertas de cruce de RGB-31 encima de los datos (gravedad en texto, mensaje, sugerencia y datos afectados; se recarga tras cada cambio y un fallo no bloquea) y capacidad edificable del servidor (`/capacity`) en los proyectos reales; los `PRY-EJ-*` siguen con cálculo local. Además `role="status"` en el «Cargando…» de «Por promover». El Juez rechazó una vez por una aserción debilitada (restaurada); 2815 tests de front; 10 pantallazos. Siguen pendientes `AlertConfig` por estudio y cablear las tablas de RGB-27. Plan: [plan](plans/RGB-51b/plan.md) · [log](plans/RGB-51b/implementation_log.md).
 
 
-## RGB-55 · Una sola transacción por petición, piloto (2026-11-22, PR abierto)
+## RGB-55 · Una sola transacción por petición, piloto (2026-11-22, mergeado en #82 y desplegado el 2026-12-02)
 
 `GET /api/projects/{code}` resuelve a la persona dentro de la transacción del endpoint: pasa de 12 a 5 viajes a la base. Los demás endpoints bajan de 12 a 9 por dos piezas compartidas: el estudio se fija en `resolve_member` y el pool comprueba la conexión solo si puede estar muerta. La RLS, las respuestas 401/403/404, la revocación inmediata y la auditoría de la activación no cambian. Pendiente: medir en producción (criterio: ≤ 120 ms) y migrar el resto de endpoints en otra tarea. [Plan](plans/RGB-55/plan.md) · [log](plans/RGB-55/implementation_log.md)
