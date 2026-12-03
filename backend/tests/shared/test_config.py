@@ -65,3 +65,24 @@ def test_connection_pool_size_is_read_from_environment(monkeypatch):
     monkeypatch.setenv("DB_POOL_MAX", "4")
 
     assert Settings(_env_file=None).db_pool_max == 4
+
+
+def test_the_second_factor_is_required_by_default(monkeypatch):
+    monkeypatch.delenv("MFA_REQUIRED", raising=False)
+
+    assert Settings(_env_file=None).mfa_required is True
+
+
+@pytest.mark.parametrize(("value", "expected"), [("false", False), ("true", True)])
+def test_the_second_factor_switch_is_read_from_environment(monkeypatch, value, expected):
+    monkeypatch.setenv("MFA_REQUIRED", value)
+
+    assert Settings(_env_file=None).mfa_required is expected
+
+
+@pytest.mark.parametrize("value", ["maybe", ""])
+def test_a_second_factor_switch_that_is_not_a_boolean_is_refused(monkeypatch, value):
+    monkeypatch.setenv("MFA_REQUIRED", value)
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

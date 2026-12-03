@@ -6,13 +6,16 @@
  *   getSupabaseConfig(env?): { url: string; anonKey: string } | null
  *     - null in dev mode (never throws there); in supabase mode throws an Error naming the missing
  *       NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY variable.
+ *   isMfaEnabled(env?): boolean   (RGB-58)
+ *     - env defaults to process.env; unset, blank or "true" -> true; "false" -> false (trimmed);
+ *       any other value throws an Error whose message mentions NEXT_PUBLIC_MFA_REQUIRED.
  *   getLoginNotice(code: string | null | undefined): string | null   (Spanish text for /login?error=<code>)
  *   resolveAuthError(code: string): { destination: string; message: string } | null
  *   resolveApiError(error: ApiError): { destination: string; message: string } | null
  *   type AuthClient (the injectable slice of the Supabase client, see helpers/fake-auth-client.ts)
  */
 import { ApiError } from "@/lib/api";
-import { getAuthMode, getLoginNotice, getSupabaseConfig, resolveApiError, resolveAuthError } from "@/lib/auth";
+import { getAuthMode, getLoginNotice, getSupabaseConfig, isMfaEnabled, resolveApiError, resolveAuthError } from "@/lib/auth";
 
 describe("getAuthMode", () => {
   it("defaults to dev when the variable is not set", () => {
@@ -67,6 +70,42 @@ describe("getSupabaseConfig", () => {
 
   it("treats blank values as missing", () => {
     expect(() => getSupabaseConfig({ ...full, NEXT_PUBLIC_SUPABASE_URL: "  " })).toThrow(/NEXT_PUBLIC_SUPABASE_URL/);
+  });
+});
+
+describe("isMfaEnabled", () => {
+  it("is on when the variable is not set", () => {
+    expect(isMfaEnabled({})).toBe(true);
+  });
+
+  it.each(["", "   ", "true", " true "])("is on for %j", (value) => {
+    expect(isMfaEnabled({ NEXT_PUBLIC_MFA_REQUIRED: value })).toBe(true);
+  });
+
+  it.each(["false", " false ", "false\n"])("is off for %j", (value) => {
+    expect(isMfaEnabled({ NEXT_PUBLIC_MFA_REQUIRED: value })).toBe(false);
+  });
+
+  it.each(["0", "no", "off", "FALSE", "True", "falsey"])("rejects %j with a clear message", (value) => {
+    expect(() => isMfaEnabled({ NEXT_PUBLIC_MFA_REQUIRED: value })).toThrow(/NEXT_PUBLIC_MFA_REQUIRED/);
+  });
+
+  describe("without an explicit environment", () => {
+    const original = process.env.NEXT_PUBLIC_MFA_REQUIRED;
+    afterEach(() => {
+      if (original === undefined) delete process.env.NEXT_PUBLIC_MFA_REQUIRED;
+      else process.env.NEXT_PUBLIC_MFA_REQUIRED = original;
+    });
+
+    it("is on when process.env does not set it", () => {
+      delete process.env.NEXT_PUBLIC_MFA_REQUIRED;
+      expect(isMfaEnabled()).toBe(true);
+    });
+
+    it("reads process.env", () => {
+      process.env.NEXT_PUBLIC_MFA_REQUIRED = "false";
+      expect(isMfaEnabled()).toBe(false);
+    });
   });
 });
 

@@ -221,3 +221,102 @@ class TestTwoFactor:
         context = authenticate.execute("the-token")
 
         assert context.role is role
+
+
+class TestTwoFactorSwitchedOff:
+    @pytest.fixture
+    def authenticate_without_mfa(self, verifier, resolver, audit_log):
+        return Authenticate(verifier, resolver, audit_log, mfa_required=False)
+
+    @pytest.mark.parametrize("aal", ["aal1", "", "aal2"])
+    def test_the_partner_enters_whatever_the_assurance_level(
+        self, authenticate_without_mfa, resolver, verifier, aal
+    ):
+        verifier.verify.return_value = claims(aal=aal)
+        resolver.resolve.return_value = Resolution(a_member(role=Role.PARTNER), activated=False)
+
+        context = authenticate_without_mfa.execute("the-token")
+
+        assert context == RequestContext(
+            study_id=STUDY,
+            user_id="subject-1",
+            role=Role.PARTNER,
+            qualifications=frozenset(),
+        )
+
+    def test_the_partner_is_also_admitted_from_claims_already_checked(
+        self, authenticate_without_mfa, resolver
+    ):
+        resolver.resolve.return_value = Resolution(a_member(role=Role.PARTNER), activated=False)
+
+        context = authenticate_without_mfa.admit(claims(aal="aal1"))
+
+        assert context.role is Role.PARTNER
+
+    def test_an_invalid_token_is_still_rejected(self, authenticate_without_mfa, verifier, resolver):
+        verifier.verify.side_effect = Unauthenticated()
+
+        with pytest.raises(Unauthenticated):
+            authenticate_without_mfa.execute("bad")
+
+        resolver.resolve.assert_not_called()
+
+    def test_an_unverified_email_is_still_rejected_before_the_lookup(
+        self, authenticate_without_mfa, verifier, resolver
+    ):
+        verifier.verify.return_value = claims(email_verified=False)
+
+        with pytest.raises(EmailNotVerified):
+            authenticate_without_mfa.execute("the-token")
+
+        resolver.resolve.assert_not_called()
+
+    def test_no_invitation_still_means_not_invited(
+        self, authenticate_without_mfa, resolver, audit_log
+    ):
+        resolver.resolve.return_value = None
+
+        with pytest.raises(NotInvited):
+            authenticate_without_mfa.execute("the-token")
+
+        audit_log.record.assert_not_called()
+
+    def test_a_revoked_partner_is_still_rejected(self, authenticate_without_mfa, resolver):
+        resolver.resolve.return_value = Resolution(
+            a_member(role=Role.PARTNER, status=MemberStatus.REVOKED), activated=False
+        )
+
+        with pytest.raises(MemberRevoked):
+            authenticate_without_mfa.execute("the-token")
+
+    def test_the_first_entry_of_a_partner_with_aal1_is_still_audited(
+        self, authenticate_without_mfa, resolver, audit_log
+    ):
+        resolver.resolve.return_value = Resolution(a_member(role=Role.PARTNER), activated=True)
+
+        authenticate_without_mfa.execute("the-token")
+
+        audit_log.record.assert_called_once()
+        event = audit_log.record.call_args.args[0]
+        assert (event.study_id, event.user_id, event.entity, event.entity_id) == (
+            STUDY,
+            "subject-1",
+            "member",
+            "member-1",
+        )
+        assert event.action == "activate"
+        assert event.old_value == {"status": "invited"}
+        assert event.new_value == {"status": "active", "user_id": "subject-1"}
+        assert event.outcome is Outcome.OK
+
+
+class TestTwoFactorSwitchedOn:
+    def test_the_partner_with_aal1_is_rejected_when_it_is_explicitly_required(
+        self, verifier, resolver, audit_log
+    ):
+        resolver.resolve.return_value = Resolution(a_member(role=Role.PARTNER), activated=True)
+
+        with pytest.raises(MfaRequired):
+            Authenticate(verifier, resolver, audit_log, mfa_required=True).execute("the-token")
+
+        audit_log.record.assert_not_called()

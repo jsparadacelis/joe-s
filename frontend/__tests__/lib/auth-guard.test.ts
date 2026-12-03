@@ -15,6 +15,7 @@
  *  - /login: no session or needs MFA -> allow; complete session -> redirect "/".
  *  - /login/mfa: no session -> /login; needs MFA -> allow; complete session -> redirect "/".
  *  - /auth/callback and assets: always allow.
+ *  - RGB-58: optional `mfaEnabled` (default true). With false no session ever needs the second factor.
  */
 import { decideAccess, requiresMfa, type GuardSession } from "@/lib/auth-guard";
 
@@ -140,5 +141,54 @@ describe("decideAccess · public routes", () => {
 
   it.each(["/_next/static/chunks/main.js", "/_next/image", "/favicon.ico", "/logo.png", "/robots.txt"])("allows the asset %s without session", (path) => {
     expect(guard(path, null)).toEqual(allow);
+  });
+});
+
+describe("decideAccess · second factor switched off (RGB-58)", () => {
+  const off = (pathname: string, session: GuardSession) => decideAccess({ mode: "supabase", pathname, session, mfaEnabled: false });
+  const pendingSessions: [string, GuardSession][] = [
+    ["a partner at aal1", { aal: "aal1", role: "partner" }],
+    ["an enrolled factor or the hint cookie (nextAal aal2)", { aal: "aal1", nextAal: "aal2" }],
+    ["a partner with an enrolled factor", { aal: "aal1", nextAal: "aal2", role: "partner" }],
+  ];
+
+  describe.each(pendingSessions)("%s", (_name, session) => {
+    it.each(["/", "/portfolio", "/projects/abc-123/phases/2"])("enters %s", (path) => {
+      expect(off(path, session)).toEqual(allow);
+    });
+
+    it.each(["/login", "/login/mfa", "/login/mfa/"])("is sent from %s to the app", (path) => {
+      expect(off(path, session)).toEqual(to("/"));
+    });
+
+    it("can still complete /auth/callback", () => {
+      expect(off("/auth/callback", session)).toEqual(allow);
+    });
+  });
+
+  it("still lets a complete session in", () => {
+    expect(off("/portfolio", complete)).toEqual(allow);
+    expect(off("/login/mfa", complete)).toEqual(to("/"));
+  });
+
+  it.each(["/", "/portfolio", "/login/mfa"])("still sends %s to /login without session", (path) => {
+    expect(off(path, null)).toEqual(to("/login"));
+  });
+
+  it("still shows /login without session", () => {
+    expect(off("/login", null)).toEqual(allow);
+  });
+});
+
+describe("decideAccess · second factor switched on (RGB-58)", () => {
+  const pending: GuardSession = { aal: "aal1", nextAal: "aal2", role: "partner" };
+
+  it.each([
+    ["by default", {}],
+    ["with undefined", { mfaEnabled: undefined }],
+    ["explicitly", { mfaEnabled: true }],
+  ])("still asks for the second factor %s", (_name, option) => {
+    expect(decideAccess({ mode: "supabase", pathname: "/portfolio", session: pending, ...option })).toEqual(to("/login/mfa"));
+    expect(decideAccess({ mode: "supabase", pathname: "/login/mfa", session: pending, ...option })).toEqual(allow);
   });
 });
