@@ -216,3 +216,19 @@ Con el build por defecto (sin variable), se comporta igual que antes. Con TOTP o
 - Validar `NEXT_PUBLIC_AUTH_MODE` y `NEXT_PUBLIC_MFA_REQUIRED` en `frontend/next.config.ts` (llamar a `getAuthMode()` e `isMfaEnabled()` al cargar la configuración) para que un valor inválido rompa el build en vez de servir 500.
 - Igualar los valores aceptados: en `backend/app/shared/config.py:29`, un validador `mode="before"` que solo admita `true`/`false` (sin distinguir mayúsculas y quitando espacios), y el mismo criterio en `frontend/lib/auth.ts:33`.
 - Criterio 8: probar en producción con una cuenta de socio tras desplegar, en el orden del apartado 6.
+
+## Segunda revisión del Juez (2026-12-04)
+
+Veredicto: **aprobado**, sin bloqueantes. Comprobado en Linux con Postgres: `pytest backend` 3741 en verde, jest 2917 en verde, lint, typecheck y build (también con `NEXT_PUBLIC_MFA_REQUIRED=false`) correctos. No queda ningún otro camino que exija el segundo factor: ni RLS, ni `/auth/callback`, ni páginas de servidor.
+
+Ajustes tras la revisión:
+
+- `MFA_REQUIRED` en la API ahora solo acepta `true` o `false` (con espacios alrededor), igual que `NEXT_PUBLIC_MFA_REQUIRED` en el front. Antes aceptaba `0`, `off` o `FALSE`: con esos valores la API se apagaba y el front entero daba 500. Test en rojo primero (`backend/tests/shared/test_config.py`).
+- `docs/despliegue.md` (paso 5 de Google) menciona el interruptor.
+
+Quedan como seguimientos menores:
+
+- Validar las variables `NEXT_PUBLIC_*` en `next.config.ts` para que un valor inválido rompa el build.
+- Leer `isMfaEnabled()` fuera del `catch` de `AccountMenu`.
+
+En los dos casos, hoy un valor inválido hace fallar el front sin dejar entrar a nadie.

@@ -73,14 +73,20 @@ def test_the_second_factor_is_required_by_default(monkeypatch):
     assert Settings(_env_file=None).mfa_required is True
 
 
-@pytest.mark.parametrize(("value", "expected"), [("false", False), ("true", True)])
+@pytest.mark.parametrize(
+    ("value", "expected"), [("false", False), ("true", True), (" false ", False), (" true ", True)]
+)
 def test_the_second_factor_switch_is_read_from_environment(monkeypatch, value, expected):
     monkeypatch.setenv("MFA_REQUIRED", value)
 
     assert Settings(_env_file=None).mfa_required is expected
 
 
-@pytest.mark.parametrize("value", ["maybe", ""])
+# Same values as the front (NEXT_PUBLIC_MFA_REQUIRED): only "true" or "false", so a value the
+# API would read as off can never make the front fail.
+@pytest.mark.parametrize(
+    "value", ["maybe", "", "0", "1", "no", "off", "on", "yes", "FALSE", "True"]
+)
 def test_a_second_factor_switch_that_is_not_a_boolean_is_refused(monkeypatch, value):
     monkeypatch.setenv("MFA_REQUIRED", value)
 

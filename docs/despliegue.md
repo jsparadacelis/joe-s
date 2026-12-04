@@ -217,7 +217,7 @@ Hasta ahora la API corre con un estudio y un usuario ficticios (`AUTH_MODE=dev`,
 2. En «URI de redirección autorizados» añade exactamente `https://teiegxepgraxxsuisgtb.supabase.co/auth/v1/callback`.
 3. En Supabase → Authentication → Providers → **Google**: actívalo y pega el **Client ID** y el **Client Secret** directamente en el panel. Nunca los pegues en un chat, en un issue ni en el repo.
 4. En Supabase → Authentication → **URL Configuration**: **Site URL** = el dominio de Vercel; en «Redirect URLs» añade también `http://localhost:3000` (y su ruta de retorno cuando exista RGB-2b).
-5. En Supabase → Authentication → **Multi-Factor** (MFA): activa **TOTP**. Solo el socio exige `aal2` (desde RGB-53; antes también director y administración); sin el segundo factor la API responde 403 `mfa_required`.
+5. En Supabase → Authentication → **Multi-Factor** (MFA): activa **TOTP**. Solo el socio exige `aal2` (desde RGB-53; antes también director y administración); sin el segundo factor la API responde 403 `mfa_required` (salvo con el interruptor apagado, `MFA_REQUIRED=false`: ver el apartado 6).
 6. Comprueba en el proyecto que las claves de firma de los tokens son asimétricas (ES256). La API solo acepta ES256; un proyecto con el secreto HS256 antiguo daría 401 a todos los tokens.
 
 ### 2. Variables en Cloud Run
@@ -227,7 +227,7 @@ Hasta ahora la API corre con un estudio y un usuario ficticios (`AUTH_MODE=dev`,
 | `AUTH_MODE` | `dev` (por defecto) o `supabase` | Con `supabase` los endpoints de negocio exigen `Authorization: Bearer <token>`; `/api/health` sigue público. Un valor distinto no arranca. |
 | `SUPABASE_URL` | `https://teiegxepgraxxsuisgtb.supabase.co` | Obligatoria con `AUTH_MODE=supabase`: sin ella la API no arranca. De ahí salen el emisor del token y las claves públicas (`/auth/v1/.well-known/jwks.json`). |
 | `ENVIRONMENT` | `production` | Con `AUTH_MODE=dev` y `ENVIRONMENT=production` la API arranca, pero deja un aviso en el registro. |
-| `MFA_REQUIRED` | `true` (por defecto) o `false` | RGB-58. Con `false` la API no exige el segundo factor al socio. Vacía o con un valor no booleano, la API no arranca. Ver el apartado 6. |
+| `MFA_REQUIRED` | `true` (por defecto) o `false` | RGB-58. Con `false` la API no exige el segundo factor al socio. Vacía o con un valor distinto de `true`/`false` (también `0`, `off` o `FALSE`), la API no arranca. Ver el apartado 6. |
 
 ```bash
 gcloud run services update rgb-api --region $REGION \
