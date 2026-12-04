@@ -167,3 +167,52 @@ Con el build por defecto (sin variable), se comporta igual que antes. Con TOTP o
 - Supabase real: el `nextLevel` lo calcula `@supabase/auth-js` 2.118.0 con los factores de la sesión guardada en la cookie, y aquí esa cookie la fabrica el Tester. El inicio con Google y el canje del código en `/auth/callback` no se ejercitaron.
 - Escribir y validar un código TOTP real.
 - Vercel y Cloud Run: que cambiar las variables y redesplegar haga efecto. Solo se comprobó que el valor se incrusta en el build.
+
+## Juez (2026-12-04)
+
+**Veredicto: APROBADO.** Revisado `git diff 6dfa4dc..b3eafe9` entero, con comprobaciones propias en local (nada externo).
+
+### Comprobaciones propias
+
+| Comando | Resultado |
+| --- | --- |
+| `ruff check backend` | `All checks passed!` |
+| `pytest` de `test_config.py`, `test_authenticate.py` y `backend/tests/api` (contra `rgb58-pg`) | 832 en verde, 1 fallo y 2 errores: los conocidos de `statement_log` en Mac (`test_request_round_trips_postgres.py`, `NotSupportedError: currently only supported on Linux`) |
+| `npm run lint` | exit 0: 0 errores y 3 avisos que ya estaban en `main` |
+| `npm run typecheck` | exit 0 |
+| `npx jest` | 129 suites, 2917 tests en verde |
+| Rojo en `b509f34` (solo tests, worktree temporal ya borrado) | Front: 39 fallos, todos de los casos «apagado» (`decideAccess`, `proxy`, `AccountMenu`) y de `isMfaEnabled`. Backend: 12 fallos y 9 errores en los tests nuevos. Los casos «encendido» ya pasaban: describen el comportamiento de hoy. |
+| Mutación: `mfa_required=True` fijo en cada uno de los dos `Authenticate` de `dependencies.py` | Cada mutación tumba 3 tests de `test_mfa_switch_postgres.py`, justo los de su ruta (`/api/portfolio` para `authenticate_unit_of_work`, `/api/projects/P-1` para `authenticated_unit`). Los dos sitios están cubiertos. |
+
+### Criterios
+
+| # | Resultado | Evidencia propia |
+| --- | --- | --- |
+| 1 | Cumple | `authenticate.py:56` solo añade `self._mfa_required and` delante de la condición; `decideAccess` con `mfaEnabled: false` no deja ninguna sesión pendiente; tests de las dos rutas con Postgres real y pantallazo `mfa-off-partner-aal1-app-*`. |
+| 2 | Cumple | El proxy apagado no consulta `getAuthenticatorAssuranceLevel`, así que `nextLevel: aal2` no cuenta; test `proxy · switched off` con «an enrolled factor». |
+| 3 | Cumple | Apagado, `/login/mfa` → `/` con y sin la cookie (`proxy.test.ts`, `auth-guard.test.ts`); sin sesión → `/login`. |
+| 4 | Cumple | El orden de `admit` no cambia (invitación, revocado, luego segundo factor); `check_token` (firma y correo verificado) no se toca. Tests de unidad y de Postgres para `not_invited`, `member_revoked`, `email_not_verified` y token inválido con el interruptor apagado. En el front sigue la verificación del token con `getClaims`. |
+| 5 | Cumple | `git diff 6dfa4dc..HEAD -- '*test*'` solo quita una línea: el `import` de `auth.test.ts`, ampliado con `isMfaEnabled`. Ninguna aserción existente cambia. Con el valor por defecto, `session` del proxy se construye con los mismos valores que antes. |
+| 6 | Cumple | `Settings.mfa_required = True`; `isMfaEnabled` sin variable o vacía → `true`; `decideAccess` con `mfaEnabled = true` por defecto; `Authenticate(..., mfa_required=True)` por defecto. |
+| 7 | Cumple | `docs/despliegue.md` (tablas y apartado 6) y `docs/estado.md` explican cómo quitarlo, cómo volver a ponerlo, el orden y qué pasa al revés. La combinación intermedia descrita (front encendido, API apagada) coincide con el código: el proxy solo manda a `/login/mfa` por `nextLevel` o por la cookie, y la cookie solo se pone si la API responde `mfa_required`. |
+
+### Corrección del cambio
+
+- Encendido no cambia nada: mismo orden de llamadas a Supabase en el proxy, mismos valores de `aal`/`nextAal`, misma rama de `AccountMenu` (la condición nueva solo se evalúa con destino `/login/mfa` y llama a `isMfaEnabled()`).
+- Apagado no salta otra comprobación: en la API el interruptor solo está en la condición del segundo factor; no hay otro punto que exija `aal2` (ni en el código ni en las migraciones). En el front solo se anula `pending`; la falta de sesión sigue llevando a `/login`.
+- `AccountMenu` es el único sitio del front que redirige a `/login/mfa` por una respuesta de la API; las páginas del servidor muestran el mensaje de la API (pantallazo `mfa-wrong-order-…`), así que no hay bucle con el orden equivocado.
+- Sin código muerto: la pantalla `/login/mfa` y `MfaPanel` siguen vivas para cuando se encienda, que es lo pedido.
+- DDD: `study/domain` no se toca; el caso de uso recibe un `bool` y no lee el entorno; la lectura está en `Settings` y se pasa en la raíz de composición.
+- Reglas: código, comentarios y tests en inglés; ningún texto nuevo de interfaz; datos `@example.com` y `(sample)`; sin credenciales en el diff.
+- Pantallazos: los 9 existen, corresponden a los casos descritos en el log y solo llevan datos ficticios (`ana.socia@example.com`, «Vivienda ficticia T-58», clave `FICTICIA2345TESTER58`). Los dos oscuros de «apagado» son idénticos byte a byte; es lo esperado, porque los dos acaban en la misma cartera con la misma persona.
+
+### Observaciones del Tester
+
+1. **Valor inválido de `NEXT_PUBLIC_MFA_REQUIRED` → 500 en todo el front: seguimiento, no bloqueante.** El plan pide exactamente eso («lanza un error»), es el mismo comportamiento que `NEXT_PUBLIC_AUTH_MODE` desde RGB-2b, falla cerrado (nunca deja entrar a nadie de más) y se ve en la primera visita tras el despliegue, que se revierte en Vercel. Lo que falta es que falle en el build, y eso conviene hacerlo para las dos variables a la vez en una tarea aparte.
+2. **La API y el front no aceptan los mismos valores: seguimiento, no bloqueante.** Ninguna discrepancia deja un lado apagado en silencio mientras el otro cree lo contrario: todo valor que el front no entiende da 500, y todo valor que la API no entiende impide arrancar la revisión nueva (Cloud Run sigue sirviendo la anterior). La documentación y los `.env.example` solo nombran `true` y `false`, y con esos dos valores los dos lados coinciden. El caso `0` en ambos lados deja la API apagada y el front caído: ruidoso, sin riesgo de acceso, y fuera de lo documentado.
+
+### Seguimientos (no bloquean)
+
+- Validar `NEXT_PUBLIC_AUTH_MODE` y `NEXT_PUBLIC_MFA_REQUIRED` en `frontend/next.config.ts` (llamar a `getAuthMode()` e `isMfaEnabled()` al cargar la configuración) para que un valor inválido rompa el build en vez de servir 500.
+- Igualar los valores aceptados: en `backend/app/shared/config.py:29`, un validador `mode="before"` que solo admita `true`/`false` (sin distinguir mayúsculas y quitando espacios), y el mismo criterio en `frontend/lib/auth.ts:33`.
+- Criterio 8: probar en producción con una cuenta de socio tras desplegar, en el orden del apartado 6.
