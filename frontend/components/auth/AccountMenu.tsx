@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SessionBadge } from "@/components/auth/SessionBadge";
 import { ApiError, createApiClient } from "@/lib/api";
-import { MFA_HINT_COOKIE, resolveApiError } from "@/lib/auth";
+import { isMfaEnabled, MFA_HINT_COOKIE, resolveApiError } from "@/lib/auth";
 import { fetchMe } from "@/lib/me";
 import { getAuthClient, getBrowserToken, getSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -32,7 +32,9 @@ export function AccountMenu() {
         if (active) setAccount({ email, role: me.role });
       } catch (error) {
         const redirect = error instanceof ApiError ? resolveApiError(error) : null;
-        if (!redirect) {
+        // Switched off (RGB-58), mfa_required is an ordinary error: the proxy would send
+        // /login/mfa back to "/" and the person would loop.
+        if (!redirect || (redirect.destination === "/login/mfa" && !isMfaEnabled())) {
           if (active) setAccount({ email, role: null });
           return;
         }

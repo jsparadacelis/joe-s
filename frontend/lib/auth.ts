@@ -17,6 +17,7 @@ function publicEnv(): Env {
     NEXT_PUBLIC_AUTH_MODE: process.env.NEXT_PUBLIC_AUTH_MODE,
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    NEXT_PUBLIC_MFA_REQUIRED: process.env.NEXT_PUBLIC_MFA_REQUIRED,
   };
 }
 
@@ -25,6 +26,14 @@ export function getAuthMode(env: Env = publicEnv()): AuthMode {
   if (!value || value === "dev") return "dev";
   if (value === "supabase") return "supabase";
   throw new Error(`NEXT_PUBLIC_AUTH_MODE must be "dev" or "supabase" (got "${value}").`);
+}
+
+/** RGB-58 · second factor switch. On unless NEXT_PUBLIC_MFA_REQUIRED is "false". */
+export function isMfaEnabled(env: Env = publicEnv()): boolean {
+  const value = env.NEXT_PUBLIC_MFA_REQUIRED?.trim();
+  if (!value || value === "true") return true;
+  if (value === "false") return false;
+  throw new Error(`NEXT_PUBLIC_MFA_REQUIRED must be "true" or "false" (got "${value}").`);
 }
 
 export function getSupabaseConfig(env: Env = publicEnv()): { url: string; anonKey: string } | null {

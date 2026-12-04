@@ -27,11 +27,18 @@ def check_token(verifier: TokenVerifier, token: str) -> TokenClaims:
 
 class Authenticate:
     def __init__(
-        self, verifier: TokenVerifier, resolver: MemberResolver, audit_log: AuditLog
+        self,
+        verifier: TokenVerifier,
+        resolver: MemberResolver,
+        audit_log: AuditLog,
+        *,
+        mfa_required: bool = True,
     ) -> None:
         self._verifier = verifier
         self._resolver = resolver
         self._audit_log = audit_log
+        # Off (RGB-58): nobody is asked for the second factor; every other check stays.
+        self._mfa_required = mfa_required
 
     def execute(self, token: str) -> RequestContext:
         """Raise a `StudyError` when the person may not enter. The caller's transaction rolls
@@ -46,7 +53,7 @@ class Authenticate:
         member = resolution.member
         if member.status is MemberStatus.REVOKED:
             raise MemberRevoked()
-        if requires_mfa(member.role) and claims.aal != AAL2:
+        if self._mfa_required and requires_mfa(member.role) and claims.aal != AAL2:
             raise MfaRequired()
         context = member.context_for(claims.subject)
         if resolution.activated:

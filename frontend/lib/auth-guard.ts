@@ -21,7 +21,18 @@ function needsMfa(session: NonNullable<GuardSession>): boolean {
   return session.aal === "aal1" && (session.nextAal === "aal2" || requiresMfa(session.role));
 }
 
-export function decideAccess({ mode, pathname, session }: { mode: AuthMode; pathname: string; session: GuardSession }): AccessDecision {
+/** `mfaEnabled` (RGB-58, default true): with false no session is ever pending the second factor. */
+export function decideAccess({
+  mode,
+  pathname,
+  session,
+  mfaEnabled = true,
+}: {
+  mode: AuthMode;
+  pathname: string;
+  session: GuardSession;
+  mfaEnabled?: boolean;
+}): AccessDecision {
   const allow: AccessDecision = { action: "allow" };
   const redirect = (to: "/login" | "/login/mfa" | "/"): AccessDecision => ({ action: "redirect", to });
   if (mode === "dev") return allow;
@@ -29,7 +40,7 @@ export function decideAccess({ mode, pathname, session }: { mode: AuthMode; path
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   if (path === "/auth/callback" || path.startsWith("/auth/callback/") || isAsset(path)) return allow;
 
-  const pending = session !== null && needsMfa(session);
+  const pending = mfaEnabled && session !== null && needsMfa(session);
   if (path === "/login") return session === null || pending ? allow : redirect("/");
   if (path === "/login/mfa") {
     if (session === null) return redirect("/login");

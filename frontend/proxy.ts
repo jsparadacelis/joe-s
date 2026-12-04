@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { getAuthMode, getSupabaseConfig, MFA_HINT_COOKIE } from "@/lib/auth";
+import { getAuthMode, getSupabaseConfig, isMfaEnabled, MFA_HINT_COOKIE } from "@/lib/auth";
 import { decideAccess, type GuardSession } from "@/lib/auth-guard";
 
 /**
@@ -26,19 +26,22 @@ export async function proxy(request: NextRequest) {
     },
   });
 
+  const mfaEnabled = isMfaEnabled();
   // Verifies the token (refreshing it when it is about to expire) before the page renders.
   const { data: claimsData } = await supabase.auth.getClaims();
   let session: GuardSession = null;
   if (claimsData?.claims) {
-    const aal = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-    const hinted = request.cookies.get(MFA_HINT_COOKIE)?.value === "1";
-    session = {
-      aal: claimsData.claims.aal === "aal2" ? "aal2" : "aal1",
-      nextAal: aal.data?.nextLevel === "aal2" || hinted ? "aal2" : "aal1",
-    };
+    const aal = claimsData.claims.aal === "aal2" ? "aal2" : "aal1";
+    session = { aal };
+    // Switched off (RGB-58) nothing is pending, so the factor level is not asked for.
+    if (mfaEnabled) {
+      const level = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      const hinted = request.cookies.get(MFA_HINT_COOKIE)?.value === "1";
+      session.nextAal = level.data?.nextLevel === "aal2" || hinted ? "aal2" : "aal1";
+    }
   }
 
-  const decision = decideAccess({ mode, pathname: request.nextUrl.pathname, session });
+  const decision = decideAccess({ mode, pathname: request.nextUrl.pathname, session, mfaEnabled });
   if (decision.action === "allow") return response;
 
   const redirect = NextResponse.redirect(new URL(decision.to, request.url));

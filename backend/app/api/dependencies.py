@@ -141,7 +141,12 @@ def authenticate_unit_of_work(
     @contextmanager
     def open_unit() -> Iterator[Authenticate]:
         with identity_transaction(settings.database_url) as conn:
-            yield Authenticate(verifier, PostgresMemberResolver(conn), PostgresAuditLog(conn))
+            yield Authenticate(
+                verifier,
+                PostgresMemberResolver(conn),
+                PostgresAuditLog(conn),
+                mfa_required=settings.mfa_required,
+            )
 
     return open_unit
 
@@ -240,7 +245,9 @@ def authenticated_unit(
         return
     with identity_transaction(settings.database_url) as conn:
         resolver = PostgresMemberResolver(conn)
-        authenticate = Authenticate(verifier, resolver, PostgresAuditLog(conn))
+        authenticate = Authenticate(
+            verifier, resolver, PostgresAuditLog(conn), mfa_required=settings.mfa_required
+        )
         try:
             context = authenticate.admit(claims)
         except StudyError as error:

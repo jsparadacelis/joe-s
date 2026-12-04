@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     auth_mode: Literal["dev", "supabase"] = "dev"
     supabase_url: str = ""
     environment: str = "development"
+    # Second factor for the roles that need it (RGB-58). `false` lets them in with Google alone.
+    mfa_required: bool = True
 
     @model_validator(mode="after")
     def _supabase_mode_needs_a_project_url(self):

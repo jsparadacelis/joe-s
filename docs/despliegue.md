@@ -227,6 +227,7 @@ Hasta ahora la API corre con un estudio y un usuario ficticios (`AUTH_MODE=dev`,
 | `AUTH_MODE` | `dev` (por defecto) o `supabase` | Con `supabase` los endpoints de negocio exigen `Authorization: Bearer <token>`; `/api/health` sigue público. Un valor distinto no arranca. |
 | `SUPABASE_URL` | `https://teiegxepgraxxsuisgtb.supabase.co` | Obligatoria con `AUTH_MODE=supabase`: sin ella la API no arranca. De ahí salen el emisor del token y las claves públicas (`/auth/v1/.well-known/jwks.json`). |
 | `ENVIRONMENT` | `production` | Con `AUTH_MODE=dev` y `ENVIRONMENT=production` la API arranca, pero deja un aviso en el registro. |
+| `MFA_REQUIRED` | `true` (por defecto) o `false` | RGB-58. Con `false` la API no exige el segundo factor al socio. Vacía o con un valor no booleano, la API no arranca. Ver el apartado 6. |
 
 ```bash
 gcloud run services update rgb-api --region $REGION \
@@ -240,6 +241,7 @@ gcloud run services update rgb-api --region $REGION \
 | `NEXT_PUBLIC_AUTH_MODE` | `dev` (por defecto) o `supabase` | Con `dev` el front no cambia: sin pantalla de acceso, sin cabecera nueva y sin variables de Supabase. Un valor distinto falla. |
 | `NEXT_PUBLIC_SUPABASE_URL` | `https://teiegxepgraxxsuisgtb.supabase.co` | Obligatoria con `supabase`; sin ella el front falla con un mensaje claro. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | clave **publicable** del proyecto | Obligatoria con `supabase`. Nunca la `service_role`. Se fija en el panel de Vercel, no en el repo. |
+| `NEXT_PUBLIC_MFA_REQUIRED` | `true` (por defecto) o `false` | RGB-58. Con `false` el front no pide el segundo factor. Vacía cuenta como `true`; otro valor falla. Ver el apartado 6. |
 
 Son `NEXT_PUBLIC_*`: Next las incrusta en el build, así que cambiar cualquiera exige **redesplegar** el front. La sesión va en cookies (`@supabase/ssr`); el `proxy` de Next refresca la sesión y redirige a `/login`, y las páginas que leen la API en el servidor envían el token leído de esas cookies. Rutas nuevas: `/login`, `/login/mfa` y `/auth/callback`. Añade `https://<dominio-de-vercel>/auth/callback` a «Redirect URLs» de Supabase (y `http://localhost:3000/auth/callback` para local).
 
@@ -276,6 +278,26 @@ Vuelve a `dev`: `gcloud run services update rgb-api --region $REGION --update-en
 - Los claims reales de un token de Supabase (nombres y tipos) frente a los generados en los tests.
 - La migración 010 sobre Supabase con el rol `postgres`.
 - Microsoft: pendiente; no hay proveedor configurado.
+
+### 6. Quitar o volver a poner el segundo factor (RGB-58)
+
+Hay un interruptor en cada lado, **encendido por defecto**: `MFA_REQUIRED` (Cloud Run) y `NEXT_PUBLIC_MFA_REQUIRED` (Vercel). Mergear el código no quita nada. Antes de usarlos, la API y el front desplegados tienen que incluir RGB-58.
+
+**Riesgo aceptado mientras está apagado:** quien entre en la cuenta de Google de un socio tiene todos sus permisos en la app. Sigue sin entrar quien no está invitado, no tiene el correo verificado o tiene el acceso retirado.
+
+**Quitarlo: primero la API, después el front.**
+
+1. `gcloud run services update rgb-api --region $REGION --update-env-vars MFA_REQUIRED=false`
+2. En Vercel, fija `NEXT_PUBLIC_MFA_REQUIRED=false` y **redespliega** el front: la variable se incrusta en el build y cambiarla no basta.
+
+**Volver a ponerlo: primero el front, después la API.**
+
+1. En Vercel, fija `NEXT_PUBLIC_MFA_REQUIRED=true` (o borra la variable) y **redespliega** el front. Espera a que el despliegue esté publicado.
+2. `gcloud run services update rgb-api --region $REGION --update-env-vars MFA_REQUIRED=true`
+
+**Si se hace al revés**, en los dos casos queda un rato el front apagado con la API encendida: el socio que no ha metido el código recibe 403 `mfa_required`, ve su cuenta sin papel y las pantallas sin datos, y no puede meter el código porque `/login/mfa` lo devuelve a la app. No se pierde nada: se arregla completando el otro paso. En el orden correcto, la combinación intermedia es la contraria (front encendido, API apagada): quien ya tiene TOTP sigue metiendo el código y los demás entran.
+
+No se borra nada: la pantalla `/login/mfa` y los factores TOTP de Supabase siguen ahí, así que al volver a ponerlo cada socio usa el mismo código de antes. Una cookie `rgb-mfa-required` antigua se ignora mientras está apagado y caduca sola en 1 hora. Una pestaña abierta con el front anterior conserva el valor antiguo hasta que se recarga.
 
 ## Orden recomendado
 
