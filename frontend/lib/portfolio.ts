@@ -126,8 +126,8 @@ interface ApiPortfolioProject {
   blocker: string | null;
   days_since_update: number;
   phase_weeks: { active: number; planned: number } | null;
-  /** RGB-8: whether the project meets the activation criteria. */
-  active: boolean;
+  /** RGB-8: whether the project meets the activation criteria. Absent in an older back. */
+  active?: boolean;
   /** Additive field of RGB-21; absent in an older back. */
   pause?: ApiPauseSummary | null;
 }
@@ -161,7 +161,9 @@ function toRow(project: ApiPortfolioProject): PortfolioRow {
     owner: firstText(project.owner_name, project.owner_id) ?? NO_OWNER_LABEL,
     blocker: project.blocker,
     daysSinceUpdate: project.days_since_update,
-    active: project.active,
+    // Older back: the field is missing, so keep the previous behaviour (every row counted) until
+    // the API is deployed. Once deployed, `false` must be respected.
+    active: project.active ?? true,
     phaseWeeks: project.phase_weeks && { active: project.phase_weeks.active, planned: project.phase_weeks.planned },
     pause: project.pause ? pauseSummaryFromApi(project.pause) : null,
   };

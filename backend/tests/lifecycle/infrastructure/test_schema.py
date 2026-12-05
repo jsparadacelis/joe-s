@@ -139,6 +139,18 @@ class TestActive:
                 url, "UPDATE projects SET next_milestone = NULL WHERE id = %s", (PROJECT_A,)
             )
 
+    def test_phase_zero_cannot_be_active_even_with_everything(self, url):
+        """RGB-8 review: phase 0 is an opportunity and the database also rejects activating it."""
+        project_id = admin_execute(
+            url,
+            "INSERT INTO projects (study_id, code, name, current_phase) "
+            "VALUES (%s, 'PRY-EJ-000', 'Opportunity (sample)', 0) RETURNING id",
+            (STUDY_A,),
+        ).fetchone()[0]
+
+        with pytest.raises(psycopg.errors.CheckViolation):
+            admin_execute(url, self.ACTIVATE, ("demo-user", "Brief delivery", "green", project_id))
+
     def test_traffic_light_only_accepts_known_values(self, url):
         with pytest.raises(psycopg.errors.CheckViolation):
             admin_execute(

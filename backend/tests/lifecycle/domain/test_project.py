@@ -18,6 +18,7 @@ def a_project(**overrides):
 def an_active_project(**overrides):
     values = {
         "active": True,
+        "current_phase": 2,
         "responsible_id": "demo-user",
         "next_milestone": "Briefing delivery",
         "traffic_light": TrafficLight.GREEN,
@@ -72,13 +73,27 @@ class TestActive:
         with pytest.raises(IncompleteProject) as error:
             a_project(active=True)
 
-        assert error.value.missing == ["responsable", "próximo hito", "semáforo"]
+        assert error.value.missing == [
+            "fase iniciada",
+            "responsable",
+            "próximo hito",
+            "semáforo",
+        ]
+
+    def test_phase_zero_is_never_active_even_with_everything(self):
+        """RGB-8 review: an opportunity (including «do not pursue») can never be active."""
+        with pytest.raises(IncompleteProject) as error:
+            an_active_project(current_phase=0)
+
+        assert error.value.missing == ["fase iniciada"]
 
     def test_blank_milestone_counts_as_missing(self):
         with pytest.raises(IncompleteProject):
             an_active_project(next_milestone="  ")
 
     def test_inactive_project_can_be_incomplete(self):
-        project = a_project(responsible_id=None, next_milestone=None, traffic_light=None)
+        project = a_project(
+            current_phase=2, responsible_id=None, next_milestone=None, traffic_light=None
+        )
 
         assert project.missing_for_activation() == ["responsable", "próximo hito", "semáforo"]

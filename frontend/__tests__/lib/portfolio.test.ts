@@ -279,6 +279,16 @@ describe("fetchPortfolio (API)", () => {
     expect(result.rows.map((r) => r.active)).toEqual([true, false]);
   });
 
+  it("an older back without `active` keeps the previous count (every row counts)", async () => {
+    const old = apiProject({ phase: 2, status: "green" }) as { active?: boolean };
+    delete old.active;
+
+    const result = await fetchPortfolio(requestReturning({ as_of: TODAY, projects: [old] }));
+
+    expect(result.rows[0].active).toBe(true);
+    expect(summarizePortfolio(result.rows, TODAY).active).toBe(1);
+  });
+
   it("an unrecognised status degrades to unknown instead of breaking the table", async () => {
     const result = await fetchPortfolio(requestReturning({ as_of: TODAY, projects: [apiProject({ status: "mystery" })] }));
     expect(result.rows[0].status).toBe("unknown");

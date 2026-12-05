@@ -20,6 +20,30 @@ class IncompleteProject(ValueError):
         super().__init__("Para activar el proyecto falta: " + ", ".join(missing))
 
 
+def activation_gaps(
+    current_phase: int,
+    responsible_id: str | None,
+    next_milestone: str | None,
+    traffic_light: TrafficLight | str | None,
+) -> list[str]:
+    """What the project still needs to be «active», with UI texts in Spanish.
+
+    This is the single activation rule: the lifecycle (`Project`), the portfolio summary and the
+    database CHECK `active_requires_data` must agree. Phase 0 is an opportunity (including one the
+    study decided not to pursue) and can never be active.
+    """
+    missing = []
+    if current_phase <= 0:
+        missing.append("fase iniciada")
+    if not (responsible_id or "").strip():
+        missing.append("responsable")
+    if not (next_milestone or "").strip():
+        missing.append("próximo hito")
+    if not traffic_light:
+        missing.append("semáforo")
+    return missing
+
+
 @dataclass(frozen=True)
 class Project:
     study_id: str
@@ -42,11 +66,6 @@ class Project:
             raise IncompleteProject(missing)
 
     def missing_for_activation(self) -> list[str]:
-        missing = []
-        if not (self.responsible_id or "").strip():
-            missing.append("responsable")
-        if not (self.next_milestone or "").strip():
-            missing.append("próximo hito")
-        if self.traffic_light is None:
-            missing.append("semáforo")
-        return missing
+        return activation_gaps(
+            self.current_phase, self.responsible_id, self.next_milestone, self.traffic_light
+        )

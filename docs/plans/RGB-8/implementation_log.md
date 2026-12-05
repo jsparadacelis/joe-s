@@ -36,6 +36,10 @@ Rama: `feat/RGB-8-modelo-ciclo-de-vida`, apilada sobre `feat/RGB-5-audit`. TDD: 
 
 La auditoría en vivo del 2026-12-03 marcó la tarea como «no cumple»: la cartera contaba 4 proyectos activos aunque ninguno tenía semáforo ni próximo hito, y también contaba una oportunidad marcada «no perseguir».
 
-- `is_active` (dominio de la cartera) aplica el criterio del PRD: fase iniciada (`current_phase > 0`), responsable, próximo hito y semáforo. La fase 0 es una oportunidad —incluidas las descartadas con «no perseguir»— y nunca cuenta; un proyecto en pausa sigue contando mientras conserve esos datos.
-- `GET /api/portfolio` devuelve `active` por proyecto y `summarizePortfolio` cuenta ese campo en vez de `rows.length`.
-- Tests nuevos en dominio y consultas del back, contrato de la ruta, mapeo y resumen del front. Verificación completa: 2917 tests de back (882 saltados) y 3003 de front; typecheck, eslint y ruff limpios.
+- **Una sola regla.** `activation_gaps(current_phase, responsible_id, next_milestone, traffic_light)` en `lifecycle/domain/project.py` devuelve lo que falta («fase iniciada», «responsable», «próximo hito», «semáforo»). `Project.missing_for_activation()` y `portfolio.is_active` delegan en ella; la fase 0 es una oportunidad —incluidas las descartadas— y nunca puede estar activa.
+- **Base de datos.** La migración `018_active_requires_started_phase.sql` recrea el CHECK `active_requires_data` con `current_phase > 0` (sin editar la `004`) y se niega a aplicarse si ya hay una fila activa en fase 0.
+- **API y front.** `GET /api/portfolio` devuelve `active` por proyecto y `summarizePortfolio` cuenta ese campo en vez de `rows.length`. Mientras la API vieja siga desplegada, el front usa el recuento anterior si el campo falta (`project.active ?? true`).
+- Tests nuevos: fase 0 en el dominio de ciclo de vida, CHECK con Postgres real, arquitectura (la cartera reutiliza `activation_gaps` sin duplicar la comparación), mapeo y resumen del front. Los `TestIsActive` de la cartera siguen sin cambios.
+- Verificación completa: 2919 tests de back (883 saltados; con Postgres real, los 883 de integración también) y 3004 de front; typecheck, eslint y ruff limpios.
+
+**Para tener en cuenta:** ningún caso de uso escribe todavía responsable, próximo hito ni semáforo (`seed_demo._track` solo lo hace con la demo). Fuera de la demo, «Proyectos activos» marcará 0 en producción; es correcto según el PRD.

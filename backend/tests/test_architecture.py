@@ -122,6 +122,33 @@ def test_the_sheet_promotion_depends_on_the_lifecycle_only_through_its_service()
     assert not [name for name in imports if "lifecycle.domain.ports" in name]
 
 
+def test_the_portfolio_reuses_the_lifecycle_activation_rule():
+    """RGB-8 review: «active» is one rule, owned by the lifecycle and reused by the portfolio."""
+    lifecycle = APP / "lifecycle" / "domain" / "project.py"
+    portfolio = APP / "portfolio" / "domain" / "project.py"
+    tree = ast.parse(portfolio.read_text())
+
+    assert "def activation_gaps(" in lifecycle.read_text()
+    assert "backend.app.lifecycle.domain.project" in _imports(portfolio)
+
+    is_active = next(
+        node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "is_active"
+    )
+    statements = [
+        node
+        for node in is_active.body
+        if not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant))
+    ]
+    assert len(statements) == 1, "is_active must only delegate"
+    returned = statements[0]
+    assert isinstance(returned, ast.Return)
+    delegated = returned.value
+    assert isinstance(delegated, ast.UnaryOp) and isinstance(delegated.op, ast.Not)
+    assert isinstance(delegated.operand, ast.Call)
+    assert isinstance(delegated.operand.func, ast.Name)
+    assert delegated.operand.func.id == "activation_gaps"
+
+
 def test_the_study_domain_is_pure_python():
     """RGB-2: the token and member rules know nothing of JWT libraries, drivers or the web."""
     domain = APP / "study" / "domain"

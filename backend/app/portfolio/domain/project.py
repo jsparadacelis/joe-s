@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 
+from backend.app.lifecycle.domain.project import activation_gaps
+
 
 @dataclass(frozen=True)
 class ProjectRecord:
@@ -37,15 +39,11 @@ def status_of(record: ProjectRecord) -> str:
 def is_active(record: ProjectRecord) -> bool:
     """Whether the project meets the activation criteria of the PRD.
 
-    «Activo» requires a started phase (0 is an opportunity and is never active, including a project
-    the study decided not to pursue), a responsible person, a next milestone and a traffic light.
-    A paused project keeps counting while it keeps those data.
+    The rule lives in the lifecycle (`activation_gaps`) so the domain, the portfolio summary and
+    the database CHECK never diverge. A paused project keeps counting while it keeps the data.
     """
-    return (
-        record.current_phase > 0
-        and bool((record.responsible_id or "").strip())
-        and bool((record.next_milestone or "").strip())
-        and record.traffic_light in ("green", "amber", "red")
+    return not activation_gaps(
+        record.current_phase, record.responsible_id, record.next_milestone, record.traffic_light
     )
 
 
