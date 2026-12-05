@@ -100,7 +100,9 @@ Un estudio de ejemplo para ver la app con contenido: **«Estudio de demostració
 ### Cómo ejecutarla en local
 
 ```bash
-bash scripts/seed-demo.sh                      # Postgres + migraciones + siembra
+npm --prefix frontend run seed                 # Postgres + migraciones + siembra
+# equivale a:
+bash scripts/seed-demo.sh
 # o, con la base local ya levantada y migrada:
 python -m backend.app.shared.seed_demo
 ```
