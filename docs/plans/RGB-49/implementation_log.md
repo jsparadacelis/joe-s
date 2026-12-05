@@ -74,3 +74,23 @@ Verificado con evidencia propia: `npm run lint` (0 errores, los 3 avisos preexis
 3. **Seguridad y reglas:** el texto se renderiza como texto de React (sin `dangerouslySetInnerHTML`; el Tester lo probó con cargas XSS), datos solo `@example.com`, sin secretos, el front no decide permisos (muestra el mensaje del servidor), código en inglés e interfaz en español, nada cambia el estado de un proyecto.
 4. **Pantallazos:** 52 en `docs/plans/RGB-49/screenshots/`, claro y oscuro, datos ficticios; abiertos `team-list-dark`, `assign-error-403-restricted-light` y `remove-confirm-light`: corresponden al cambio. Referenciados en el informe del Tester.
 5. **Hallazgos:** ninguno bloqueante. Sobre el nº 2 (fila que permanece tras 404 al quitar o 409 al asignar): es un caso de carrera poco frecuente, el aviso del servidor es claro y recargar lo resuelve; no justifica rechazar. Seguimiento: llamar a `reloadTeam()` también en `confirmRemove` (404 `assignment_not_found`) y `handleAssign` (409 `assignment_already_exists`), con un test que tras ese error vuelva a pedir el equipo. Sobre el nº 4: confirmado en `backend/app/access/domain/errors.py` (`SigningFunctionRestricted(NoAuthority)`, código `no_authority`, 403); el front muestra el mensaje del servidor (pantallazos `assign-error-403-restricted-*` y `remove-error-403-restricted-*`). Los hallazgos 1, 3 y 5 son preexistentes o de entorno.
+
+# RGB-49 · Arreglos tras la revisión (`fix/RGB-49-review`)
+
+Plan: [review-fixes.md](review-fixes.md). Hallazgos del comentario de Notion del Tester.
+
+1. **Proyectos de ejemplo:** `app/projects/[code]/team/page.tsx` muestra «Proyecto de ejemplo: el equipo solo se gestiona en proyectos reales.» y no monta `ProjectTeamEditor` si `isSampleProject(code)`; no se pide `/members`.
+2. **Controles según autoridad:** `lib/project-team.ts` añade `Viewer`, `canManageTeam` (socio, director, o la función `project_director` en este proyecto, cruzando el correo de la sesión con `/api/members`), `canManageSigning` (socio o director) y `fetchViewer` (rol de `/api/me`; correo de la sesión solo en modo supabase). `ProjectTeamEditor` recibe `viewerFetcher`: sin autoridad no hay formulario ni columna «Acciones» y se muestra «Solo un socio, un director o el director de este proyecto puede cambiar el equipo.»; un director de proyecto no ve funciones de firma ni «Quitar» en filas de firma. Si `/api/me` falla, se ocultan (el servidor sigue decidiendo).
+
+**Escritor de tests:** `__tests__/app/project-team.test.tsx` (nuevo), `__tests__/components/project/ProjectTeamEditor.test.tsx` (bloque «who may change the team»; los tests anteriores pasan un `viewerFetcher` de socio porque el requisito cambió, sin debilitar aserciones) y `__tests__/lib/project-team.test.ts`. Rojo: 26 fallos por comportamiento o exportaciones ausentes.
+
+**Desarrollador:** verde; `lint` 0 errores (3 avisos previos), `typecheck` limpio, `test` 130 suites / 2951 tests, `build` verde.
+
+**Tester:** build real (`next start -p 3049`) y API local en 8049 (`AUTH_MODE=dev`, base `rgb_rgb49`, datos ficticios `@example.com`), cambiando `DEV_ROLE`; axe en el navegador sin violaciones. Pantallazos:
+- `screenshots/review-sample-project-{light,dark}.png`: PRY-EJ-001 con el aviso, sin editor ni «Reintentar».
+- `screenshots/review-read-only-architect-{light,dark}.png`: arquitecto sin función, tabla sin «Acciones» y nota de solo lectura.
+- `screenshots/review-partner-controls-{light,dark}.png`: socio con «Quitar» y formulario con las 7 funciones.
+
+Hallazgos (no bloqueantes): (1) baja: si `/api/me` falla, a un socio se le muestra la nota de permisos, sin reintento; (2) info: los controles aparecen tras cargar `/api/me` (pequeño salto). No verificado en navegador: la vista de director de este proyecto (necesita sesión Supabase real para el correo); cubierta por tests de componente. Limpieza: puertos 3049 y 8049 libres, base `rgb_rgb49` eliminada.
+
+**Juez (Opus): APROBADO**, sin bloqueantes; lint/typecheck/test (130 suites, 2951 tests)/build en verde con evidencia propia. Seguimientos: reintentar también `/api/me` (o un mensaje distinto) cuando falla; pequeño salto visual al llegar `/api/me`; probar con sesión Supabase real la vista de director de este proyecto.
