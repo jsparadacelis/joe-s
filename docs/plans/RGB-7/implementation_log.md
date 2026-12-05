@@ -32,3 +32,13 @@ Rama `rgb-7/demo-seeds`. Semillas de demostración ficticias para el entorno loc
 - Tests nuevos: guardián y CLI (`test_seed_demo_guard.py`), datos puros (`test_demo_data.py`), siembra sobre Postgres real (`test_seed_demo.py`: conteos, idempotencia, atomicidad, aislamiento RLS frente al estudio de desarrollo, auditoría solo de `seed`, `@example.com`, referencias marcadas, coherencia del ciclo de vida, pausas y semáforo, equipo, API de cartera) y `test_architecture.py`.
 - `tables_without_rls()` sigue vacío después de sembrar.
 - Suite completa de back: 3564 tests en verde (con Postgres real), `ruff check` y `ruff format` limpios.
+
+## Revisión: `npm run seed` (2026-12-05)
+
+Hallazgo del Tester (hueco, baja): el criterio de aceptación dice «`npm run seed` deja la app en un estado de demo reproducible», pero `frontend/package.json` no tenía script `seed`; solo se podía sembrar con `bash scripts/seed-demo.sh` o `python -m backend.app.shared.seed_demo`.
+
+- **Test en rojo primero:** `frontend/__tests__/package-scripts.test.ts` lee `package.json` y exige `scripts.seed = "bash ../scripts/seed-demo.sh"` (mismo estilo que `dev`) y que el archivo al que apunta exista. La primera versión del segundo test pasaba sin script (una ruta vacía resuelve a la propia carpeta); se endureció exigiendo que apunte a `scripts/seed-demo.sh`. Rojo: 2 fallos.
+- **Verde:** `"seed": "bash ../scripts/seed-demo.sh"` en `frontend/package.json`. Los argumentos pasan al script (`npm --prefix frontend run seed -- --force`).
+- **Docs:** `README.md` y `docs/despliegue.md` documentan `npm --prefix frontend run seed`.
+- **Prueba real:** base local propia `rgb_rgb7` en el Postgres de `docker-compose`, `ENVIRONMENT=development`. Primera ejecución: «creado» (1 estudio, 8 proyectos, 9 personas, 120 eventos de auditoría). Segunda: «ya existía (sin cambios)», mismos conteos (idempotente). Con `ENVIRONMENT=production` se niega (código de salida 1).
+- Front: lint sin errores (3 avisos previos, ajenos), typecheck limpio, 2920 tests en verde (130 suites).

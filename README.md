@@ -61,7 +61,7 @@ scripts/    dev.sh: Postgres + migraciones + API (8000) + front (3000); seed-dem
 
 Para levantar todo en local: `bash scripts/dev.sh` (copia `.env.example` y `frontend/.env.example` si faltan, aplica las migraciones y siembra el estudio ficticio de desarrollo).
 
-Para ver la app con contenido: `bash scripts/seed-demo.sh` (o `python -m backend.app.shared.seed_demo`) siembra un estudio de demostración ficticio con 9 personas y 8 proyectos entre las fases 0 y 6; solo en local. Cómo entrar y por qué nunca en producción: [docs/despliegue.md](docs/despliegue.md#datos-de-demostración-rgb-7).
+Para ver la app con contenido: `npm --prefix frontend run seed` (equivale a `bash scripts/seed-demo.sh`; o `python -m backend.app.shared.seed_demo`) siembra un estudio de demostración ficticio con 9 personas y 8 proyectos entre las fases 0 y 6; solo en local. Cómo entrar y por qué nunca en producción: [docs/despliegue.md](docs/despliegue.md#datos-de-demostración-rgb-7).
 
 ## Estado
 
