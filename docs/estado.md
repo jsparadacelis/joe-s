@@ -336,24 +336,25 @@ El Tester dejó comentarios en seis tareas en revisión. Cada una se arregló co
 
 | Tarea | PR | Qué se arregló |
 | --- | --- | --- |
-| **RGB-5** · Auditoría | #94 | Migración `017_audit_hardening.sql`: la base fija `created_at = now()` en todo evento (nadie puede inventarse la fecha). Rol nuevo `rgb_api`, sin propiedad, que no puede apagar el disparador de inmutabilidad. **No aplicado en producción**: faltan pasos manuales (abajo). |
+| **RGB-5** · Auditoría | #94 | Migración `017_audit_hardening.sql`: la base fija `created_at = now()` en todo evento (nadie puede inventarse la fecha). Rol nuevo `rgb_api`, sin propiedad, que no puede apagar el disparador de inmutabilidad. **Activado en producción el 2026-12-05** (ver abajo). |
 | **RGB-7** · Semillas | #90 | `npm --prefix frontend run seed` siembra la demo. |
 | **RGB-27** · Tablas técnicas | #92 | `climate_zone` devuelve `None` con una altitud no finita o no numérica, en vez de fallar. |
 | **RGB-48** · Equipo del estudio | #95 | Invitar y retirar solo para socio y director; nadie puede retirarse a sí mismo (409 `cannot_revoke_self`, `is_self` en `GET /api/members`); foco accesible tras retirar; barra lateral plegable con botón «Menú» por debajo de `md`. |
 | **RGB-49** · Equipo del proyecto | #93 | Aviso claro en la pestaña «Equipo» de los proyectos de ejemplo; «Asignar» y «Quitar» solo para quien tiene autoridad. |
 | **RGB-53** · Invitar desde la cabecera | #91 | La lista del equipo se refresca al invitar; el botón solo lo ven socio y director; no se parte a 360 px. |
 
-**Pasos manuales pendientes en producción (RGB-5)**, detalle en el [log](plans/RGB-5/implementation_log.md):
-1. Comprobar que `postgres` tiene ADMIN OPTION sobre `rgb_app` (si no, la 017 falla).
-2. Aplicar la 017.
-3. Poner contraseña a `rgb_api`.
-4. Secreto nuevo de `rgb-api` con el usuario `rgb_api.<ID>` (el actual queda para migraciones y semillas).
-5. Probar una escritura real; para volver atrás, apuntar `rgb-api` al secreto anterior.
+**RGB-5 en producción (activado el 2026-12-05)**
+- Migración 017 aplicada con el Job `rgb-migrar`.
+- La API se conecta como `rgb_api` con el secreto `database-url-api`; revisión `rgb-api-00008-w7q` con el 100 % del tráfico (el tráfico ya no está fijado a una revisión: sigue a la última).
+- `database-url` (propietario) queda solo para el Job de migraciones y para `bootstrap_member`, `seed_dev` y `seed_demo`.
+- Comprobado: `rgb_api` no puede desactivar el disparador, y una escritura real (`PUT /api/settings/scoring`) quedó en `audit_events`.
+- Incidente: la primera versión del secreto llevaba la plantilla sin rellenar y la API no conectó durante unos minutos; se volvió a `rgb-api-00004-k9p` y se corrigió con una versión nueva del secreto.
+- Vuelta atrás: `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00004-k9p=100`.
 
 **Seguimientos**
 - **RGB-59** (nueva, backlog): `scripts/seed-demo.sh` aplica las migraciones antes de comprobar que el destino es local.
 - 4 tests `test_row_level_security_is_forced_on_the_table` de `external_data` buscan la tabla en `pg_class` solo por nombre: fallan si dos ejecuciones comparten base.
-- RGB-5: una tabla temporal `audit_events` podría tapar la real en una conexión del pool (anterior a este cambio); actualizar `docs/despliegue.md` con las dos cadenas de conexión cuando producción use `rgb_api`.
+- RGB-5: una tabla temporal `audit_events` podría tapar la real en una conexión del pool (anterior a este cambio); actualizar `docs/despliegue.md` con las dos cadenas de conexión (la API ya usa `rgb_api`).
 - RGB-48: el panel del menú tapa el botón «Menú» y no retiene el foco con Tab; el arquitecto aún ve «Guardar» en plan y scoring.
 - RGB-49: si falla `/api/me`, un socio ve la nota de permisos sin opción de reintentar.
 - RGB-53: en modo supabase `/api/me` se pide dos veces por página.
