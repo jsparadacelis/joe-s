@@ -42,3 +42,11 @@ No hubo documentos inaccesibles. Lo que no existe en los documentos es una tabla
 
 ## Límites
 Esto no sustituye al criterio técnico: son valores normativos con consecuencias técnicas y legales y siguen sin revisión humana. Nada se usa aún en la aplicación.
+
+## Corrección tras revisión (fix/RGB-27-review)
+Hallazgo del Tester (bug, bajo): `climate_zone` hacía `floor(altitude_m + 0.5)` sin comprobar que la altitud fuera un número finito. Con `nan` lanzaba `ValueError` y con `inf` lanzaba `OverflowError`, en vez de devolver `None` como dice el contrato de las consultas.
+
+- **Arreglo:** un helper `_whole_metres` redondea la altitud al metro y devuelve `None` si no es un número finito (NaN, ±infinito, `None`, texto o un bool). Un entero no pasa por la cuenta en coma flotante, así que un entero enorme (`10**400`) ya no lanza `OverflowError` y cae en la banda extrema, igual que un float grande.
+- **Tests (rojo → verde):** `test_a_non_finite_altitude_has_no_climate_zone` (nan, inf, -inf), `test_a_non_numeric_altitude_has_no_climate_zone` (None, "250", True) y `test_an_integer_altitude_too_large_for_a_float_still_falls_in_a_band` (este último salió del pase del Tester).
+- **Resto de consultas:** `seismic_acceleration`, `seismic_k`, `wind_zone` y `snow_zone` ya validan su código con `isinstance` + `fullmatch`. Se probaron con entradas raras (None, bytes, números, listas, dígitos Unicode, `"08\n"`) y todas devuelven `None` sin lanzar. No necesitan cambios.
+- Las tablas JSON no se tocan (siguen pendientes de revisión humana).

@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from math import floor
+from math import floor, isfinite
 from pathlib import Path
 from typing import Any
 
@@ -47,14 +47,29 @@ def _province_key(province_code: object) -> str | None:
     return None
 
 
+def _whole_metres(altitude_m: object) -> int | None:
+    """The altitude rounded to the nearest metre (half up), or None if it is not a finite number.
+    An int is already whole: it skips float maths, which overflows past about 1e308."""
+    if isinstance(altitude_m, bool):
+        return None
+    if isinstance(altitude_m, int):
+        return altitude_m
+    if isinstance(altitude_m, float) and isfinite(altitude_m):
+        return floor(altitude_m + 0.5)
+    return None
+
+
 def climate_zone(province_code: str, altitude_m: float) -> NormativeValue | None:
     """CTE DB-HE Annex B: zone by province and altitude. The table is in whole metres, so the
-    altitude is rounded to the nearest metre (half up) before looking up its band."""
+    altitude is rounded to the nearest metre (half up) before looking up its band. An altitude
+    that is not a finite number (NaN, infinity, None, text, a bool) has no zone."""
+    metres = _whole_metres(altitude_m)
+    if metres is None:
+        return None
     key = _province_key(province_code)
     province = _CLIMATE["provinces"].get(key) if key else None
     if province is None:
         return None
-    metres = floor(altitude_m + 0.5)
     for band in province["bands"]:
         limit = band["max_altitude_m"]
         if limit is None or metres <= limit:
