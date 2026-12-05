@@ -94,3 +94,11 @@ Plan: [review-fixes.md](review-fixes.md). Hallazgos del comentario de Notion del
 Hallazgos (no bloqueantes): (1) baja: si `/api/me` falla, a un socio se le muestra la nota de permisos, sin reintento; (2) info: los controles aparecen tras cargar `/api/me` (pequeño salto). No verificado en navegador: la vista de director de este proyecto (necesita sesión Supabase real para el correo); cubierta por tests de componente. Limpieza: puertos 3049 y 8049 libres, base `rgb_rgb49` eliminada.
 
 **Juez (Opus): APROBADO**, sin bloqueantes; lint/typecheck/test (130 suites, 2951 tests)/build en verde con evidencia propia. Seguimientos: reintentar también `/api/me` (o un mensaje distinto) cuando falla; pequeño salto visual al llegar `/api/me`; probar con sesión Supabase real la vista de director de este proyecto.
+
+# RGB-49 · Arreglo del re-test del Tester (2026-12-05)
+
+Hallazgo: el director de proyecto asignado no veía «Asignar»/«Quitar» en modo dev. `canManageTeam` cruzaba el correo de la sesión de Supabase y `sessionEmail()` devuelve `null` fuera de `supabase`; la API sí le dejaba gestionar.
+
+- `lib/project-team.ts`: `canManageTeam` usa primero `Member.is_self` (lo calcula `GET /api/members` desde RGB-48) y deja el correo como respaldo. Así funciona igual en `dev` y en `supabase`.
+- Tests: `__tests__/lib/project-team.test.ts` (reconoce al director con `is_self` y sin correo; no da autoridad con el `is_self` de otra persona) y `__tests__/components/project/ProjectTeamEditor.test.tsx` (el director ve los controles en modo dev). Rojos antes del cambio, verdes después.
+- Verificado: `npx jest` de los dos archivos, 99 tests en verde; `typecheck` y `eslint` de los archivos tocados, limpios. Sin probar en navegador con sesión real de Supabase.

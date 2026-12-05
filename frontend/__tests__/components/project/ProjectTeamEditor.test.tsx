@@ -532,6 +532,19 @@ describe("ProjectTeamEditor who may change the team", () => {
       expect(removeButton("ana@example.com", "Arquitecto")).toBeInTheDocument();
     });
 
+    it("is recognised through is_self in dev mode, where there is no session email", async () => {
+      const members = MEMBERS.map((member) => (member.id === "m-1" ? { ...member, is_self: true } : member));
+      await loadedWithControls(
+        setup({
+          teamFetcher: jest.fn().mockResolvedValue(team),
+          membersFetcher: jest.fn().mockResolvedValue(members),
+          viewerFetcher: viewerOf("architect", null),
+        }),
+      );
+      expect(removeButton("ana@example.com", "Director de proyecto")).toBeInTheDocument();
+      expect(screen.queryByText(READ_ONLY_NOTE)).not.toBeInTheDocument();
+    });
+
     it("a project_director assignment of another person does not count", async () => {
       const otherDirects = { id: "a-5", member_id: "m-2", role: "project_director" };
       await loadedReadOnly(
