@@ -2,6 +2,8 @@
 
 Qué le falta al backend para que el front deje de usar datos de ejemplo, a qué tarea del Backlog pertenece cada hueco y qué archivo del front lo sustituye hoy. Se mantiene al cerrar cada tarea.
 
+**Estado vigente · 2026-12-04:** RGB-11 ya completa los datos de cartera desde planes, historial de fase, pausas y ficha de fase 1 en la rama `codex/loop-equipo`. Además de la validación de dominio y frontend, pasan 22 pruebas focalizadas con PostgreSQL/RLS local y un E2E con la API real. La ejecución completa de CI en GitHub Actions/Linux sigue pendiente. El resto de este inventario conserva brechas históricas observadas el 2026-10-24; actualizar cada fila cuando su tarea se cierre.
+
 Fuente del reparto: tabla del Backlog de Notion (título, tipo, dependencias y notas de todas las tareas) y las páginas completas de RGB-11, RGB-13, RGB-16, RGB-17, RGB-21 y RGB-23. Lo marcado **(por verificar)** sale de deducir, no de una página leída. Estado de la API a 2026-10-24: promoción (`POST /api/projects/{code}/promote|hold|do-not-pursue`), `GET /api/plan` y ajustes del plan (`GET/PUT /api/settings/plan…`), con topes y 422 uniformes (PR #29). No hay autenticación ni lecturas de proyectos.
 
 ## Capas del front con datos de ejemplo

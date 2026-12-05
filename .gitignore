@@ -4,6 +4,8 @@ out
 *.tsbuildinfo
 next-env.d.ts
 coverage
+frontend/playwright-report
+frontend/test-results
 .env*
 .DS_Store
 !.env.example

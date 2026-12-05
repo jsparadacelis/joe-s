@@ -26,6 +26,7 @@ const config = {
   },
   // three is published as ESM: it is transformed so the scene can be tested with a fake renderer.
   transformIgnorePatterns: ['/node_modules/(?!three/)'],
+  testPathIgnorePatterns: ['/node_modules/', '<rootDir>/e2e/'],
   testMatch: [
     '**/__tests__/**/*.test.[jt]s?(x)',
     '**/?(*.)+(spec|test).[jt]s?(x)',

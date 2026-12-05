@@ -1,6 +1,8 @@
-# RGB-11 · Cartera del estudio (front)
+# RGB-11 · Cartera del estudio (plan original del front)
 
-Tarea full-stack (P0, M, E1). Esta entrega es **solo el front, contra datos de ejemplo**: la API de `main` no ofrece lecturas de proyectos (ver `docs/estado.md`), así que el contrato vive en `frontend/lib/portfolio.ts` y se sustituirá por el cliente de la API cuando exista `GET /api/portfolio` (parte back de RGB-11, pendiente). Misma estrategia que RGB-10, RGB-22, RGB-29 y RGB-34.
+> **Estado actualizado · 2026-12-04:** la API y el front de RGB-11 están implementados en `codex/loop-equipo`. Typecheck, lint, Ruff, formato, 22 pruebas focalizadas sobre PostgreSQL limpio, 156 unitarias seleccionadas y el E2E con API/PostgreSQL reales pasan. El E2E afirma la navegación y «Sin fecha»; su captura actual está en [screenshots/portfolio-live-api-sin-fecha.png](screenshots/portfolio-live-api-sin-fecha.png). El Juez independiente aprobó el código y la evidencia local. La repetición de Jest y del build de producción está limitada en este entorno Windows por el binding nativo de SWC y un `EPERM` de prerender, respectivamente; una ejecución previa de Jest (2.845 tests) y build pasó. Falta CI real en GitHub con PostgreSQL/RLS; la tarea sigue en curso.
+
+> **Contexto histórico del plan original:** la entrega descrita a continuación era solo el front contra datos de ejemplo; ya no representa el estado actual. La API y la interfaz ahora leen la cartera en el checkout actual.
 
 Fuente: página RGB-11 del Backlog de Notion. Alcance y criterios:
 

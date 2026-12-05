@@ -1,5 +1,15 @@
 # RGB-11 · Cartera del estudio: análisis del backend
 
+## Estado vigente · 2026-12-04
+
+La implementación vigente está en `codex/loop-equipo`: `GET /api/portfolio` ya aplica el contrato de [contract.md](contract.md). Excluye fase 7 y descartes aprobados, calcula semáforo y semanas con plan/promociones/pausas, y usa los datos guardados de la ficha de fase 1. El análisis histórico que sigue fue escrito el 2026-10-24 y no describe el estado actual.
+
+El contrato vigente asume que la ficha de fase 1 es la fuente de hito, responsable visible y fecha de edición, y mantiene `unknown`/`null` cuando faltan datos. La lógica de front y back tiene pruebas locales. El criterio de navegación y el de ficha desactualizada están acreditados con tests del enlace, el umbral (>7 días) y la marca visible; 22 pruebas focalizadas pasan con PostgreSQL/RLS local. La ejecución completa en GitHub Actions sobre Linux sigue pendiente, por lo que Notion permanece «En curso».
+
+Contrato de trabajo y reglas recomendadas para este ciclo: [contract.md](contract.md). La decisión mantiene `unknown` cuando no hay datos temporales verificables, usa la ficha de fase 1 para hito, responsable visible y fecha de actualización, y no inventa bloqueos. El repo ya tiene las tablas `project_plans` y `pauses`, más el historial de promociones; por ello puede calcular el semáforo con el mismo reloj de fase, con pruebas de RLS y límites. No añadir columnas ni usar un valor almacenado como semáforo si no hay entradas temporales.
+
+## Propuesta histórica · 2026-10-24
+
 Estado: propuesta, sin código (2026-10-24). Solo análisis: no hay migraciones, tests ni código de producción en este PR.
 
 Verificado en el código de `main` (commit `3d88c1c`), en `docs/` y en el contrato del front (`docs/plans/RGB-11/{plan,contract}.md` y `frontend/lib/portfolio.ts` de la rama `feat/RGB-11-portfolio`; el `contract.md` y `portfolio.ts` solo están en el árbol de trabajo de esa rama, sin commitear, por lo que esta propuesta se contrasta con ellos tal como estaban al leerlos). **No he podido consultar el Backlog de Notion**: lo que digo sobre a qué tarea pertenece cada hueco sale de `docs/arquitectura.md`, `docs/estado.md` y los planes del repo, y está marcado «no verificado en Notion» donde es una inferencia.

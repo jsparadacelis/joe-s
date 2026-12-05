@@ -21,7 +21,8 @@ export interface PortfolioRow {
   nextMilestone: { name: string; date: string | null } | null;
   owner: string;
   blocker: string | null;
-  daysSinceUpdate: number;
+  /** Calendar days since the sheet was edited; `null` when the API has no recorded sheet date. */
+  daysSinceUpdate: number | null;
   /**
    * Active and planned weeks of the CURRENT phase (same as `PhaseTiming` in lib/timing.ts).
    * `null` when the API has no plan weeks: always for `no-plan`, and for any other status until the
@@ -69,7 +70,7 @@ export const STATUS_LABEL: Record<PortfolioStatus, string> = {
 };
 
 export function isStale(row: PortfolioRow): boolean {
-  return row.daysSinceUpdate > STALE_AFTER_DAYS;
+  return row.daysSinceUpdate !== null && row.daysSinceUpdate > STALE_AFTER_DAYS;
 }
 
 /** Days from `from` to `to` (ISO dates), computed in UTC so time zones and DST do not matter. */
@@ -119,7 +120,7 @@ interface ApiPortfolioProject {
   owner_id: string | null;
   owner_name: string | null;
   blocker: string | null;
-  days_since_update: number;
+  days_since_update: number | null;
   phase_weeks: { active: number; planned: number } | null;
   /** Additive field of RGB-21; absent in an older back. */
   pause?: ApiPauseSummary | null;

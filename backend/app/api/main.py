@@ -59,7 +59,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         close_pools()
 
-    app = FastAPI(title="RGB Proyectos", lifespan=lifespan)
+    openapi_enabled = settings.environment.strip().lower() != "production"
+    app = FastAPI(
+        title="RGB Proyectos",
+        lifespan=lifespan,
+        docs_url="/docs" if openapi_enabled else None,
+        redoc_url="/redoc" if openapi_enabled else None,
+        openapi_url="/openapi.json" if openapi_enabled else None,
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

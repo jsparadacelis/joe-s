@@ -1,8 +1,10 @@
 # Estado del MVP
 
-Actualizado: 2026-12-02 (tras mergear RGB-55, PR #82, y desplegar la API en `europe-west1`, revisión `rgb-api-00002-9wd`). Notion: 5 tareas en «Hecho», 34 en «En revisión», 2 en curso (RGB-11, falta su parte de servidor; RGB-54, faltan la comprobación con sesión real y retirar `us-central1`) y 14 en backlog (E7, E8, E9, RGB-35 y RGB-50). Fuente de verdad del backlog: Notion («RGB Proyectos · PRD y backlog del MVP»).
+Actualizado: 2026-12-04
 
-## Hecho
+## Entregas y seguimientos
+
+Esta tabla resume lo implementado y lo que sigue en revisión; el estado formal vigente de cada tarea está en Notion.
 
 | Tarea | Qué quedó | Plan |
 | --- | --- | --- |
@@ -18,7 +20,7 @@ Actualizado: 2026-12-02 (tras mergear RGB-55, PR #82, y desplegar la API en `eur
 | **RGB-8** · Modelo de ciclo de vida | Migración `004`: `phase_config` (8 fases), `projects`, `exit_deliverables`, `frozen_versions` e `promotions` inmutables, `internal_milestones`; dominio `PHASES`, `Proyecto`, `FrozenVersion`, `Promocion`; 147 tests | [plan](plans/RGB-8/plan.md) · [log](plans/RGB-8/implementation_log.md) |
 | **RGB-9** · Servicio de promoción | `PromotionService` (promover, retener, no perseguir) en una transacción con RLS: autoridad por rol o habilitación, validador de entregable por fase, congela versión, abre la fase siguiente y audita también los rechazos. Rutas `POST /api/projects/{code}/promote`, `/hold`, `/no-perseguir` con 403 (quién puede) y 422 (qué falta); 216 tests | [plan](plans/RGB-9/plan.md) · [log](plans/RGB-9/implementation_log.md) |
 | Preparación del despliegue (PR #17) | `Dockerfile` del backend para Cloud Run (EE. UU.), dependencias de desarrollo en `requirements-dev.txt`, guía en [despliegue](despliegue.md). Falta crear los proyectos en Supabase, Cloud Run y Vercel (cuentas) | — |
-| **RGB-11** · Cartera del estudio, solo front (**no cerrada**: falta el back) | `/portfolio` con resumen de 4 cifras, filtros por semáforo y responsable y tabla (fase, estado, hito, responsable, bloqueo, días sin actualizar) con región de scroll accesible; el semáforo es siempre el de `consumptionTrafficLight` de la fase actual del plan. Datos de ejemplo en `lib/portfolio.ts`, con `PRY-EJ-005..007` añadidos a `lib/projects.ts` y `lib/timing.ts`; 1115 tests; 30 pantallazos. Back pendiente: [análisis](plans/RGB-11/backend-analysis.md) y [huecos](huecos-backend.md) | [plan](plans/RGB-11/plan.md) · [log](plans/RGB-11/implementation_log.md) |
+| **RGB-11** · Cartera del estudio (full-stack, en curso) | `/portfolio` mantiene resumen, filtros y navegación; el backend deriva hito/fecha, responsable visible, antigüedad, semáforo y semanas con fuentes existentes. Datos desconocidos explícitos y `blocker` en `null`. Evidencia local actual: 22 pruebas focalizadas con PostgreSQL/RLS, 156 unitarias seleccionadas, typecheck, lint, Ruff, formato y E2E con API/PostgreSQL reales; la captura de «Sin fecha» está en el log. 2.845 Jest y build pasaron en ejecución previa, pero su repetición en Windows está limitada por SWC/EPERM. El Juez independiente aprobó el código y la evidencia local; CI Linux real pendiente. El criterio de ficha desactualizada está cubierto por pruebas | [plan](plans/RGB-11/plan.md) · [contrato](plans/RGB-11/contract.md) · [log](plans/RGB-11/implementation_log.md) |
 | **RGB-23** · Semanas de la fase y pausas en la cartera | Columna «Semanas de la fase» (activas / plan) en `/portfolio` con barra de consumo (`aria-valuenow` acotado a 100, `valuetext` con el porcentaje real), «Reloj parado» en pausa y «Sin plan hasta promover» en oportunidades; el color sale de `consumptionTrafficLight` y coincide con «Plan y tiempos». Datos de ejemplo hasta RGB-20/21 y el back de RGB-11; 1156 tests; 30 pantallazos | [plan](plans/RGB-23/plan.md) · [log](plans/RGB-23/implementation_log.md) |
 | **RGB-13** · Alta de oportunidad (full-stack, lista salvo decisiones de producto) | Migración `006_opportunities`, contexto `opportunity` (alta con código `PRY-AAAA-NNN` y auditoría) y contexto `portfolio` de solo lectura; `POST /api/opportunities`, `GET /api/portfolio`, `GET /api/projects/{code}`. Front: `/opportunities/new`, cartera y fichas leen la API (los `PRY-EJ-00N` siguen locales). Verificado de punta a punta con la API real y Playwright (claro y oscuro, axe); 549 tests de back y 1278 de front; pantallazos `integration-*` | [plan](plans/RGB-13/plan.md) · [log](plans/RGB-13/implementation_log.md) |
 | **RGB-21** · Pausas con motivo, fecha prevista y reanudación (full-stack, lista salvo despliegue) | Migración `007_pauses`, contexto `timing` (pausar, reanudar, historial, auditoría y 403 auditado), `POST /api/projects/{code}/pause`, `.../resume`, `GET .../pauses` y campo `pause` en la cartera. Front: «Plan y tiempos» de un proyecto real con «Pausa activa», «Reanudar» con confirmación e historial; cartera con «En pausa», «Reanudación prevista el …» y «Vencida hace N días». Verificado de punta a punta con la API real y Playwright (claro y oscuro, axe, 403/409/422 reales); 658 tests de back y 1345 de front; pantallazos `integration-*` | [plan](plans/RGB-21/plan.md) · [log](plans/RGB-21/implementation_log.md) |
@@ -51,7 +53,7 @@ Actualizado: 2026-12-02 (tras mergear RGB-55, PR #82, y desplegar la API en `eur
 | **PERF-1** · Acciones más rápidas | Grupo de conexiones (`DB_POOL_MAX=4`): el tiempo en servidor bajó de ~1,2 s a ~0,6 s. El resto es la distancia API (EE. UU.) – base (Irlanda) | [plan](plans/PERF-1/plan.md) · [log](plans/PERF-1/implementation_log.md) |
 | Regla de pantallazos (PR #4) | Todo PR de front incluye pantallazos en `docs/plans/RGB-N/screenshots/` | — |
 | Reordenado del repo (PR #23) y URLs en inglés (PR #24) | `frontend/` y `backend/` separados (Dockerfile y dependencias de Python dentro de `backend/`), URLs de página en inglés (`/projects`, `/portfolio`, `/to-promote`, `/settings`, `/weekly-report`, `plan-and-timing`, `phase`, `#content`). `main` protegida con el ruleset `main-rule`: todo por PR y checks `front`, `backend` y `Vercel` en verde | — |
-| Infra desplegada | API en Cloud Run (`https://rgb-api-368607571687.us-central1.run.app`, pública, con CORS para `https://joe-s.vercel.app` y `http://localhost:3000`), base en Supabase, front en Vercel (*Root Directory* `frontend`). Verificado el 2026-10-24: `/api/health`, `/api/settings/plan` y `/api/plan` responden. Falta `NEXT_PUBLIC_API_URL` en Vercel | [despliegue](despliegue.md) |
+| Infra desplegada | API en Cloud Run (`europe-west1`), base en Supabase y front en Vercel (*Root Directory* `frontend`). El procedimiento, URL y vuelta atrás están en [despliegue](despliegue.md). Seguimiento RGB-54: falta verificar el flujo con sesión real y retirar el servicio/repositorio antiguos de `us-central1` tras confirmar que no reciben tráfico. |
 | **Conexión front–API**, paso 1 · Ajustes del plan (PR #27) | Cliente HTTP (`lib/api.ts`) y pantalla `/settings` con las plantillas de semanas y los factores de escala conectados a la API, con topes en el cliente, errores accesibles y foco gestionado; 957 tests; 15 pantallazos. `NEXT_PUBLIC_API_URL` fijada en Vercel y aplicada: en producción `/settings` carga (200) con la URL de Cloud Run incrustada. Siguiente: botones de promoción | [plan](plans/connect-api-settings/plan.md) · [log](plans/connect-api-settings/implementation_log.md) |
 
 ## Decisiones
@@ -82,7 +84,9 @@ El PR incluye pantallazos. La tarea pasa a «En revisión» y una persona la pas
 - RGB-1 (infra): Postgres con Docker, migraciones, CI.
 - Observaciones menores del Juez: enlace «Saltar al contenido» con foco de contenido sobre la barra lateral clara; pares de contraste del test mantenidos a mano; versiones con `^`.
 
-## Siguiente trabajo (2026-11-12)
+## Siguiente trabajo (nota histórica; ruta vigente en [docs/loop-equipo.md](loop-equipo.md))
+
+El snapshot siguiente corresponde al 2026-11-12 y se conserva como contexto; no representa por sí solo el estado actual.
 
 - **Desplegado (comprobado el 2026-11-13):** front en Vercel en el commit `7cd8be6` (último de `main`), API en Cloud Run `rgb-api-00019-cmr` al 100 % con `/api/health` en `ok` y migraciones aplicadas hasta la 016. Relieve, «Por promover», RGB-51b, RGB-53 y RGB-53b están en producción.
 - **Seguimientos:** cablear las tablas de RGB-27 tras la revisión humana, `AlertConfig` por estudio, RGB-50 (correo, bloqueada por el proveedor) y la parte de servidor de RGB-11.
@@ -93,9 +97,9 @@ El PR incluye pantallazos. La tarea pasa a «En revisión» y una persona la pas
 
 ## Siguiente trabajo de front (histórico)
 
-**Conexión con la API (paso 1 hecho):** la API de `main` solo ofrece promoción, `GET /api/plan` y los ajustes del plan; no hay lecturas de proyectos, entregables, tiempos, datos técnicos ni relieve, así que esas capas siguen con datos de ejemplo hasta que el backend las publique. Lo primero que se conecta son los ajustes del plan (`/settings`); ver [plan](plans/connect-api-settings/plan.md) y su [log](plans/connect-api-settings/implementation_log.md).
+**Conexión con la API (paso 1 hecho; nota histórica):** esta sección describe el estado anterior al 2026-10-26. Desde entonces RGB-13 publicó `GET /api/portfolio` y `GET /api/projects/{code}`, y la cartera ya consume la API. Persisten datos de ejemplo en módulos que aún no tienen su servicio conectado; ver los seguimientos de cada tarea y el estado actual de [RGB-11](plans/RGB-11/backend-analysis.md).
 
-Con RGB-6, 10, 22, 29 y 34 hechas, la única tarea de front que queda es RGB-23 (semanas de la fase y pausas en la cartera), que necesita la cartera (RGB-11, full-stack, sin hacer). El resto de pendientes del front son seguimientos de las tareas ya hechas y la conexión de las capas de datos de ejemplo (`lib/projects.ts`, `lib/timing.ts`, `lib/technical-data.ts`, `lib/relief.ts`) con la API real cuando existan los servicios.
+Con RGB-6, 10, 22, 29 y 34 hechas, RGB-23 sigue pendiente: la cartera aún no entrega las semanas de fase que requiere. El resto de pendientes del front son seguimientos de tareas ya hechas y la conexión de capas de datos de ejemplo (`lib/timing.ts`, `lib/technical-data.ts`, `lib/relief.ts`) donde falte servicio real.
 
 ## Pendientes de RGB-29 (front)
 
@@ -118,10 +122,10 @@ Qué falta en el backend para quitar los datos de ejemplo del front, con su tare
 - Resuelto en el PR #29: topes alineados, 422 en vez de 500 sin CORS y siembra del estudio ficticio de desarrollo. Desplegado en Cloud Run el 2026-10-25.
 - Scroll horizontal a 360 px por las migas del layout.
 
-## Pendientes de RGB-11 (front)
+## Seguimiento histórico de RGB-11 (front; actualizado 2026-12-04)
 
-- Al conectar `GET /api/portfolio`: mapeo snake_case → camelCase, estado `unknown`, hito sin fecha, `owner_id`/`owner_name` y `as_of` como fecha de referencia (ver el log). `todayIso()` usa la fecha UTC del navegador.
-- Un proyecto en pausa con la fase al 83 % (ámbar) no cuenta como «en riesgo»: decidirlo con el backend.
+- Resuelto en `codex/loop-equipo`: `GET /api/portfolio` mapea los campos, maneja `unknown`, hito sin fecha, responsable y `as_of`; una ficha sin fecha muestra «Sin fecha» y no se marca desactualizada.
+- Semántica preservada del resumen: las pausas cuentan como cartera, pero solo ámbar/rojo cuentan como «En riesgo»; una pausa se presenta por separado y detiene la barra.
 - Opcionales: columna «Proyecto» fija en el scroll horizontal; contorno de foco sobre toda la fila; aviso `act(...)` de `next/link` en los tests de `PortfolioTable`; barra lateral cortada a 900 px en capturas de página completa.
 
 ## Pendientes de RGB-13
@@ -296,7 +300,7 @@ El visor de la fase 3 de un proyecto real pide el relieve a `GET /api/cadastre/{
 ## RGB-12a · «Por promover», servidor (2026-11-01, mergeado en #71)
 `GET /api/to-promote` (solo lectura, abierta al estudio): una fila por proyecto con fase, entregable de salida, estado (`ready` / `in_progress` / `blocked`), motivo, quién promueve (Socio o director · Director de proyecto · Firmante habilitado · Dirección facultativa) y si la persona que consulta puede promover (`can`), más `ready_count` para la barra lateral. Listos primero, luego en curso y bloqueados, por antigüedad en la fase y código. «Listo» reutiliza los requisitos de cada fase (scoring, ficha 100 %, brief completo, entregable aprobado); «bloqueado» = pausa activa; se excluyen la fase 7 y los «no perseguir». 4 lecturas en bloque más 1 de funciones, sin N+1. Sin migración. 3670 tests de back. **Para revisar con RGB:** que un scoring «no perseguir» siga contando como listo, y si la fase 7 debe verse como «cerrado». Plan: [plan](plans/RGB-12/plan.md) · [log](plans/RGB-12/implementation_log.md).
 
-## RGB-12b · Vista «Por promover» y contador de la barra lateral (2026-11-09, PR abierto)
+## RGB-12b · Vista «Por promover» y contador de la barra lateral (2026-11-09, PR #72 mergeado)
 `/to-promote` lee `GET /api/to-promote`: tabla con fase, entregable de salida, estado (chip con texto además de color), motivo, quién promueve y marca «Puedes promover» solo donde el servidor dice `can`; vacío, carga y error con «Reintentar». Solo lee: ningún botón promueve. Contador de listos en la barra lateral (oculto con 0 o ante un fallo; solo se pide con sesión o en modo dev). Veredicto del Juez: aprobado; 2736 tests de front (la suite completa tiene un fallo intermitente por carga en `TechnicalDataEditorConnected`, que pasa solo y en `main`); 6 pantallazos. Seguimientos menores: `role="status"` en «Cargando…» y pantallazos de vacío, error y móvil. Plan: [plan](plans/RGB-12/plan-12b.md) · [log](plans/RGB-12/implementation_log.md).
 
 ## RGB-51b · Seguimientos de datos técnicos (2026-11-09, PR abierto)
@@ -305,13 +309,28 @@ Front: aviso de fuentes no disponibles tras «Obtener datos técnicos» (`unavai
 
 ## RGB-55 · Una sola transacción por petición, piloto (2026-11-22, mergeado en #82 y desplegado el 2026-12-02)
 
-`GET /api/projects/{code}` resuelve a la persona dentro de la transacción del endpoint: pasa de 12 a 5 viajes a la base. Los demás endpoints bajan de 12 a 9 por dos piezas compartidas: el estudio se fija en `resolve_member` y el pool comprueba la conexión solo si puede estar muerta. La RLS, las respuestas 401/403/404, la revocación inmediata y la auditoría de la activación no cambian. Pendiente: medir en producción (criterio: ≤ 120 ms) y migrar el resto de endpoints en otra tarea. [Plan](plans/RGB-55/plan.md) · [log](plans/RGB-55/implementation_log.md)
+`GET /api/projects/{code}` resuelve a la persona dentro de la transacción del endpoint: pasa de 12 a 5 viajes a la base. Los demás endpoints bajan de 12 a 9 por dos piezas compartidas: el estudio se fija en `resolve_member` y el pool comprueba la conexión solo si puede estar muerta. La RLS, las respuestas 401/403/404, la revocación inmediata y la auditoría de la activación no cambian. Pendiente: medir en producción (criterio: ≤ 120 ms); la extensión al resto de rutas depende de este piloto y figura en Notion con orden 58 (ID interno 56). [Plan](plans/RGB-55/plan.md) · [log](plans/RGB-55/implementation_log.md)
 
 ## RGB-56 · Elegir cuenta de Google al entrar (2026-12-02)
-«Entrar con Google» pasa `prompt=select_account`: Google muestra siempre su selector de cuenta en vez de devolver a la persona sin preguntar (tras cerrar sesión se llegaba directo al segundo factor sin ver con qué cuenta). No cambian las pantallas propias, el TOTP ni el back. Veredicto del Juez: aprobado; 2842 tests de front; 6 pantallazos. Seguimientos: importar `AuthClient` desde `@supabase/supabase-js` en el test de integración (o declarar `@supabase/auth-js`) y actualizar Next (el build se corta a veces con `SecurityFatalError`). [Plan](plans/RGB-56/plan.md) · [log](plans/RGB-56/implementation_log.md)
+«Entrar con Google» pasa `prompt=select_account`: Google muestra siempre su selector de cuenta en vez de devolver a la persona sin preguntar (tras cerrar sesión se llegaba directo al segundo factor sin ver con qué cuenta). No cambian las pantallas propias, el TOTP ni el back. Veredicto del Juez: aprobado; 2842 tests de front; 6 pantallazos. Seguimiento restante: importar `AuthClient` desde `@supabase/supabase-js` en el test de integración (o declarar `@supabase/auth-js`). La actualización de Next se registró aparte en RGB-57. [Plan](plans/RGB-56/plan.md) · [log](plans/RGB-56/implementation_log.md)
 
 ## RGB-57 · Next.js 16.4.6 (2026-12-03)
 `next` y `eslint-config-next` de 16.4.2 a 16.4.6 (solo cambian `next`, `eslint-config-next` y `@next/*` en el lockfile): quita los 7 avisos moderados de `npm audit` (caché de `use cache`, SVG en la optimización de imágenes, cabeceras en Edge, respuestas reenviadas) y el `SecurityFatalError` que cortaba el build. Sin cambios de código. Veredicto del Juez: aprobado; 2842 tests de front; 18 pantallazos. Seguimientos: probar login, cartera con datos y visor 3D en la vista previa de Vercel; no usar `npm update` (el `^` resolvería 16.5.0) hasta una tarea propia para 16.5. [Plan](plans/RGB-57/plan.md) · [log](plans/RGB-57/implementation_log.md)
 
-## RGB-58 · Interruptor del segundo factor (2026-12-03, en PR, sin desplegar)
+## RGB-58 · Interruptor del segundo factor (2026-12-03, PR #86 mergeada, sin desplegar)
 Permite quitar de momento el TOTP del socio y volver a ponerlo sin rehacer nada: `MFA_REQUIRED` en la API y `NEXT_PUBLIC_MFA_REQUIRED` en el front. **Por defecto sigue encendido**: mergear no cambia nada; hay que fijar las dos variables y desplegar, primero la API y después el front para quitarlo, y al revés para volver a ponerlo ([pasos](despliegue.md)). No se borran la pantalla, los tests ni los factores. Riesgo aceptado mientras esté apagado: quien entre en la cuenta de Google de un socio tiene todos sus permisos. Pendiente: probar en producción con una cuenta de socio. [Plan](plans/RGB-58/plan.md) · [log](plans/RGB-58/implementation_log.md)
+
+## Seguridad, CI y recuperación (2026-12-04)
+
+- `frontend/vercel.json` fija `cdg1` y añade `nosniff`, `DENY` y política de referencia. Madrid (`mad1`) no figura en la lista de regiones de Vercel consultada; el failover depende de la cuenta y no se activa a ciegas.
+- La API desactiva Swagger, ReDoc y OpenAPI en `ENVIRONMENT=production`. Verificación local: `backend/tests/api/test_openapi_environment.py` (2 tests pasados).
+- La CI conserva su suite backend con `tables_without_rls()` y añade un job Playwright contra una base PostgreSQL sembrada con datos ficticios. El resultado real del workflow de GitHub está pendiente.
+- No se modificó Cloud Run ni se volcó producción a GitHub Actions. La eliminación de `us-central1` requiere antes comprobar tráfico y vuelta atrás.
+
+## RGB-69 · Copias de seguridad y prueba de restauración (En curso en Notion)
+
+La tarea de Notion (ID interno 42, orden 45) pide copias diarias, retención de 30 días en la UE y una restauración completa en otro entorno. Se preparó el diseño en [plan](plans/RGB-69/plan.md). La propuesta de restauración desde un runner de GitHub se descarta para producción; la configuración real espera confirmar el bucket y el entorno de restauración europeos.
+
+## Extender la unidad autenticada a las demás rutas (Notion · orden 58, ID interno 56)
+
+Tarea en Backlog, dependiente del piloto RGB-55. Antes de migrar rutas, pide inventariarlas y ordenar su prioridad; después, preservar respuestas, permisos, RLS, auditoría, activación y errores, con pruebas PostgreSQL y medidas antes/después. El repo ya usa el nombre `RGB-58` para el interruptor TOTP; se conserva ese plan y se evita usar el mismo alias para esta tarea de Notion hasta resolver la colisión de nombres.

@@ -1,4 +1,59 @@
-# RGB-11 · Contrato asumido por los tests
+# RGB-11 · Contrato vigente para completar la API (2026-12-04)
+
+Este contrato reemplaza las hipótesis iniciales de la parte histórica que sigue. La pantalla ya consume `GET /api/portfolio`; el objetivo de este ciclo es completar sus fuentes sin inventar datos ni alterar sus respuestas existentes.
+
+## Ruta y respuesta
+
+`GET /api/portfolio` devuelve `200` y una cartera de solo lectura limitada por RLS al estudio de la transacción.
+
+```json
+{
+  "as_of": "2026-12-04",
+  "projects": [
+    {
+      "code": "PRY-EJ-001",
+      "name": "Vivienda (ejemplo)",
+      "phase": 3,
+      "status": "amber",
+      "next_milestone": { "name": "Revisión (ejemplo)", "date": "2026-12-09" },
+      "owner_id": "member-example",
+      "owner_name": "Dirección (ejemplo)",
+      "blocker": null,
+      "days_since_update": 8,
+      "phase_weeks": { "active": 4.1, "planned": 5 },
+      "pause": null
+    }
+  ]
+}
+```
+
+## Fuentes de verdad y degradación
+
+- **Ámbito:** oportunidades en fase 0 y proyectos en fases 1–6; excluir decisiones `do_not_pursue` aprobadas y fase 7 (cierre). Las pausas siguen dentro de la cartera. Esto conserva la decisión previa del front de contar todas las filas visibles, incluidas oportunidades y pausas.
+- **Semáforo:** fase 0 → `no_plan`; pausa abierta → `paused`; con plan confirmado y fecha de entrada a la fase actual → calcular consumo con el reloj existente de `timing`; sin entradas suficientes → `unknown`. No usar `projects.traffic_light` como respaldo porque no tiene un escritor operativo. Umbrales: verde < 80 %, ámbar desde 80 % hasta 100 %, rojo > 100 %.
+- **Próximo hito:** campos `next_milestone` y `next_milestone_on` de la ficha editable de fase 1 (`exit_deliverables.content`). Si la fecha falta, devolver `date: null`; si falta el nombre, `next_milestone: null`.
+- **Responsable:** `owner_id` conserva `projects.responsible_id`; `owner_name` usa el texto `project_director` de la ficha cuando está disponible. No se consultan correos de miembros ni se infiere identidad de una cadena opaca.
+- **Bloqueo:** `null` mientras no haya un campo de bloqueo con escritor explícito. No convertir riesgo principal, pausa o motivo de espera en bloqueo.
+- **Ficha desactualizada:** días desde `exit_deliverables.updated_at` de la ficha de fase 1, usando días de calendario UTC. `null` significa que aún no hay fecha de ficha y no se presenta como actual. El front solo marca desactualizada cuando el valor es mayor que 7.
+- **Semanas de fase:** `phase_weeks` contiene semanas activas y planificadas de la fase actual cuando hay plan y entrada de fase; `null` para oportunidades o entradas incompletas. La presentación de esta columna pertenece a RGB-23.
+- **Reloj y pausas:** fechas UTC; contar el intervalo de fase como `[inicio, as_of)` y descontar las pausas de esa misma fase con la misma convención de `timing.domain.time_tracking`.
+- **Resumen del front:** permanece sobre toda la respuesta, no sobre las filas filtradas. «En riesgo» cuenta solo semáforos ámbar y rojo; `paused` es un estado separado, no se cuenta como riesgo aunque el consumo de fase alcance el umbral ámbar, y la barra muestra el reloj detenido. `unknown` tampoco cuenta como riesgo; oportunidades y pausas siguen contando como proyectos de cartera.
+
+## Límites deliberados
+
+No añadir columnas de base de datos. No convertir `main_risk`, `promotions.reason` o `projects.updated_at` en sustitutos de bloqueo o fecha de ficha. No modificar datos ni autoridad del proyecto al consultar la cartera. Los campos derivados deben tener pruebas unitarias, de integración PostgreSQL con RLS y de contrato HTTP; los cambios visuales mantienen textos, tokens, accesibilidad y capturas existentes.
+
+## Criterios de este ciclo
+
+- La cartera excluye proyectos cerrados y oportunidades descartadas, mantiene oportunidades activas y pausas.
+- El semáforo coincide con el consumo de la fase actual y no inventa verde cuando faltan datos.
+- Hito, responsable y antigüedad de ficha proceden de la ficha guardada; ausencia de dato queda explícita.
+- `blocker` permanece `null` hasta que exista una fuente explícita.
+- Filtros, resumen, etiquetas y navegación existentes no se rompen.
+
+---
+
+# Contrato histórico asumido por los tests (implementación inicial de front)
 
 Firmas y textos que el Desarrollador debe respetar para que los tests (`frontend/__tests__/`) pasen. Lo que no figura aquí queda a criterio del Desarrollador (estilos, estructura interna), siempre con tokens de color y en español en la interfaz.
 

@@ -31,15 +31,30 @@ class TestStatus:
     def test_phase_zero_wins_over_pause_and_traffic_light(self):
         assert status_of(a_record(current_phase=0, paused=True, traffic_light="red")) == "no_plan"
 
-    def test_paused_wins_over_traffic_light(self):
-        assert status_of(a_record(paused=True, traffic_light="green")) == "paused"
+    def test_paused_wins_over_calculated_traffic_light(self):
+        assert (
+            status_of(
+                a_record(
+                    paused=True,
+                    traffic_light="green",
+                    pause_spans=((NOW.date(), None, "other"),),
+                )
+            )
+            == "paused"
+        )
+
+    def test_mirrored_paused_flag_without_an_open_pause_is_unknown(self):
+        assert status_of(a_record(paused=True), calculated_light="green") == "unknown"
 
     @pytest.mark.parametrize("light", ["green", "amber", "red"])
-    def test_traffic_light_is_the_status(self, light):
-        assert status_of(a_record(traffic_light=light)) == light
+    def test_calculated_traffic_light_is_the_status(self, light):
+        assert status_of(a_record(traffic_light="red"), calculated_light=light) == light
 
-    def test_otherwise_unknown(self):
-        assert status_of(a_record()) == "unknown"
+    def test_stored_traffic_light_is_not_used_without_timing_inputs(self):
+        assert status_of(a_record(traffic_light="red")) == "unknown"
+
+    def test_invalid_calculated_traffic_light_is_unknown(self):
+        assert status_of(a_record(), calculated_light="invalid") == "unknown"
 
 
 class TestDaysSince:
@@ -62,3 +77,6 @@ class TestDaysSince:
 
     def test_never_negative(self):
         assert days_since(datetime(2026, 10, 25, tzinfo=timezone.utc), NOW) == 0
+
+    def test_missing_sheet_update_has_no_age(self):
+        assert days_since(None, NOW) is None

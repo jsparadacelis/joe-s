@@ -67,6 +67,13 @@ describe("isStale", () => {
   ])("%i days since update -> %s", (days, expected) => {
     expect(isStale(row({ daysSinceUpdate: days }))).toBe(expected);
   });
+
+  it("a missing sheet update date is neither recent nor stale", () => {
+    const project = row({ daysSinceUpdate: null });
+
+    expect(isStale(project)).toBe(false);
+    expect(summarizePortfolio([project], TODAY).staleSheets).toBe(0);
+  });
 });
 
 describe("summarizePortfolio", () => {
@@ -266,6 +273,16 @@ describe("fetchPortfolio (API)", () => {
     );
     expect(result.rows[0].nextMilestone).toEqual({ name: "Kick-off", date: null });
     expect(result.rows[1].nextMilestone).toBeNull();
+  });
+
+  it("maps a missing sheet update date to null", async () => {
+    const result = await fetchPortfolio(
+      requestReturning({ as_of: TODAY, projects: [apiProject({ days_since_update: null })] }),
+    );
+
+    expect(result.rows[0].daysSinceUpdate).toBeNull();
+    expect(isStale(result.rows[0])).toBe(false);
+    expect(summarizePortfolio(result.rows, result.asOf).staleSheets).toBe(0);
   });
 
   it.each([

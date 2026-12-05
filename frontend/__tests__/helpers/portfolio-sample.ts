@@ -104,7 +104,7 @@ export interface ApiPortfolioProject {
   owner_id: string | null;
   owner_name: string | null;
   blocker: string | null;
-  days_since_update: number;
+  days_since_update: number | null;
   phase_weeks: { active: number; planned: number } | null;
   /** RGB-21 additive field. */
   pause: { reason: string; expected_resumption: string; overdue: boolean; days_overdue: number } | null;

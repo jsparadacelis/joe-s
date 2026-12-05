@@ -136,6 +136,15 @@ describe("PortfolioTable cells", () => {
     render(<PortfolioTable rows={[makeRow({ daysSinceUpdate: days })]} />);
     expect(within(rowOf("PRY-EJ-901")).getByText(text)).toBeInTheDocument();
   });
+
+  it("shows «Sin fecha» when no sheet update date exists and does not mark the row fresh or stale", () => {
+    render(<PortfolioTable rows={[makeRow({ daysSinceUpdate: null })]} />);
+    const row = within(rowOf("PRY-EJ-901"));
+
+    expect(row.getByText("Sin fecha")).toBeInTheDocument();
+    expect(row.queryByText("Hoy")).not.toBeInTheDocument();
+    expect(row.queryByText("Desactualizada")).not.toBeInTheDocument();
+  });
 });
 
 describe("PortfolioTable stale sheets", () => {

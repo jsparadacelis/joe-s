@@ -137,13 +137,23 @@ def get_portfolio(context: Context, open_unit: ReadUnit) -> dict:
                 "next_milestone": (
                     None
                     if entry.next_milestone is None
-                    else {"name": entry.next_milestone, "date": None}
+                    else {
+                        "name": entry.next_milestone,
+                        "date": _iso(entry.next_milestone_date),
+                    }
                 ),
                 "owner_id": entry.owner_id,
-                "owner_name": None,
+                "owner_name": entry.owner_name,
                 "blocker": None,
                 "days_since_update": entry.days_since_update,
-                "phase_weeks": None,
+                "phase_weeks": (
+                    None
+                    if entry.phase_weeks is None
+                    else {
+                        "active": entry.phase_weeks.active,
+                        "planned": entry.phase_weeks.planned,
+                    }
+                ),
                 "pause": _pause_json(entry.pause),
             }
             for entry in portfolio.entries
