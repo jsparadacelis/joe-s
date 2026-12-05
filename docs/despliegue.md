@@ -134,10 +134,11 @@ Es idempotente: si el estudio de demostración ya tiene proyectos no escribe nad
 La siembra no es una migración y se protege por varias vías (con tests):
 
 1. **Siempre se niega**, incluso con `--force`, si `ENVIRONMENT` no es de desarrollo (`development`, `dev`, `local`, `test`; `production`, `staging` o vacío se rechazan) o si el host contiene `supabase` o `pooler`.
-2. Reutiliza `assert_local_database`: un host que no sea local exige `--force` (solo para un Postgres propio, p. ej. en una red de Docker).
-3. Usa un estudio **propio y fijo** (`00000000-0000-0000-0000-00000000de00`), distinto de `DEV_STUDY_ID` (`...e001`). Si ese id existe con otro nombre, aborta. Corre como el rol `rgb_app` con la RLS del estudio de demostración: no puede ver ni tocar otro estudio ni la tabla de miembros reales.
-4. Los mensajes de error nunca incluyen la URL ni credenciales.
-5. Quien actúa es `seed` (no una persona) en la auditoría, las promociones, el scoring, las pausas y las asignaciones. Ninguna acción de IA interviene.
+2. `scripts/seed-demo.sh` comprueba el destino **antes de migrar** con `python -m backend.app.shared.seed_demo --check-only`: si se rechaza, sale con error sin tocar la base y `schema_migrations` no cambia.
+3. Reutiliza `assert_local_database`: un host que no sea local exige `--force` (solo para un Postgres propio, p. ej. en una red de Docker).
+4. Usa un estudio **propio y fijo** (`00000000-0000-0000-0000-00000000de00`), distinto de `DEV_STUDY_ID` (`...e001`). Si ese id existe con otro nombre, aborta. Corre como el rol `rgb_app` con la RLS del estudio de demostración: no puede ver ni tocar otro estudio ni la tabla de miembros reales.
+5. Los mensajes de error nunca incluyen la URL ni credenciales.
+6. Quien actúa es `seed` (no una persona) en la auditoría, las promociones, el scoring, las pausas y las asignaciones. Ninguna acción de IA interviene.
 
 ### Qué crea
 

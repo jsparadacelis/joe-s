@@ -136,6 +136,38 @@ class TestCommandLine:
         assert "s3cr3tpass" not in out.err + out.out
         assert self.calls == []
 
+    def test_check_only_validates_a_safe_target_without_seeding(self, monkeypatch, capsys):
+        code, out = self.run(
+            monkeypatch,
+            capsys,
+            ["--check-only"],
+            DATABASE_URL=LOCAL,
+            ENVIRONMENT="development",
+        )
+
+        assert code == 0
+        assert "comprobado" in out.out
+        assert self.calls == []
+
+    @pytest.mark.parametrize(
+        ("url", "environment"),
+        [(LOCAL, "production"), (SUPABASE_POOLER, "development")],
+    )
+    def test_check_only_refuses_a_forbidden_target_even_with_force_and_without_seeding(
+        self, monkeypatch, capsys, url, environment
+    ):
+        code, out = self.run(
+            monkeypatch,
+            capsys,
+            ["--check-only", "--force"],
+            DATABASE_URL=url,
+            ENVIRONMENT=environment,
+        )
+
+        assert code == 1
+        assert "s3cr3tpass" not in out.err + out.out
+        assert self.calls == []
+
     def test_refuses_when_the_dev_study_would_be_the_demo_study(self, monkeypatch, capsys):
         from backend.app.shared.demo_data import DEMO_STUDY_ID
 
