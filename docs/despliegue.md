@@ -5,7 +5,7 @@ Front en Vercel, backend en Google Cloud Run (`europe-west1`, Bélgica, dentro d
 ## 1. Base de datos (Supabase)
 
 1. Crea el proyecto (región UE). Guarda la contraseña de la base de datos; si lleva símbolos (`@`, `/`, `:`, `#`, espacios) rompe la URL, así que usa una de solo letras y números.
-2. Copia la cadena del **pooler en modo sesión** (*Project Settings → Database → Connection string → Session pooler*, puerto 5432, usuario `postgres.<ID-del-proyecto>`). Sirve tanto para migrar como para la API. No uses la conexión directa (`db.<ID>.supabase.co`): en el plan gratuito solo responde por IPv6, que muchas redes y Cloud Run no tienen. El modo transacción también sirve para la API, porque `SET LOCAL ROLE` y `set_config(..., true)` viven dentro de la transacción.
+2. Copia la cadena del **pooler en modo sesión** (*Project Settings → Database → Connection string → Session pooler*, puerto 5432, usuario `postgres.<ID-del-proyecto>`). Esa es la cadena del **propietario**: se usa para migrar, `bootstrap_member`, `seed_dev` y `seed_demo`, no para la API. La API usa otra cadena con el usuario `rgb_api.<ID-del-proyecto>` (ver «Dos cadenas de conexión», abajo). No uses la conexión directa (`db.<ID>.supabase.co`): en el plan gratuito solo responde por IPv6, que muchas redes y Cloud Run no tienen. El modo transacción también sirve para la API, porque `SET LOCAL ROLE` y `set_config(..., true)` viven dentro de la transacción.
 3. Aplica las migraciones desde tu máquina, con la contraseña por entrada interactiva (zsh; en bash, `read -rs -p "Contraseña: " PW`):
 
    ```bash
@@ -18,6 +18,23 @@ Front en Vercel, backend en Google Cloud Run (`europe-west1`, Bélgica, dentro d
    Salida esperada: la lista de migraciones nuevas (`001_baseline.sql` … `008_scoring.sql` en una base vacía; `ninguna` si ya está al día). Probado contra Supabase (2026-10-24): `002_multistudy.sql` (rol `rgb_app` y `GRANT`) se aplica sin problemas. Ejecútalo en una terminal normal: dentro de Claude Code, `!` no da entrada interactiva y la contraseña llega vacía.
 4. Plan gratuito: Supabase **pausa el proyecto tras una semana sin actividad**. Reactívalo desde el panel o programa un ping que haga una consulta (`/api/health` no toca la base).
 
+### Dos cadenas de conexión (RGB-5)
+
+Desde la migración `017_audit_hardening.sql` hay dos roles y, por tanto, dos secretos:
+
+- **`database-url`** (`postgres.<ID>`, propietario): solo para migraciones, `bootstrap_member`, `seed_dev` y `seed_demo`.
+- **`database-url-api`** (`rgb_api.<ID>`): es el que usa la API. `rgb_api` es un rol de login sin propiedad, miembro de `rgb_app`; cada transacción hace `SET LOCAL ROLE rgb_app`. No puede desactivar ni borrar el disparador de auditoría. No tiene permisos propios: solo `USAGE` sobre el esquema para encontrar las tablas por nombre.
+
+En una instalación nueva, el orden es: aplicar las migraciones con `database-url`, crear la contraseña de `rgb_api` y el secreto `database-url-api`, y desplegar o actualizar la API con ese secreto. Para crear el secreto, pide la contraseña por entrada interactiva (no la dejes en el historial):
+
+```bash
+read -rs "PW?Contraseña de rgb_api: "; echo
+printf '%s' "postgresql://rgb_api.<ID>:${PW}@<host-del-pooler>:5432/postgres" \
+  | gcloud secrets create database-url-api --data-file=-; unset PW
+```
+
+Si el secreto ya existe, añade una versión nueva con `gcloud secrets versions add database-url-api --data-file=-`. Para rotar la contraseña: `ALTER ROLE rgb_api PASSWORD '…'` desde una terminal propia y una versión nueva del secreto. `database-url` no se toca.
+
 ## 2. Backend (Cloud Run)
 
 Requisitos: proyecto de Google Cloud con facturación activada (la capa gratuita lo exige) y `gcloud` instalado.
@@ -29,8 +46,9 @@ REGION=europe-west1  # Tier 1 y cerca del pooler de Supabase (Irlanda); no uses 
 gcloud config set project $PROYECTO
 gcloud services enable run.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com cloudbuild.googleapis.com
 
-# Secreto con la conexión a la base de datos
+# Secretos con las dos conexiones a la base de datos (ver «Dos cadenas de conexión»)
 printf '%s' 'postgresql://...' | gcloud secrets create database-url --data-file=-
+# database-url-api se crea después de aplicar la 017 y poner contraseña a rgb_api.
 
 # Primer despliegue (construye con backend/Dockerfile)
 gcloud run deploy rgb-api \
@@ -39,9 +57,11 @@ gcloud run deploy rgb-api \
   --allow-unauthenticated \
   --min-instances 0 --max-instances 2 \
   --memory 512Mi --cpu 1 \
-  --set-secrets DATABASE_URL=database-url:latest \
+  --set-secrets DATABASE_URL=database-url-api:latest \
   --set-env-vars CORS_ORIGINS=https://<dominio-de-vercel>
 ```
+
+La API usa `database-url-api` (rol `rgb_api`). El Job de migraciones sigue usando `database-url` (propietario). En una instalación nueva, aplica primero las migraciones con el Job, crea `database-url-api` y después despliega el servicio.
 
 Dale a la cuenta de servicio de Cloud Run el rol `Secret Manager Secret Accessor`. La URL resultante (hoy `https://rgb-api-368607571687.europe-west1.run.app`) es el valor de `NEXT_PUBLIC_API_URL` en Vercel.
 
@@ -59,7 +79,7 @@ gcloud run jobs deploy rgb-migrar \
 gcloud run jobs execute rgb-migrar --region $REGION --wait
 ```
 
-El secreto `database-url` apunta al pooler en modo sesión, el mismo que se usó para migrar a mano.
+El Job usa el secreto `database-url` (propietario), el mismo que se usó para migrar a mano. La API usa `database-url-api` (`rgb_api`): no los intercambies. Si el servicio `rgb-api` se despliega con `database-url`, vuelve a conectar como propietario y puede desactivar el disparador de auditoría.
 
 ### Notas
 

@@ -343,22 +343,22 @@ El Tester dejó comentarios en seis tareas en revisión. Cada una se arregló co
 | **RGB-49** · Equipo del proyecto | #93 | Aviso claro en la pestaña «Equipo» de los proyectos de ejemplo; «Asignar» y «Quitar» solo para quien tiene autoridad. |
 | **RGB-53** · Invitar desde la cabecera | #91 | La lista del equipo se refresca al invitar; el botón solo lo ven socio y director; no se parte a 360 px. |
 
-**RGB-5 en producción (activado el 2026-12-05)**
-- Migración 017 aplicada con el Job `rgb-migrar`.
-- La API se conecta como `rgb_api` con el secreto `database-url-api`; revisión `rgb-api-00008-w7q` con el 100 % del tráfico (el tráfico ya no está fijado a una revisión: sigue a la última).
+**RGB-5 en producción (activado el 2026-12-05)**, detalle en el [log](plans/RGB-5/implementation_log.md):
+- Migración 017 aplicada con el Job `rgb-migrar` (15:37).
+- La API se conecta como `rgb_api` con el secreto `database-url-api`; revisión `rgb-api-00008-w7q` con el 100 % del tráfico (el tráfico ya no está fijado a una revisión: sigue a la última). Después RGB-48 desplegó `rgb-api-00009-dkt` con el mismo secreto.
 - `database-url` (propietario) queda solo para el Job de migraciones y para `bootstrap_member`, `seed_dev` y `seed_demo`.
-- Comprobado: `rgb_api` no puede desactivar el disparador, y una escritura real (`PUT /api/settings/scoring`) quedó en `audit_events`.
+- Comprobado: `rgb_api` no puede desactivar el disparador, y una escritura real (`PUT /api/settings/scoring`, 204) quedó en `audit_events` con la fecha de la base.
 - Incidente: la primera versión del secreto llevaba la plantilla sin rellenar y la API no conectó durante unos minutos; se volvió a `rgb-api-00004-k9p` y se corrigió con una versión nueva del secreto.
 - Vuelta atrás: `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00004-k9p=100`.
 
 **Seguimientos**
 - **RGB-59** (nueva, backlog): `scripts/seed-demo.sh` aplica las migraciones antes de comprobar que el destino es local.
 - 4 tests `test_row_level_security_is_forced_on_the_table` de `external_data` buscan la tabla en `pg_class` solo por nombre: fallan si dos ejecuciones comparten base.
-- RGB-5: una tabla temporal `audit_events` podría tapar la real en una conexión del pool (anterior a este cambio); actualizar `docs/despliegue.md` con las dos cadenas de conexión (la API ya usa `rgb_api`).
+- RGB-5: una tabla temporal `audit_events` podría tapar la real en una conexión del pool (anterior a este cambio).
 - RGB-48: el panel del menú tapa el botón «Menú» y no retiene el foco con Tab; el arquitecto aún ve «Guardar» en plan y scoring.
 - RGB-49: si falla `/api/me`, un socio ve la nota de permisos sin opción de reintentar.
 - RGB-53: en modo supabase `/api/me` se pide dos veces por página.
-- Nada de lo anterior se ha probado con una sesión real de Supabase.
+- Salvo RGB-48, que se verificó en producción con sesión real de socio el 2026-12-05, nada de lo anterior se ha probado con una sesión real de Supabase.
 
 ## Segunda revisión del Tester (2026-12-05)
 Un Tester de repositorio y otro de interfaz (Claude in Chrome y Chromium) repasaron las tareas en «En revisión» y luego los arreglos de los PRs #90 a #95. Cada hallazgo está en el hilo de la tarea en Notion (`[Tester]`, `[Re-test]`), escrito para que otro agente lo arregle.
@@ -369,7 +369,7 @@ Un Tester de repositorio y otro de interfaz (Claude in Chrome y Chromium) repasa
 
 | Tarea | Estado | Qué falta |
 | --- | --- | --- |
-| **RGB-5** · Auditoría | En revisión | Arreglo sólido (nadie inventa la fecha ni apaga el disparador; 3782 tests). **Media:** `docs/despliegue.md` aún despliega la API con `database-url` (propietario): seguir la guía deshace el arreglo. Baja: el log del plan y la página de Notion no dicen que producción ya está activada. |
+| **RGB-5** · Auditoría | En revisión | Arreglo sólido (nadie inventa la fecha ni apaga el disparador; 3782 tests). **Media resuelta:** `docs/despliegue.md` ya usa `database-url-api` para la API y deja `database-url` para migraciones y semillas; el log y la página de Notion reflejan la activación en producción. |
 | **RGB-7** · Semillas | En revisión | `npm run seed` funciona e idempotente. **Media:** `scripts/seed-demo.sh:15-16` migra la base antes de que el guardián la rechace (es RGB-59). |
 | **RGB-27** · Tablas técnicas | En revisión | Arreglo correcto. Falta la revisión humana de las tablas. Nota: un `Decimal` finito devuelve `None`; importará al cablearlo. |
 | **RGB-48** · Equipo del estudio | En revisión | Los 4 arreglos funcionan y están desplegados. Baja: el director ve opciones de socio y administración (403 al usarlas, también en el diálogo de RGB-53); el panel del menú móvil tapa «Menú» y no retiene el foco. |

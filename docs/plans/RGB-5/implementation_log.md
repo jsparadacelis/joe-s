@@ -29,13 +29,15 @@ Plan: [review-fixes.md](review-fixes.md). Migración nueva `017_audit_hardening.
 - **Hallazgo 2 · la API ya no conecta como propietario.** Corrige el «Límite conocido» de arriba: no solo un superusuario, también el propietario de la tabla puede desactivar o borrar el disparador, y la API conectaba como propietario. Nuevo rol `rgb_api` (`LOGIN`, `NOINHERIT`, sin contraseña, miembro de `rgb_app`) que no es propietario de nada. Sin permisos propios: solo trabaja tras `SET LOCAL ROLE rgb_app`, que ya hace cada transacción de la API. Además tiene `USAGE` sobre el esquema, solo para encontrar las tablas por nombre: sin él, el intento de tocar el disparador falla con «no existe» en vez de con un error de permisos (en producción PUBLIC ya tiene `USAGE` sobre `public`). Tests: `TestApiLoginRole` (atributos del rol, no es propietario, no puede desactivar ni borrar ninguno de los dos disparadores ni con su rol ni con `rgb_app`, registra eventos por el camino normal de la API y no lee nada sin cambiar a `rgb_app`).
 - **Resultado:** tests de `test_postgres_audit_log.py` 27 en verde (sin la 017, 9 en rojo); `pytest backend` 3767 en verde (base local propia `rgb_rgb5`, sin esquemas sobrantes de ejecuciones anteriores); `ruff check backend` limpio.
 
-### Pasos manuales pendientes en producción (no hechos)
+### Pasos manuales aplicados en producción (2026-12-05)
 
-1. Antes de aplicar la 017, comprobar que `postgres` puede conceder `rgb_app` (en Postgres 16+ hace falta `ADMIN OPTION`): `SELECT admin_option FROM pg_auth_members WHERE roleid = 'rgb_app'::regrole AND member = 'postgres'::regrole;`. Si sale `false` o vacío, la 017 fallará con «permission denied to grant role».
-2. Aplicar `017_audit_hardening.sql` con el rol propietario: con el Job `rgb-migrar` o con el MCP de Supabase y registrándola a mano en `schema_migrations`, como en [docs/despliegue.md](../../despliegue.md).
-3. Poner contraseña a `rgb_api` a mano (`ALTER ROLE rgb_api PASSWORD '…'`) desde una terminal propia, sin que quede en el historial.
-4. Crear un secreto nuevo para la API con la cadena del pooler y el usuario `rgb_api.<ID>`, y apuntar el servicio `rgb-api` a él. `database-url` (propietario) queda para el Job de migraciones y para `bootstrap_member`, `seed_dev` y `seed_demo`, que corren como propietario sin cambiar de rol y fallarían con `rgb_api`.
-5. Comprobar una escritura de prueba (`/api/health` no toca la base, así que no basta). Vuelta atrás: apuntar `rgb-api` otra vez al secreto anterior.
+1. `postgres` tenía `ADMIN OPTION` sobre `rgb_app` (la comprobación previa pasó).
+2. `017_audit_hardening.sql` aplicada con el Job `rgb-migrar` (15:37).
+3. Contraseña de `rgb_api` puesta a mano (`ALTER ROLE rgb_api PASSWORD '…'`), sin que quedara en el historial.
+4. Secreto `database-url-api` (versión 2) con la cadena del pooler y el usuario `rgb_api.<ID>`; el servicio `rgb-api` apunta a él. `database-url` (propietario) queda para el Job de migraciones, `bootstrap_member`, `seed_dev` y `seed_demo`. Primera revisión con el cambio: `rgb-api-00008-w7q`; después RGB-48 desplegó `rgb-api-00009-dkt` manteniendo el mismo secreto.
+5. Comprobado: `rgb_api` no puede desactivar el disparador y una escritura real (`PUT /api/settings/scoring`, 204) quedó en `audit_events` con la fecha de la base.
+
+**Incidente:** la primera versión del secreto se creó con la plantilla sin rellenar y la web no conectó unos minutos; se volvió a `rgb-api-00004-k9p` y se corrigió. **Vuelta atrás:** apuntar `rgb-api` al secreto anterior o a la revisión anterior (`gcloud run services update-traffic`).
 
 ### Seguimiento (fuera de alcance, anterior a este cambio)
 
