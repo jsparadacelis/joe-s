@@ -1,6 +1,6 @@
 # Estado del MVP
 
-Actualizado: 2026-12-05 (tras arreglar RGB-8 y publicar los seguimientos de RGB-5, 7, 49 y 59). Notion: 21 tareas en «Hecho», 7 en «En revisión», 17 en curso y 14 en backlog. RGB-5, 7 y 59 ya están en «Hecho»; RGB-8 queda en revisión; RGB-49 mantiene abierto el hallazgo de que, si falla `/api/me`, no hay «Reintentar»; RGB-48 mantiene seguimientos menores y RGB-2, 27, 55 y 58 esperan una comprobación que no es de código. Fuente de verdad del backlog: Notion («RGB Proyectos · PRD y backlog del MVP»).
+Actualizado: 2026-12-06 (tras desplegar RGB-8: migración `018` y API `rgb-api-00010-26j`). Notion: 22 tareas en «Hecho», 6 en «En revisión», 17 en curso y 14 en backlog. RGB-5, 7, 8 y 59 ya están en «Hecho»; RGB-49 mantiene abierto el hallazgo de que, si falla `/api/me`, no hay «Reintentar»; RGB-48 mantiene seguimientos menores y RGB-2, 27, 55 y 58 esperan una comprobación que no es de código. Fuente de verdad del backlog: Notion («RGB Proyectos · PRD y backlog del MVP»).
 
 ## Hecho
 
@@ -380,13 +380,13 @@ Un Tester de repositorio y otro de interfaz (Claude in Chrome y Chromium) repasa
 
 **Fuera de estas tareas:** el arquitecto ve «Guardar» en plan y scoring (403 al usarlo); 4 tests de RLS de las cachés de `external_data` fallan si el esquema `public` ya está migrado.
 
-## Auditoría en vivo de RGB-8 (2026-12-05, en revisión)
+## Auditoría en vivo de RGB-8 (2026-12-05; desplegada y en «Hecho» el 2026-12-06)
 La auditoría del 2026-12-03 vio que la cartera contaba 4 «Proyectos activos» sin que ninguno cumpliese el criterio (responsable, fase iniciada, próximo hito y semáforo) y que una oportunidad «no perseguir» también contaba.
 
 - La regla es única: `activation_gaps` en el dominio de ciclo de vida (fase iniciada, responsable, próximo hito y semáforo). `Project.missing_for_activation()`, la cartera y el CHECK `active_requires_data` la comparten; la migración `018` añade `current_phase > 0` al CHECK sin editar la `004`.
 - La fase 0 es una oportunidad (incluidas las descartadas) y nunca cuenta; un proyecto en pausa sigue contando si conserva esos datos.
-- `GET /api/portfolio` devuelve `active` por proyecto y el resumen del front cuenta ese campo en vez de `rows.length`. Mientras la API vieja siga desplegada, el front mantiene el recuento anterior si falta el campo.
+- `GET /api/portfolio` devuelve `active` por proyecto y el resumen del front cuenta ese campo en vez de `rows.length`. Si la API no envía el campo, el front mantiene el recuento anterior (`project.active ?? true`).
 - Tests: dominio de ciclo de vida y cartera, consultas y contrato de la ruta, migración con Postgres real, arquitectura (la cartera reutiliza la regla), mapeo y resumen del front.
 
 **Para tener en cuenta:** ningún caso de uso escribe todavía responsable, próximo hito ni semáforo (`seed_demo._track` solo lo hace con la demo). Fuera de la demo, «Proyectos activos» marcará 0 en producción; es correcto según el PRD y no es un fallo.
-
+- Despliegue (2026-12-06): PR #100 (`eb9bca2`); el Job `rgb-migrar` aplicó la `018` (ejecución `rgb-migrar-jwgbt`) y después se desplegó la API `rgb-api-00010-26j` (100 % del tráfico, con `database-url-api`). `/api/health` → 200, `/api/portfolio` sin token → 401 y sin errores en los registros. Vuelta atrás de la API: `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00009-dkt=100` (la `018` no hace falta deshacerla).
