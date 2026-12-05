@@ -68,3 +68,39 @@ Veredicto: **APROBADO**.
 
 - Correo cliente/API: el cliente solo rechaza direcciones malformadas (`a@b..c`, `a@.com`, sin dominio con punto), que no son direcciones legítimas; acepta `+`, subdominios y mayúsculas. No impide invitar a una persona legítima.
 - Seguimiento (menor): título visible «Invitar a una persona» (hoy solo `aria-label`); nombre accesible del contenedor de foco tras retirar (`tableWrapRef` en `TeamEditor.tsx`) o enfocar el aviso `status`; 403 al listar con rol `architect` sin probar; desbordamiento a 320 px es del shell (ya en RGB-16).
+
+# RGB-48 · Correcciones tras la revisión (rama `fix/RGB-48-review`)
+
+Plan: [review-fixes.md](review-fixes.md). Flujo: Escritor de tests (rojo) → Desarrollador (verde) → Tester (build real, Chromium) → Juez.
+
+## Cambios
+
+1. **Arquitecto sin controles de gestión.** `TeamEditor` pide el rol a `/api/me` (`meFetcher`, reutiliza `canInvite` y `fetchMe` de `lib/me.ts`); sin rol de socio o director (o mientras carga, o si falla) no hay formulario «Invitar a una persona» ni columna «Acciones».
+2. **Nadie se retira el acceso a sí mismo.** Back: `CannotRevokeSelf` (`cannot_revoke_self`, 409, auditado como rechazo) en `ManageMembers.revoke`, antes de la regla del último socio. `GET /api/members` añade `is_self`; en esa fila el front muestra «—».
+3. **Foco tras retirar.** Va al aviso «Acceso retirado a …» (`role="status"`, `tabIndex=-1`, `aria-label` con el texto). El contenedor de la tabla ya no es enfocable.
+4. **360 px.** La barra lateral se pliega por debajo de `md`; botón «Menú» en la cabecera (`aria-expanded`, `aria-controls`) que la abre como panel fijo con fondo; se cierra con Escape (foco vuelve a «Menú»), tocando el fondo o al navegar. Rellenos `px-4 md:px-7`. Escritorio sin cambios.
+
+## Tests cambiados (justificados)
+
+- `TeamEditor.test.tsx`: `setup` con rol socio por defecto (el formulario depende del rol); «keeps focus inside the table» sustituido por el foco en el aviso con nombre accesible.
+- `keyboard-focus.test.tsx`: un Tab más por «Menú» (jsdom no aplica `md:hidden`).
+- `test_last_partner_postgres.py`: el único socio que se retira a sí mismo ahora recibe `CannotRevokeSelf` (la comprobación propia va primero); la concurrencia sigue cubriendo `LastPartner`.
+- `test_auth_postgres.py`: Bea entra con su propia identidad (compartir la de Ana convertía el retiro en un autorretiro).
+
+## Tester
+
+Los cuatro hallazgos pasan en el build real (API local 8048 en `AUTH_MODE=dev`, base `rgb_rgb48`, `next start` 3048), claro y oscuro: arquitecto sin formulario ni botones (y 403 por API); fila propia sin botón y 409 `cannot_revoke_self` por API; foco en `status` «Acceso retirado a …»; a 360 px `scrollWidth` = 360 en `/settings` y `/portfolio`, menú abre y cierra; a 1280 px igual que antes.
+
+Pantallazos (claro y oscuro, datos ficticios) en `screenshots/`: `review-architect-settings-*`, `review-director-settings-*`, `review-own-row-*`, `review-revoke-focus-*`, `review-360-settings-*`, `review-360-menu-open-*`, `review-1280-settings-*`.
+
+Hallazgos menores: con el panel abierto, «Menú» queda tapado (se cierra con el fondo, Escape o navegando); el panel no atrapa el foco. Fuera de alcance: el arquitecto sigue viendo «Guardar» en plan y scoring.
+
+No verificado: móvil real, lector de pantalla real, modo Supabase.
+
+## Verificación
+
+`npm run lint` (0 errores, 3 avisos ajenos), `typecheck`, `npm test` (136 suites, 2962 tests) y `npm run build` en verde; `ruff check backend` limpio; `pytest backend` contra una base vacía `rgb_rgb48_tests`: 3759 pasan. (Contra una base ya migrada, cuatro tests de RLS de cachés ven la tabla dos veces —la del esquema público y la del esquema de test—; es del entorno, no del cambio.)
+
+## Juez (Opus)
+
+Veredicto: **APROBADO**. Los cuatro hallazgos corregidos con test previo; ningún test debilitado (justificaciones válidas); reglas de `CLAUDE.md` cumplidas; pantallazos correctos en claro y oscuro. Seguimientos: con el menú abierto el panel tapa «Menú»; el panel no atrapa el foco; el arquitecto sigue viendo «Guardar» en plan y scoring (fuera de alcance).

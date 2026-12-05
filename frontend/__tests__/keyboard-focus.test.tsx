@@ -36,6 +36,10 @@ describe("keyboard navigation", () => {
       await user.tab();
       expect(screen.getByRole("link", { name: item.label })).toHaveFocus();
     }
+    // RGB-48 review: the header starts with «Menú» (`md:hidden`). jsdom applies no CSS, so it stays in the
+    // tab order here; in a desktop browser it is display:none and Tab skips it.
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Menú" })).toHaveFocus();
     await user.tab(); // the header's invite button comes before the content
     expect(screen.getByRole("button", { name: "Invitar a alguien" })).toHaveFocus();
     await user.tab();

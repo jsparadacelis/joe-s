@@ -7,6 +7,7 @@ from backend.app.audit.domain.ports import AuditLog
 from backend.app.study.application.manage_members import ManageMembers
 from backend.app.study.domain.context import Qualification, RequestContext, Role
 from backend.app.study.domain.errors import (
+    CannotRevokeSelf,
     InvalidEmail,
     LastPartner,
     MemberAlreadyExists,
@@ -437,6 +438,68 @@ class TestRevoke:
         service.revoke(a_context(), "member-1")
 
         assert last_event(audit_log).old_value == {"status": "invited"}
+
+
+class TestRevokeSelf:
+    """Nobody revokes their own access: another partner or director has to do it."""
+
+    @pytest.mark.parametrize("role", [Role.PARTNER, Role.DIRECTOR])
+    def test_revoking_yourself_is_refused_and_the_refusal_audited(
+        self, service, members, audit_log, role
+    ):
+        members.get.return_value = a_member(
+            role=Role.ARCHITECT, status=MemberStatus.ACTIVE, user_id="subject-9"
+        )
+
+        result = service.revoke(a_context(role), "member-1")
+
+        assert result.member is None
+        assert isinstance(result.error, CannotRevokeSelf)
+        members.revoke.assert_not_called()
+        event = last_event(audit_log)
+        assert (event.entity, event.entity_id, event.action, event.outcome) == (
+            "member",
+            "member-1",
+            "revoke",
+            Outcome.REJECTED,
+        )
+        assert event.user_id == "subject-9"
+        assert event.new_value == {"error": "cannot_revoke_self"}
+
+    def test_a_partner_cannot_revoke_themselves_even_with_another_active_partner(
+        self, service, members
+    ):
+        me = a_member(id="p1", role=Role.PARTNER, status=MemberStatus.ACTIVE, user_id="subject-9")
+        other = a_member(
+            id="p2", email="p2@example.com", role=Role.PARTNER, status=MemberStatus.ACTIVE
+        )
+        members.get.return_value = me
+        members.lock_active_partners.return_value = [me, other]
+
+        result = service.revoke(a_context(Role.PARTNER), "p1")
+
+        assert isinstance(result.error, CannotRevokeSelf)
+        members.revoke.assert_not_called()
+
+    def test_the_self_check_comes_before_the_last_partner_check(self, service, members):
+        me = a_member(id="p1", role=Role.PARTNER, status=MemberStatus.ACTIVE, user_id="subject-9")
+        members.get.return_value = me
+        members.lock_active_partners.return_value = [me]
+
+        result = service.revoke(a_context(Role.PARTNER), "p1")
+
+        assert isinstance(result.error, CannotRevokeSelf)
+
+    def test_revoking_another_linked_member_still_works(self, service, members):
+        members.get.return_value = a_member(
+            role=Role.ARCHITECT, status=MemberStatus.ACTIVE, user_id="subject-1"
+        )
+        members.revoke.return_value = a_member(status=MemberStatus.REVOKED)
+
+        result = service.revoke(a_context(Role.PARTNER), "member-1")
+
+        assert result.error is None
+        members.revoke.assert_called_once_with("member-1")
 
 
 class TestList:
