@@ -1,6 +1,6 @@
 # Estado del MVP
 
-Actualizado: 2026-12-05 (tras arreglar lo que el Tester encontró en RGB-5, 7, 27, 48, 49 y 53: PRs #90 a #95). Las 9 tareas que estaban en «En revisión» siguen ahí; las seis revisadas llevan en Notion un comentario con lo arreglado. RGB-59 nueva en el backlog. Fuente de verdad del backlog: Notion («RGB Proyectos · PRD y backlog del MVP»).
+Actualizado: 2026-12-05 (tras la segunda revisión del Tester y desplegar la API `rgb-api-00009-dkt` con el PR #95). Notion: 18 tareas en «Hecho», 8 en «En revisión», 18 en curso y 15 en backlog. Pasaron a «Hecho» RGB-1, 3, 4, 20, 53, 56 y 57; RGB-5, 7, 48 y 49 siguen con hallazgos y RGB-2, 27, 55 y 58 esperan una comprobación que no es de código. Fuente de verdad del backlog: Notion («RGB Proyectos · PRD y backlog del MVP»).
 
 ## Hecho
 
@@ -359,3 +359,24 @@ El Tester dejó comentarios en seis tareas en revisión. Cada una se arregló co
 - RGB-49: si falla `/api/me`, un socio ve la nota de permisos sin opción de reintentar.
 - RGB-53: en modo supabase `/api/me` se pide dos veces por página.
 - Nada de lo anterior se ha probado con una sesión real de Supabase.
+
+## Segunda revisión del Tester (2026-12-05)
+Un Tester de repositorio y otro de interfaz (Claude in Chrome y Chromium) repasaron las tareas en «En revisión» y luego los arreglos de los PRs #90 a #95. Cada hallazgo está en el hilo de la tarea en Notion (`[Tester]`, `[Re-test]`), escrito para que otro agente lo arregle.
+
+**Pasadas a «Hecho»:** RGB-1, 3, 4, 20, 56 y 57 (primera revisión, sin hallazgos) y RGB-53 (arreglos verificados contra la API real local).
+
+**API desplegada:** `rgb-api-00009-dkt` desde `main` (76d28b4, incluye el #95), sin migraciones nuevas (la 017 ya estaba) y conservando el secreto `database-url-api` (rol `rgb_api`). Health 200, 401 sin token y sin errores. Verificado con sesión real de socio: la fila propia de `/settings` muestra «—». Vuelta atrás: `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00008-w7q=100`.
+
+| Tarea | Estado | Qué falta |
+| --- | --- | --- |
+| **RGB-5** · Auditoría | En revisión | Arreglo sólido (nadie inventa la fecha ni apaga el disparador; 3782 tests). **Media:** `docs/despliegue.md` aún despliega la API con `database-url` (propietario): seguir la guía deshace el arreglo. Baja: el log del plan y la página de Notion no dicen que producción ya está activada. |
+| **RGB-7** · Semillas | En revisión | `npm run seed` funciona e idempotente. **Media:** `scripts/seed-demo.sh:15-16` migra la base antes de que el guardián la rechace (es RGB-59). |
+| **RGB-27** · Tablas técnicas | En revisión | Arreglo correcto. Falta la revisión humana de las tablas. Nota: un `Decimal` finito devuelve `None`; importará al cablearlo. |
+| **RGB-48** · Equipo del estudio | En revisión | Los 4 arreglos funcionan y están desplegados. Baja: el director ve opciones de socio y administración (403 al usarlas, también en el diálogo de RGB-53); el panel del menú móvil tapa «Menú» y no retiene el foco. |
+| **RGB-49** · Equipo del proyecto | En revisión | Baja: un director de proyecto ve «solo lectura» en modo dev (`canManageTeam` cruza el correo de la sesión de Supabase; usar `is_self`); sin comprobar con sesión real. Baja: si falla `/api/me` no hay «Reintentar». |
+| **RGB-2** · Autenticación | En revisión | Sin hallazgos; falta entrar con una cuenta de Google real invitada y otra sin invitar. Por verificar en Supabase: si `anon`/`authenticated` pueden ejecutar `resolve_member` (SECURITY DEFINER) por `/rest/v1/rpc`. |
+| **RGB-55** · Una transacción por petición | En revisión | Sin hallazgos; falta medir en producción con sesión real (≤ 120 ms). |
+| **RGB-58** · Interruptor del segundo factor | En revisión | Sin hallazgos; el socio entra solo con Google (`aal1`). Falta probar un socio con TOTP ya configurado. |
+
+**Fuera de estas tareas:** el arquitecto ve «Guardar» en plan y scoring (403 al usarlo); 4 tests de RLS de las cachés de `external_data` fallan si el esquema `public` ya está migrado.
+
