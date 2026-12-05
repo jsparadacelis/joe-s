@@ -23,6 +23,11 @@ export interface PortfolioRow {
   blocker: string | null;
   daysSinceUpdate: number;
   /**
+   * RGB-8: the project meets the activation criteria (started phase, responsible, next milestone
+   * and traffic light). It is the rule behind «Proyectos activos», not `status !== "no-plan"`.
+   */
+  active: boolean;
+  /**
    * Active and planned weeks of the CURRENT phase (same as `PhaseTiming` in lib/timing.ts).
    * `null` when the API has no plan weeks: always for `no-plan`, and for any other status until the
    * plan is calculated (RGB-16/21). Paused rows keep their frozen weeks when there are any.
@@ -84,7 +89,7 @@ export function summarizePortfolio(rows: readonly PortfolioRow[], today: string)
     return days >= 0 && days <= MILESTONE_WINDOW_DAYS;
   };
   return {
-    active: rows.length,
+    active: rows.filter((row) => row.active).length,
     atRisk: rows.filter((row) => row.status === "amber" || row.status === "red").length,
     milestonesIn7Days: rows.filter(dueSoon).length,
     staleSheets: rows.filter(isStale).length,
@@ -121,6 +126,8 @@ interface ApiPortfolioProject {
   blocker: string | null;
   days_since_update: number;
   phase_weeks: { active: number; planned: number } | null;
+  /** RGB-8: whether the project meets the activation criteria. */
+  active: boolean;
   /** Additive field of RGB-21; absent in an older back. */
   pause?: ApiPauseSummary | null;
 }
@@ -154,6 +161,7 @@ function toRow(project: ApiPortfolioProject): PortfolioRow {
     owner: firstText(project.owner_name, project.owner_id) ?? NO_OWNER_LABEL,
     blocker: project.blocker,
     daysSinceUpdate: project.days_since_update,
+    active: project.active,
     phaseWeeks: project.phase_weeks && { active: project.phase_weeks.active, planned: project.phase_weeks.planned },
     pause: project.pause ? pauseSummaryFromApi(project.pause) : null,
   };

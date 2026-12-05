@@ -119,7 +119,7 @@ describe("PortfolioView phase weeks (RGB-23)", () => {
     expect(screen.getByRole("columnheader", { name: "Semanas de la fase" })).toBeInTheDocument();
     expect(screen.getAllByRole("progressbar")).toHaveLength(1);
     expect(screen.getByText("9 / 8 sem.")).toBeInTheDocument();
-    expect(summaryValue("Proyectos activos")).toBe("5");
+    expect(summaryValue("Proyectos activos")).toBe("4");
     expect(summaryValue("En riesgo")).toBe("2");
   });
 
@@ -140,7 +140,7 @@ describe("PortfolioView loaded", () => {
 
   it("summary uses the injected today and matches the table", async () => {
     await loaded();
-    expect(summaryValue("Proyectos activos")).toBe("5");
+    expect(summaryValue("Proyectos activos")).toBe("4");
     expect(summaryValue("En riesgo")).toBe("2");
     expect(summaryValue("Hitos en 7 días")).toBe("2");
     expect(summaryValue("Fichas desactualizadas")).toBe("2");
@@ -242,7 +242,7 @@ describe("PortfolioView filters", () => {
   it("the summary does not change with the filters (it describes the whole portfolio)", async () => {
     const { user } = await loaded();
     await user.selectOptions(status(), "En plazo");
-    expect(summaryValue("Proyectos activos")).toBe("5");
+    expect(summaryValue("Proyectos activos")).toBe("4");
     expect(summaryValue("En riesgo")).toBe("2");
     expect(summaryValue("Hitos en 7 días")).toBe("2");
     expect(summaryValue("Fichas desactualizadas")).toBe("2");

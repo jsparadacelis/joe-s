@@ -34,6 +34,21 @@ def status_of(record: ProjectRecord) -> str:
     return "unknown"
 
 
+def is_active(record: ProjectRecord) -> bool:
+    """Whether the project meets the activation criteria of the PRD.
+
+    «Activo» requires a started phase (0 is an opportunity and is never active, including a project
+    the study decided not to pursue), a responsible person, a next milestone and a traffic light.
+    A paused project keeps counting while it keeps those data.
+    """
+    return (
+        record.current_phase > 0
+        and bool((record.responsible_id or "").strip())
+        and bool((record.next_milestone or "").strip())
+        and record.traffic_light in ("green", "amber", "red")
+    )
+
+
 def days_since(updated_at: datetime, now: datetime) -> int:
     """Whole UTC calendar days between the update and now, never negative."""
     days = (now.astimezone(timezone.utc).date() - updated_at.astimezone(timezone.utc).date()).days

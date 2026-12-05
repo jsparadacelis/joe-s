@@ -33,6 +33,8 @@ function row(extra: Partial<PortfolioRow> = {}): PortfolioRow {
     phaseWeeks: extra.status === "no-plan" ? null : { active: 1, planned: 5 },
     // RGB-21: required field; null unless a test gives the open pause.
     pause: null,
+    // RGB-8: whether the project meets the activation criteria; set by the API.
+    active: true,
     ...extra,
   };
 }
@@ -74,9 +76,26 @@ describe("summarizePortfolio", () => {
     expect(summarizePortfolio([], TODAY)).toEqual({ active: 0, atRisk: 0, milestonesIn7Days: 0, staleSheets: 0 });
   });
 
-  it("active counts every row of the portfolio, including paused and no-plan", () => {
-    const rows = [row(), row({ status: "paused" }), row({ status: "no-plan", phase: 0, nextMilestone: null })];
-    expect(summarizePortfolio(rows, TODAY).active).toBe(3);
+  it("active counts only the rows the API marks as active", () => {
+    const rows = [
+      row({ active: true }),
+      row({ active: false }),
+      row({ active: true, status: "paused" }),
+      row({ active: false, status: "no-plan", phase: 0, nextMilestone: null }),
+    ];
+    expect(summarizePortfolio(rows, TODAY).active).toBe(2);
+  });
+
+  it("a paused project counts while it meets the activation criteria", () => {
+    expect(summarizePortfolio([row({ active: true, status: "paused" })], TODAY).active).toBe(1);
+  });
+
+  it("an opportunity or a project without the activation data does not count", () => {
+    const rows = [
+      row({ active: false, status: "no-plan", phase: 0, nextMilestone: null }),
+      row({ active: false, status: "unknown" }),
+    ];
+    expect(summarizePortfolio(rows, TODAY).active).toBe(0);
   });
 
   it("at risk = amber or red only", () => {
@@ -230,10 +249,11 @@ describe("fetchPortfolio (API)", () => {
         daysSinceUpdate: 4,
         phaseWeeks: { active: 4, planned: 5 },
         pause: null,
+        active: false,
       },
     ]);
     expect(Object.keys(result.rows[0]).sort()).toEqual(
-      ["blocker", "code", "daysSinceUpdate", "name", "nextMilestone", "owner", "pause", "phase", "phaseWeeks", "status"],
+      ["active", "blocker", "code", "daysSinceUpdate", "name", "nextMilestone", "owner", "pause", "phase", "phaseWeeks", "status"],
     );
   });
 
@@ -247,6 +267,16 @@ describe("fetchPortfolio (API)", () => {
   ])("status %s becomes %s", async (apiStatus, expected) => {
     const result = await fetchPortfolio(requestReturning({ as_of: TODAY, projects: [apiProject({ status: apiStatus })] }));
     expect(result.rows[0].status).toBe(expected);
+  });
+
+  it("maps whether the API considers the project active", async () => {
+    const result = await fetchPortfolio(
+      requestReturning({
+        as_of: TODAY,
+        projects: [apiProject({ active: true }), apiProject({ code: "PRY-2026-002", active: false })],
+      }),
+    );
+    expect(result.rows.map((r) => r.active)).toEqual([true, false]);
   });
 
   it("an unrecognised status degrades to unknown instead of breaking the table", async () => {

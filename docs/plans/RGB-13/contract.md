@@ -39,10 +39,12 @@ Errores: `422` con `{"detail": {"code": "required_field" | "invalid_field", "mes
     { "code": "PRY-2026-001", "name": "…", "phase": 0, "status": "no_plan",
       "next_milestone": null | { "name": "…", "date": null },
       "owner_id": "…" | null, "owner_name": null,
-      "blocker": null, "days_since_update": 0, "phase_weeks": null } ] }
+      "blocker": null, "days_since_update": 0, "phase_weeks": null,
+      "active": false } ] }
 ```
 
 - `status`: `no_plan` (fase 0) · `paused` (si `paused`) · `green`/`amber`/`red` (`projects.traffic_light`) · `unknown` (resto). `phase_weeks` y `blocker` son `null` hasta RGB-16/21 y la tarea dueña del bloqueo.
+- `active` (RGB-8): `true` si el proyecto cumple el criterio de activación del PRD (fase iniciada, responsable, próximo hito y semáforo). Las oportunidades en fase 0 —incluidas las descartadas con «no perseguir»— nunca cuentan; un proyecto en pausa sigue contando mientras conserve esos datos.
 - `days_since_update`: días enteros (UTC) desde `projects.updated_at`; `as_of`: hoy en UTC.
 - Orden: por `code`. Todos los proyectos del estudio (supuesto 1 del plan). RLS aplica sola.
 

@@ -154,6 +154,7 @@ class TestPortfolio:
                     next_milestone=None,
                     owner_id="Owner (sample)",
                     days_since_update=2,
+                    active=False,
                 ),
                 PortfolioEntry(
                     code="PRY-2026-002",
@@ -163,6 +164,7 @@ class TestPortfolio:
                     next_milestone="Review (sample)",
                     owner_id=None,
                     days_since_update=0,
+                    active=True,
                 ),
             ],
         )
@@ -184,6 +186,7 @@ class TestPortfolio:
                     "blocker": None,
                     "days_since_update": 2,
                     "phase_weeks": None,
+                    "active": False,
                     "pause": None,
                 },
                 {
@@ -197,6 +200,7 @@ class TestPortfolio:
                     "blocker": None,
                     "days_since_update": 0,
                     "phase_weeks": None,
+                    "active": True,
                     "pause": None,
                 },
             ],

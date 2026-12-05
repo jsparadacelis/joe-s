@@ -57,6 +57,17 @@ class TestPortfolio:
         assert entry.owner_id == "Owner (sample)"
         assert entry.days_since_update == 3
 
+    def test_entries_carry_whether_the_project_is_active(self, queries, reader):
+        reader.list_projects.return_value = [
+            a_record("PRY-2026-001", current_phase=0, next_milestone="M", traffic_light="green"),
+            a_record("PRY-2026-002", current_phase=2, next_milestone="M", traffic_light="green"),
+            a_record("PRY-2026-003", current_phase=2, next_milestone="M"),
+        ]
+
+        entries = queries.portfolio().entries
+
+        assert [entry.active for entry in entries] == [False, True, False]
+
     def test_entries_are_ordered_by_code(self, queries, reader):
         reader.list_projects.return_value = [a_record("PRY-2026-002"), a_record("PRY-2026-001")]
 
