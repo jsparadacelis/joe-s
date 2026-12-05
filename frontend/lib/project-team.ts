@@ -77,13 +77,15 @@ export function canManageSigning(viewer: Viewer | null): boolean {
 /**
  * Mirrors backend access/domain/policy.py: a partner or a director, or the person who holds the
  * "project_director" function in this project (the project function, not the study role).
+ *
+ * The API marks the caller's row with `is_self` in `GET /api/members`, so this works in dev mode too,
+ * where there is no Supabase session and therefore no email. The email match is kept as a fallback.
  */
 export function canManageTeam(viewer: Viewer | null, team: ProjectAssignment[], members: Member[]): boolean {
   if (viewer === null) return false;
   if (canManageSigning(viewer)) return true;
   const email = viewer.email?.toLowerCase();
-  if (!email) return false;
-  const me = members.find((m) => m.email.toLowerCase() === email);
+  const me = members.find((m) => m.is_self) ?? (email ? members.find((m) => m.email.toLowerCase() === email) : undefined);
   if (!me) return false;
   return team.some((a) => a.member_id === me.id && a.role === "project_director");
 }

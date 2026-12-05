@@ -11,9 +11,10 @@
  *   assignProjectRole(code, memberId, role, request?): Promise<ProjectAssignment>   POST body {member_id, role}
  *   unassignProjectRole(code, assignmentId, request?): Promise<ProjectAssignment>   DELETE .../members/{id}
  *   buildTeamRows(assignments, members): TeamRow[]   (members: Member[] from @/lib/members, RGB-48; order of assignments kept)
- *   type Viewer = { role: string; email: string | null }   (role from /api/me, email from the session)
- *   canManageTeam(viewer, team, members): boolean   partner or director, or the viewer's member (email match, case-insensitive)
- *     holds "project_director" in this team (mirrors backend access/domain/policy.py: the project function, not the study role)
+ *   type Viewer = { role: string; email: string | null }   (role from /api/me, email from the session; null in dev)
+ *   canManageTeam(viewer, team, members): boolean   partner or director, or the viewer's member (is_self from the API,
+ *     falling back to a case-insensitive email match) holds "project_director" in this team
+ *     (mirrors backend access/domain/policy.py: the project function, not the study role)
  *   canManageSigning(viewer): boolean   only partner or director give or remove signing functions
  */
 import {
@@ -221,6 +222,16 @@ describe("canManageTeam", () => {
   it("says no without an email (non-management) or without a viewer", () => {
     expect(canManageTeam(viewer("architect", null), [ANA_DIRECTS], PEOPLE)).toBe(false);
     expect(canManageTeam(null, [ANA_DIRECTS], PEOPLE)).toBe(false);
+  });
+
+  it("recognises the viewer through is_self without a session email (dev mode)", () => {
+    const people = PEOPLE.map((member) => (member.id === "m-1" ? { ...member, is_self: true } : member));
+    expect(canManageTeam(viewer("architect", null), [ANA_DIRECTS], people)).toBe(true);
+  });
+
+  it("does not grant authority from another person's is_self", () => {
+    const people = PEOPLE.map((member) => (member.id === "m-2" ? { ...member, is_self: true } : member));
+    expect(canManageTeam(viewer("architect", null), [ANA_DIRECTS], people)).toBe(false);
   });
 
   it("says no when the email is not among the people of the study", () => {

@@ -482,12 +482,20 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="permite un host no local (nunca Supabase ni producción)",
     )
+    parser.add_argument(
+        "--check-only",
+        action="store_true",
+        help="comprueba el destino y sale sin migrar ni sembrar",
+    )
     args = parser.parse_args(argv)
     settings = Settings()
     try:
         if settings.dev_study_id == DEMO_STUDY_ID:
             raise DemoSeedForbidden("DEV_STUDY_ID no puede ser el id del estudio de demostración.")
         assert_demo_target(settings.database_url, settings.environment, force=args.force)
+        if args.check_only:
+            print("Destino de la siembra comprobado: se puede sembrar la demo.")
+            return 0
         result = seed_demo(settings.database_url)
     except (DemoSeedForbidden, NonLocalDatabase) as error:
         print(f"Error: {error}", file=sys.stderr)
