@@ -1,6 +1,6 @@
 # Estado del MVP
 
-Actualizado: 2026-12-02 (tras mergear RGB-55, PR #82, y desplegar la API en `europe-west1`, revisión `rgb-api-00002-9wd`). Notion: 5 tareas en «Hecho», 34 en «En revisión», 2 en curso (RGB-11, falta su parte de servidor; RGB-54, faltan la comprobación con sesión real y retirar `us-central1`) y 14 en backlog (E7, E8, E9, RGB-35 y RGB-50). Fuente de verdad del backlog: Notion («RGB Proyectos · PRD y backlog del MVP»).
+Actualizado: 2026-12-05 (tras arreglar lo que el Tester encontró en RGB-5, 7, 27, 48, 49 y 53: PRs #90 a #95). Las 9 tareas que estaban en «En revisión» siguen ahí; las seis revisadas llevan en Notion un comentario con lo arreglado. RGB-59 nueva en el backlog. Fuente de verdad del backlog: Notion («RGB Proyectos · PRD y backlog del MVP»).
 
 ## Hecho
 
@@ -330,3 +330,31 @@ Permite quitar de momento el TOTP del socio y volver a ponerlo sin rehacer nada:
 **Pendiente:** confirmar con la cuenta de socio que se entra sin código.
 
 [Plan](plans/RGB-58/plan.md) · [log](plans/RGB-58/implementation_log.md)
+
+## Arreglos de la revisión del Tester (2026-12-05, PRs #90 a #95, mergeados)
+El Tester dejó comentarios en seis tareas en revisión. Cada una se arregló con el flujo de siempre (tests rojos, desarrollo, Tester, Juez) y lleva en Notion un comentario con lo que cambió.
+
+| Tarea | PR | Qué se arregló |
+| --- | --- | --- |
+| **RGB-5** · Auditoría | #94 | Migración `017_audit_hardening.sql`: la base fija `created_at = now()` en todo evento (nadie puede inventarse la fecha). Rol nuevo `rgb_api`, sin propiedad, que no puede apagar el disparador de inmutabilidad. **No aplicado en producción**: faltan pasos manuales (abajo). |
+| **RGB-7** · Semillas | #90 | `npm --prefix frontend run seed` siembra la demo. |
+| **RGB-27** · Tablas técnicas | #92 | `climate_zone` devuelve `None` con una altitud no finita o no numérica, en vez de fallar. |
+| **RGB-48** · Equipo del estudio | #95 | Invitar y retirar solo para socio y director; nadie puede retirarse a sí mismo (409 `cannot_revoke_self`, `is_self` en `GET /api/members`); foco accesible tras retirar; barra lateral plegable con botón «Menú» por debajo de `md`. |
+| **RGB-49** · Equipo del proyecto | #93 | Aviso claro en la pestaña «Equipo» de los proyectos de ejemplo; «Asignar» y «Quitar» solo para quien tiene autoridad. |
+| **RGB-53** · Invitar desde la cabecera | #91 | La lista del equipo se refresca al invitar; el botón solo lo ven socio y director; no se parte a 360 px. |
+
+**Pasos manuales pendientes en producción (RGB-5)**, detalle en el [log](plans/RGB-5/implementation_log.md):
+1. Comprobar que `postgres` tiene ADMIN OPTION sobre `rgb_app` (si no, la 017 falla).
+2. Aplicar la 017.
+3. Poner contraseña a `rgb_api`.
+4. Secreto nuevo de `rgb-api` con el usuario `rgb_api.<ID>` (el actual queda para migraciones y semillas).
+5. Probar una escritura real; para volver atrás, apuntar `rgb-api` al secreto anterior.
+
+**Seguimientos**
+- **RGB-59** (nueva, backlog): `scripts/seed-demo.sh` aplica las migraciones antes de comprobar que el destino es local.
+- 4 tests `test_row_level_security_is_forced_on_the_table` de `external_data` buscan la tabla en `pg_class` solo por nombre: fallan si dos ejecuciones comparten base.
+- RGB-5: una tabla temporal `audit_events` podría tapar la real en una conexión del pool (anterior a este cambio); actualizar `docs/despliegue.md` con las dos cadenas de conexión cuando producción use `rgb_api`.
+- RGB-48: el panel del menú tapa el botón «Menú» y no retiene el foco con Tab; el arquitecto aún ve «Guardar» en plan y scoring.
+- RGB-49: si falla `/api/me`, un socio ve la nota de permisos sin opción de reintentar.
+- RGB-53: en modo supabase `/api/me` se pide dos veces por página.
+- Nada de lo anterior se ha probado con una sesión real de Supabase.
