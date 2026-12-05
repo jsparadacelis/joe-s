@@ -11,6 +11,10 @@
  *   assignProjectRole(code, memberId, role, request?): Promise<ProjectAssignment>   POST body {member_id, role}
  *   unassignProjectRole(code, assignmentId, request?): Promise<ProjectAssignment>   DELETE .../members/{id}
  *   buildTeamRows(assignments, members): TeamRow[]   (members: Member[] from @/lib/members, RGB-48; order of assignments kept)
+ *   type Viewer = { role: string; email: string | null }   (role from /api/me, email from the session)
+ *   canManageTeam(viewer, team, members): boolean   partner or director, or the viewer's member (email match, case-insensitive)
+ *     holds "project_director" in this team (mirrors backend access/domain/policy.py: the project function, not the study role)
+ *   canManageSigning(viewer): boolean   only partner or director give or remove signing functions
  */
 import {
   PROJECT_ROLES,
@@ -18,12 +22,15 @@ import {
   UNKNOWN_PERSON,
   assignProjectRole,
   buildTeamRows,
+  canManageSigning,
+  canManageTeam,
   fetchProjectTeam,
   projectRoleLabel,
   requiredQualificationLabel,
   unassignProjectRole,
 } from "@/lib/project-team";
 import type { Member } from "@/lib/members";
+import type { ProjectAssignment, Viewer } from "@/lib/project-team";
 
 const ASSIGNMENT = { id: "a-1", member_id: "m-1", role: "architect" };
 
@@ -171,5 +178,68 @@ describe("buildTeamRows", () => {
       ["a-1", "ana@example.com"],
       ["a-3", "ana@example.com"],
     ]);
+  });
+});
+
+describe("canManageTeam", () => {
+  const PEOPLE: Member[] = [
+    { id: "m-1", email: "ana@example.com", role: "architect", qualifications: [], status: "active" },
+    { id: "m-2", email: "luis@example.com", role: "project_director", qualifications: [], status: "active" },
+    { id: "m-3", email: "eva@example.com", role: "architect", qualifications: [], status: "active" },
+  ];
+  const ANA_ARCHITECT: ProjectAssignment = { id: "a-1", member_id: "m-1", role: "architect" };
+  const ANA_DIRECTS: ProjectAssignment = { id: "a-2", member_id: "m-1", role: "project_director" };
+  const EVA_DIRECTS: ProjectAssignment = { id: "a-3", member_id: "m-3", role: "project_director" };
+  const viewer = (role: string, email: string | null): Viewer => ({ role, email });
+
+  it.each(["partner", "director"])("lets a %s manage the team, with no function in it", (role) => {
+    expect(canManageTeam(viewer(role, "boss@example.com"), [], PEOPLE)).toBe(true);
+    expect(canManageTeam(viewer(role, null), [], [])).toBe(true);
+  });
+
+  it("does not let an architect without a function in the project manage it", () => {
+    expect(canManageTeam(viewer("architect", "ana@example.com"), [ANA_ARCHITECT], PEOPLE)).toBe(false);
+    expect(canManageTeam(viewer("architect", "ana@example.com"), [], PEOPLE)).toBe(false);
+  });
+
+  it("lets an architect who is project director of this project manage it", () => {
+    expect(canManageTeam(viewer("architect", "ana@example.com"), [ANA_ARCHITECT, ANA_DIRECTS], PEOPLE)).toBe(true);
+  });
+
+  it("does not trust the study role project_director: the project function is what counts", () => {
+    expect(canManageTeam(viewer("project_director", "luis@example.com"), [ANA_ARCHITECT], PEOPLE)).toBe(false);
+  });
+
+  it("matches the email without caring about upper or lower case", () => {
+    expect(canManageTeam(viewer("architect", "ANA@Example.COM"), [ANA_DIRECTS], PEOPLE)).toBe(true);
+  });
+
+  it("does not count a project_director assignment that belongs to another person", () => {
+    expect(canManageTeam(viewer("architect", "ana@example.com"), [ANA_ARCHITECT, EVA_DIRECTS], PEOPLE)).toBe(false);
+  });
+
+  it("says no without an email (non-management) or without a viewer", () => {
+    expect(canManageTeam(viewer("architect", null), [ANA_DIRECTS], PEOPLE)).toBe(false);
+    expect(canManageTeam(null, [ANA_DIRECTS], PEOPLE)).toBe(false);
+  });
+
+  it("says no when the email is not among the people of the study", () => {
+    expect(canManageTeam(viewer("architect", "stranger@example.com"), [ANA_DIRECTS], PEOPLE)).toBe(false);
+  });
+});
+
+describe("canManageSigning", () => {
+  it.each([
+    ["partner", true],
+    ["director", true],
+    ["project_director", false],
+    ["architect", false],
+    ["site_collaborator", false],
+  ])("for a %s is %s", (role, expected) => {
+    expect(canManageSigning({ role, email: "someone@example.com" })).toBe(expected);
+  });
+
+  it("is false without a viewer", () => {
+    expect(canManageSigning(null)).toBe(false);
   });
 });

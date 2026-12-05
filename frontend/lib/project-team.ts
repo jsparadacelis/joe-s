@@ -1,5 +1,6 @@
 import { request as defaultRequest, type ApiRequest } from "@/lib/api";
-import { qualificationLabel, roleLabel } from "@/lib/me";
+import { getAuthMode } from "@/lib/auth";
+import { fetchMe, qualificationLabel, roleLabel } from "@/lib/me";
 import type { Member } from "@/lib/members";
 
 /** RGB-49 · project team: list, assign and remove project functions (`/api/projects/{code}/members`, RGB-4). */
@@ -61,4 +62,41 @@ export function buildTeamRows(assignments: ProjectAssignment[], members: Member[
     role: a.role,
     roleLabel: projectRoleLabel(a.role),
   }));
+}
+
+/** Who is looking at the team: study role from `/api/me`, email from the session (null in dev mode). */
+export type Viewer = { role: string; email: string | null };
+
+const STUDY_MANAGERS = ["partner", "director"];
+
+/** Only a partner or a director gives or removes signing functions (backend manage_project_members.py). */
+export function canManageSigning(viewer: Viewer | null): boolean {
+  return viewer !== null && STUDY_MANAGERS.includes(viewer.role);
+}
+
+/**
+ * Mirrors backend access/domain/policy.py: a partner or a director, or the person who holds the
+ * "project_director" function in this project (the project function, not the study role).
+ */
+export function canManageTeam(viewer: Viewer | null, team: ProjectAssignment[], members: Member[]): boolean {
+  if (viewer === null) return false;
+  if (canManageSigning(viewer)) return true;
+  const email = viewer.email?.toLowerCase();
+  if (!email) return false;
+  const me = members.find((m) => m.email.toLowerCase() === email);
+  if (!me) return false;
+  return team.some((a) => a.member_id === me.id && a.role === "project_director");
+}
+
+/** Dev mode has no session, so only supabase mode loads the Supabase client to read the email. */
+async function sessionEmail(): Promise<string | null> {
+  if (getAuthMode() !== "supabase") return null;
+  const { getSupabaseBrowserClient } = await import("@/lib/supabase/client");
+  const { data } = await getSupabaseBrowserClient().auth.getSession();
+  return data.session?.user.email ?? null;
+}
+
+export async function fetchViewer(request: ApiRequest = defaultRequest): Promise<Viewer> {
+  const [me, email] = await Promise.all([fetchMe({ request }), sessionEmail()]);
+  return { role: me.role, email };
 }
