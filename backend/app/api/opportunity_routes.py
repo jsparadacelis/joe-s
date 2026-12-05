@@ -144,6 +144,7 @@ def get_portfolio(context: Context, open_unit: ReadUnit) -> dict:
                 "blocker": None,
                 "days_since_update": entry.days_since_update,
                 "phase_weeks": None,
+                "active": entry.active,
                 "pause": _pause_json(entry.pause),
             }
             for entry in portfolio.entries

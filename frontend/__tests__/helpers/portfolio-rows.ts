@@ -18,12 +18,14 @@ export function makeRow(extra: Partial<PortfolioRow> = {}): PortfolioRow {
     daysSinceUpdate: 1,
     phaseWeeks,
     pause: null,
+    // RGB-8: every project counts as active unless it is still an opportunity.
+    active: extra.status !== "no-plan",
     ...extra,
   };
 }
 
 /**
- * Summary of ROWS with TODAY: active 5, at risk 2 (R2 amber, R3 red),
+ * Summary of ROWS with TODAY: active 4 (the phase-0 row is an opportunity), at risk 2 (R2 amber, R3 red),
  * milestones in 7 days 2 (R1 on day 2, R3 on day 7), stale 2 (R2 with 8 days, R4 with 9).
  */
 export const ROWS: PortfolioRow[] = [

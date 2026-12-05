@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from backend.app.portfolio.domain.project import ProjectRecord, days_since, status_of
+from backend.app.portfolio.domain.project import ProjectRecord, days_since, is_active, status_of
 
 NOW = datetime(2026, 10, 24, 15, 0, tzinfo=timezone.utc)
 
@@ -40,6 +40,73 @@ class TestStatus:
 
     def test_otherwise_unknown(self):
         assert status_of(a_record()) == "unknown"
+
+
+class TestIsActive:
+    def test_needs_a_started_project_with_responsible_milestone_and_traffic_light(self):
+        assert is_active(
+            a_record(
+                current_phase=2,
+                responsible_id="Owner (sample)",
+                next_milestone="Review (sample)",
+                traffic_light="green",
+            )
+        )
+
+    def test_phase_zero_is_an_opportunity_and_never_active(self):
+        assert not is_active(
+            a_record(
+                current_phase=0,
+                responsible_id="Owner (sample)",
+                next_milestone="Review (sample)",
+                traffic_light="green",
+            )
+        )
+
+    @pytest.mark.parametrize("traffic_light", ["green", "amber", "red"])
+    def test_any_stored_traffic_light_counts(self, traffic_light):
+        assert is_active(
+            a_record(
+                current_phase=2,
+                responsible_id="Owner (sample)",
+                next_milestone="Review (sample)",
+                traffic_light=traffic_light,
+            )
+        )
+
+    def test_a_paused_project_remains_active_with_the_same_data(self):
+        assert is_active(
+            a_record(
+                current_phase=2,
+                paused=True,
+                responsible_id="Owner (sample)",
+                next_milestone="Review (sample)",
+                traffic_light="red",
+            )
+        )
+
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            {"responsible_id": None},
+            {"responsible_id": ""},
+            {"responsible_id": "   "},
+            {"next_milestone": None},
+            {"next_milestone": ""},
+            {"next_milestone": "   "},
+            {"traffic_light": None},
+        ],
+    )
+    def test_missing_responsible_milestone_or_traffic_light_is_not_active(self, overrides):
+        data = {
+            "current_phase": 2,
+            "responsible_id": "Owner (sample)",
+            "next_milestone": "Review (sample)",
+            "traffic_light": "green",
+        }
+        data.update(overrides)
+
+        assert not is_active(a_record(**data))
 
 
 class TestDaysSince:

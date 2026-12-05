@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 
 from backend.app.portfolio.domain.errors import ProjectNotFound
 from backend.app.portfolio.domain.ports import ProjectReader
-from backend.app.portfolio.domain.project import ProjectRecord, days_since, status_of
+from backend.app.portfolio.domain.project import ProjectRecord, days_since, is_active, status_of
 from backend.app.timing.domain.pause import days_past
 
 
@@ -29,6 +29,7 @@ class PortfolioEntry:
     next_milestone: str | None
     owner_id: str | None
     days_since_update: int
+    active: bool = False
     pause: PortfolioPause | None = None
 
 
@@ -74,6 +75,7 @@ class PortfolioQueries:
                 next_milestone=record.next_milestone,
                 owner_id=record.responsible_id,
                 days_since_update=days_since(record.updated_at, now),
+                active=is_active(record),
                 pause=_pause_of(record, today),
             )
             for record in sorted(self._reader.list_projects(), key=lambda r: r.code)
