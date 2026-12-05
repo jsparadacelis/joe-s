@@ -28,6 +28,13 @@ export function qualificationLabel(code: string): string {
   return Object.hasOwn(QUALIFICATION_LABELS, code) ? QUALIFICATION_LABELS[code] : "Otra cualificación";
 }
 
+const INVITER_ROLES: ReadonlySet<string> = new Set(["partner", "director"]);
+
+/** Whether the role may invite people. The API still decides (403); this only hides a button that would not work. */
+export function canInvite(role: string | null | undefined): boolean {
+  return role != null && INVITER_ROLES.has(role);
+}
+
 export function fetchMe(client: { request: ApiRequest }): Promise<Me> {
   return client.request<Me>("/api/me");
 }

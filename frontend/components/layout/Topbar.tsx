@@ -1,13 +1,40 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { InviteButton } from "@/components/layout/InviteButton";
+import { request } from "@/lib/api";
+import { canInvite, fetchMe, type Me } from "@/lib/me";
 import { findNavItem } from "@/lib/nav";
 
-export function Topbar({ account }: { account?: ReactNode }) {
+// Module-level so the default stays the same function across renders (no refetch loop).
+const defaultMeFetcher = () => fetchMe({ request });
+
+export interface TopbarProps {
+  account?: ReactNode;
+  meFetcher?: () => Promise<Me>;
+}
+
+export function Topbar({ account, meFetcher = defaultMeFetcher }: TopbarProps) {
   const pathname = usePathname();
   const current = findNavItem(pathname);
+  // Null while loading or if the fetch fails: the invite button stays hidden.
+  const [role, setRole] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    meFetcher().then(
+      (me) => {
+        if (!cancelled) setRole(me.role);
+      },
+      () => {
+        if (!cancelled) setRole(null);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [meFetcher]);
 
   return (
     <header className="sticky top-0 z-5 flex items-center justify-between gap-4 border-b border-hair bg-bg px-7 py-3.5">
@@ -25,7 +52,7 @@ export function Topbar({ account }: { account?: ReactNode }) {
         </ol>
       </nav>
       <div className="flex items-center gap-3">
-        <InviteButton />
+        {canInvite(role) ? <InviteButton /> : null}
         {account}
       </div>
     </header>

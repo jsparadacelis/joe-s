@@ -9,6 +9,12 @@ import { NAV_ITEMS } from "@/lib/nav";
 
 const mockPathname = jest.fn();
 jest.mock("next/navigation", () => ({ usePathname: () => mockPathname() }));
+// RGB-53 review: the header only shows «Invitar a alguien» to roles that can invite; sign in as a partner
+// (fetchMe stubbed, canInvite stays real).
+jest.mock("@/lib/me", () => ({
+  ...jest.requireActual("@/lib/me"),
+  fetchMe: jest.fn().mockResolvedValue({ role: "partner", qualifications: [] }),
+}));
 
 describe("keyboard navigation", () => {
   beforeEach(() => mockPathname.mockReturnValue("/portfolio"));
@@ -22,6 +28,8 @@ describe("keyboard navigation", () => {
         <Button>Last</Button>
       </AppShell>,
     );
+    // The invite button appears once the role is known; wait for it so the tab order is final.
+    await screen.findByRole("button", { name: "Invitar a alguien" });
     await user.tab();
     expect(screen.getByRole("link", { name: "Saltar al contenido" })).toHaveFocus();
     for (const item of NAV_ITEMS) {

@@ -14,6 +14,7 @@ import {
   fetchMembers,
   inviteMember,
   isValidEmail,
+  MEMBERS_CHANGED_EVENT,
   revokeMember,
   statusLabel,
   type Member,
@@ -116,6 +117,13 @@ export function TeamEditor({ fetcher = defaultFetcher, inviter = defaultInviter,
       if (mounted.current) setListError(errorMessage(error));
     }
   }, [fetcher]);
+
+  // Reload when the team changed elsewhere (e.g. an invite from the header).
+  useEffect(() => {
+    const onChanged = () => void reload();
+    window.addEventListener(MEMBERS_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(MEMBERS_CHANGED_EVENT, onChanged);
+  }, [reload]);
 
   const retry = () => {
     setListError(null);
