@@ -61,6 +61,21 @@ def test_climate_zone_is_unavailable_for_a_province_that_is_not_transcribed():
     assert climate_zone("ZZ", 650) is None
 
 
+@pytest.mark.parametrize("altitude", [float("nan"), float("inf"), float("-inf")])
+def test_a_non_finite_altitude_has_no_climate_zone(altitude):
+    assert climate_zone(BARCELONA, altitude) is None
+
+
+def test_an_integer_altitude_too_large_for_a_float_still_falls_in_a_band():
+    assert _value(climate_zone(BARCELONA, 10**400)) == "E1"
+    assert _value(climate_zone(BARCELONA, -(10**400))) == "C2"
+
+
+@pytest.mark.parametrize("altitude", [None, "250", True])
+def test_a_non_numeric_altitude_has_no_climate_zone(altitude):
+    assert climate_zone(BARCELONA, altitude) is None
+
+
 def test_climate_zone_carries_source_and_table():
     result = climate_zone(BARCELONA, 12)
 
