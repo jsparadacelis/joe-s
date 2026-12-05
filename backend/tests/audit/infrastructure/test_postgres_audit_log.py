@@ -5,7 +5,7 @@ import pytest
 
 from backend.app.audit.domain.event import AuditEvent, Outcome
 from backend.app.audit.infrastructure.postgres_audit_log import PostgresAuditLog
-from backend.app.shared.db import study_transaction
+from backend.app.shared.db import enter_study, study_transaction
 from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.domain.context import RequestContext, Role
 
@@ -13,6 +13,16 @@ pytestmark = pytest.mark.integration
 
 STUDY_A = "11111111-1111-1111-1111-111111111111"
 STUDY_B = "22222222-2222-2222-2222-222222222222"
+
+API_ROLE = "rgb_api"
+IMMUTABLE_TRIGGER = "audit_events_immutable"
+DATE_TRIGGER = "audit_events_set_created_at"
+
+BACKDATED_INSERT = (
+    "INSERT INTO audit_events (study_id, user_id, entity, entity_id, action, created_at) "
+    "VALUES (%s, 'demo-user', 'project', 'PRY-EJ-001', 'promote', '2000-01-01') "
+    "RETURNING created_at, created_at > now() - interval '1 minute'"
+)
 
 
 def a_context(study_id):
@@ -132,3 +142,95 @@ class TestIsolation:
         with study_transaction(url, a_context(STUDY_A)) as conn:
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 PostgresAuditLog(conn).record(an_event(study_id=STUDY_B))
+
+
+class TestEventDate:
+    def test_the_app_role_cannot_choose_the_event_date(self, url):
+        with study_transaction(url, a_context(STUDY_A)) as conn:
+            created_at, is_recent = conn.execute(BACKDATED_INSERT, (STUDY_A,)).fetchone()
+
+        assert created_at.year != 2000
+        assert is_recent
+
+    def test_not_even_the_owner_can_choose_the_event_date(self, url):
+        with psycopg.connect(url) as owner:
+            created_at, is_recent = owner.execute(BACKDATED_INSERT, (STUDY_A,)).fetchone()
+
+        assert created_at.year != 2000
+        assert is_recent
+
+
+@pytest.fixture
+def api_connection(url):
+    """A connection that behaves as if the API had logged in as `rgb_api`.
+
+    The superuser switches the session to it, so no password is needed. The search_path
+    (the test's own schema) is kept.
+    """
+    with psycopg.connect(url) as conn:
+        conn.execute(f"SET SESSION AUTHORIZATION {API_ROLE}")
+        yield conn
+
+
+class TestApiLoginRole:
+    def test_the_api_login_role_is_a_plain_member_of_the_app_role(self, url):
+        with psycopg.connect(url) as admin:
+            row = admin.execute(
+                "SELECT rolsuper, rolinherit, rolcanlogin, rolcreaterole, rolcreatedb, "
+                "rolbypassrls, pg_has_role(rolname, 'rgb_app', 'MEMBER') "
+                "FROM pg_roles WHERE rolname = %s",
+                (API_ROLE,),
+            ).fetchone()
+
+        assert row == (False, False, True, False, False, False, True)
+
+    def test_the_api_login_role_does_not_own_the_audit_table(self, url):
+        with psycopg.connect(url) as admin:
+            owner = admin.execute(
+                "SELECT pg_get_userbyid(relowner) FROM pg_class "
+                "WHERE oid = 'audit_events'::regclass"
+            ).fetchone()[0]
+            owns_anything = admin.execute(
+                "SELECT EXISTS (SELECT 1 FROM pg_class WHERE relowner = %s::regrole)",
+                (API_ROLE,),
+            ).fetchone()[0]
+
+        assert owner != API_ROLE
+        assert not owns_anything
+
+    @pytest.mark.parametrize("as_app_role", [False, True], ids=["login_role", "app_role"])
+    @pytest.mark.parametrize(
+        "statement",
+        [
+            f"ALTER TABLE audit_events DISABLE TRIGGER {IMMUTABLE_TRIGGER}",
+            f"DROP TRIGGER {IMMUTABLE_TRIGGER} ON audit_events",
+            f"ALTER TABLE audit_events DISABLE TRIGGER {DATE_TRIGGER}",
+            f"DROP TRIGGER {DATE_TRIGGER} ON audit_events",
+            "ALTER TABLE audit_events DISABLE TRIGGER ALL",
+        ],
+    )
+    def test_the_api_login_role_cannot_disable_the_audit_trigger(
+        self, api_connection, statement, as_app_role
+    ):
+        if as_app_role:
+            enter_study(api_connection, STUDY_A)
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            api_connection.execute(statement)
+
+    def test_the_api_login_role_records_events_through_the_normal_api_path(
+        self, api_connection, url
+    ):
+        enter_study(api_connection, STUDY_A)
+        PostgresAuditLog(api_connection).record(an_event())
+        api_connection.commit()
+
+        with psycopg.connect(url) as admin:
+            count = admin.execute("SELECT count(*) FROM audit_events").fetchone()[0]
+        assert count == 1
+
+    def test_the_api_login_role_reads_nothing_without_switching_to_the_app_role(
+        self, api_connection
+    ):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            api_connection.execute("SELECT count(*) FROM audit_events")
