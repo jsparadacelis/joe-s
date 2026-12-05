@@ -299,6 +299,16 @@ Hay un interruptor en cada lado, **encendido por defecto**: `MFA_REQUIRED` (Clou
 
 No se borra nada: la pantalla `/login/mfa` y los factores TOTP de Supabase siguen ahí, así que al volver a ponerlo cada socio usa el mismo código de antes. Una cookie `rgb-mfa-required` antigua se ignora mientras está apagado y caduca sola en 1 hora. Una pestaña abierta con el front anterior conserva el valor antiguo hasta que se recarga.
 
+### Despliegue del 2026-12-04 (RGB-58, segundo factor apagado para demos)
+
+- **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1 --update-env-vars MFA_REQUIRED=false`.
+  - La primera revisión, `rgb-api-00003-2g8` desde `main` (`b1839e5`), daba 500 en todas las rutas. La imagen instaló `opentelemetry-api` 1.46.0, que rompe la telemetría de FastAPI 0.165 (`TypeError` en `get_logger`).
+  - Se volvió a `rgb-api-00002-9wd` en un par de minutos y se fijó `opentelemetry-api<1.46` en `backend/requirements.txt`.
+  - Revisión buena: `rgb-api-00004-k9p`, con el 100 % del tráfico. Se probó con una etiqueta antes de pasarle el tráfico.
+- **Front:** `NEXT_PUBLIC_MFA_REQUIRED=false` en Vercel (producción) y redespliegue de `b1839e5`.
+- **Vuelta atrás:** apartado 6, «Volver a ponerlo».
+- **Lección:** `requirements.txt` solo pone versiones mínimas, así que cada despliegue puede traer versiones nuevas. Después de desplegar, prueba siempre `/api/health`, o mejor una revisión etiquetada antes de pasarle el tráfico.
+
 ## Orden recomendado
 
 1. Supabase y probar migraciones.
