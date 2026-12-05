@@ -6,7 +6,15 @@ import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { ApiError } from "@/lib/api";
 import { qualificationLabel, roleLabel } from "@/lib/me";
-import { MEMBER_QUALIFICATIONS, MEMBER_ROLES, inviteMember, isValidEmail, type Member, type MemberInvitation } from "@/lib/members";
+import {
+  MEMBER_QUALIFICATIONS,
+  MEMBER_ROLES,
+  inviteMember,
+  isValidEmail,
+  notifyMembersChanged,
+  type Member,
+  type MemberInvitation,
+} from "@/lib/members";
 
 export interface InviteButtonProps {
   inviter?: (invitation: MemberInvitation) => Promise<Member>;
@@ -126,6 +134,7 @@ export function InviteButton({ inviter = defaultInviter, clipboard }: InviteButt
     try {
       await inviter({ email: invitedEmail, role, qualifications });
       setCreatedEmail(invitedEmail);
+      notifyMembersChanged();
     } catch (error) {
       const text = error instanceof ApiError ? error.message : UNEXPECTED_MESSAGE;
       if (error instanceof ApiError && (error.code === "invalid_email" || error.code === "member_already_exists")) {
@@ -266,7 +275,7 @@ export function InviteButton({ inviter = defaultInviter, clipboard }: InviteButt
 
   return (
     <>
-      <Button ref={triggerRef} onClick={openDialog}>
+      <Button ref={triggerRef} onClick={openDialog} className="whitespace-nowrap">
         Invitar a alguien
       </Button>
       {dialog ? createPortal(dialog, document.body) : null}

@@ -44,6 +44,13 @@ export function isValidEmail(email: string): boolean {
   return /^\S+$/.test(local) && /^[^\s.]+(\.[^\s.]+)+$/.test(domain);
 }
 
+/** Fired on `window` when the team list changed elsewhere (e.g. an invite from the header). */
+export const MEMBERS_CHANGED_EVENT = "rgb:members-changed";
+
+export function notifyMembersChanged(): void {
+  window.dispatchEvent(new CustomEvent(MEMBERS_CHANGED_EVENT));
+}
+
 export async function fetchMembers(request: ApiRequest = defaultRequest): Promise<Member[]> {
   const { members } = await request<{ members: Member[] }>("/api/members", { method: "GET" });
   return members;
