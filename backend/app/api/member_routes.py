@@ -17,6 +17,7 @@ from backend.app.api.dependencies import (
 from backend.app.study.application.manage_members import MemberResult
 from backend.app.study.domain.context import Qualification, RequestContext, Role
 from backend.app.study.domain.errors import (
+    CannotRevokeSelf,
     InvalidEmail,
     LastPartner,
     MemberAlreadyExists,
@@ -33,6 +34,7 @@ Unit = Annotated[MembersUnitOfWork, Depends(members_unit_of_work)]
 _HTTP_STATUS = {
     NoAuthority: 403,
     LastPartner: 409,
+    CannotRevokeSelf: 409,
     MemberAlreadyExists: 409,
     MemberNotFound: 404,
     InvalidEmail: 422,
@@ -80,7 +82,15 @@ def invite(body: InvitationInput, context: Context, open_unit: Unit) -> dict:
 def list_members(context: Context, open_unit: Unit) -> dict:
     with open_unit(context) as service:
         members = service.list_members(context)
-    return {"members": [_member_json(member) for member in members]}
+    return {
+        "members": [
+            {**_member_json(member), "is_self": _is_self(member, context)} for member in members
+        ]
+    }
+
+
+def _is_self(member: Member, context: RequestContext) -> bool:
+    return member.user_id is not None and member.user_id == context.user_id
 
 
 @router.post("/{member_id}/revoke")

@@ -297,12 +297,18 @@ class TestManagingMembers:
 
     def test_a_revoked_member_is_locked_out_immediately(self, client, url):
         bea = rows(url, "SELECT id::text FROM study_members WHERE email = 'bea@example.com'")[0][0]
+        # Bea signs in with her own identity subject. With Ana's subject, Bea's member would be linked
+        # to Ana's user, and Ana's revoke would now be refused as revoking herself (RGB-48 review).
+        bea_sub = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
         assert (
-            client.get("/api/members", headers=headers(email="bea@example.com")).status_code == 200
+            client.get(
+                "/api/members", headers=headers(email="bea@example.com", sub=bea_sub)
+            ).status_code
+            == 200
         )
 
         client.post(f"/api/members/{bea}/revoke", headers=headers(aal="aal2"))
-        response = client.get("/api/members", headers=headers(email="bea@example.com"))
+        response = client.get("/api/members", headers=headers(email="bea@example.com", sub=bea_sub))
 
         assert response.status_code == 403
         assert response.json()["detail"]["code"] == "member_revoked"

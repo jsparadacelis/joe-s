@@ -6,8 +6,8 @@ import { Notice } from "@/components/ui/Notice";
 import { Panel } from "@/components/ui/Panel";
 import { StatusChip, type StatusTone } from "@/components/ui/StatusChip";
 import { Table, type TableColumn } from "@/components/ui/Table";
-import { ApiError } from "@/lib/api";
-import { qualificationLabel, roleLabel } from "@/lib/me";
+import { ApiError, request } from "@/lib/api";
+import { canInvite, fetchMe, qualificationLabel, roleLabel, type Me } from "@/lib/me";
 import {
   MEMBER_QUALIFICATIONS,
   MEMBER_ROLES,
@@ -26,6 +26,7 @@ export interface TeamEditorProps {
   fetcher?: () => Promise<Member[]>;
   inviter?: (invitation: MemberInvitation) => Promise<Member>;
   revoker?: (id: string) => Promise<Member>;
+  meFetcher?: () => Promise<Me>;
 }
 
 const HELP =
@@ -42,11 +43,21 @@ const STATUS_TONES: Record<MemberStatus, StatusTone> = { invited: "warn", active
 const defaultFetcher = () => fetchMembers();
 const defaultInviter = (invitation: MemberInvitation) => inviteMember(invitation);
 const defaultRevoker = (id: string) => revokeMember(id);
+// Module-level so the default stays the same function across renders (no refetch loop).
+const defaultMeFetcher = () => fetchMe({ request });
 
 const errorMessage = (error: unknown) => (error instanceof ApiError ? error.message : UNEXPECTED_MESSAGE);
 
-export function TeamEditor({ fetcher = defaultFetcher, inviter = defaultInviter, revoker = defaultRevoker }: TeamEditorProps) {
+export function TeamEditor({
+  fetcher = defaultFetcher,
+  inviter = defaultInviter,
+  revoker = defaultRevoker,
+  meFetcher = defaultMeFetcher,
+}: TeamEditorProps) {
   const idPrefix = useId();
+  // Null while loading or if the fetch fails: the management controls stay hidden (fail closed).
+  const [myRole, setMyRole] = useState<string | null>(null);
+  const canManage = canInvite(myRole);
   const [members, setMembers] = useState<Member[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -68,7 +79,7 @@ export function TeamEditor({ fetcher = defaultFetcher, inviter = defaultInviter,
   const roleRef = useRef<HTMLSelectElement | null>(null);
   const inviteAlertRef = useRef<HTMLDivElement | null>(null);
   const revokeAlertRef = useRef<HTMLDivElement | null>(null);
-  const tableWrapRef = useRef<HTMLDivElement | null>(null);
+  const announcementRef = useRef<HTMLDivElement | null>(null);
   const confirmRef = useRef<HTMLButtonElement | null>(null);
   const revokeButtons = useRef<Record<string, HTMLButtonElement | null>>({});
   const pendingFocus = useRef<(() => void) | null>(null);
@@ -81,6 +92,21 @@ export function TeamEditor({ fetcher = defaultFetcher, inviter = defaultInviter,
       mounted.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    meFetcher().then(
+      (me) => {
+        if (!cancelled) setMyRole(me.role);
+      },
+      () => {
+        if (!cancelled) setMyRole(null);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [meFetcher]);
 
   useEffect(() => {
     let cancelled = false;
@@ -192,7 +218,7 @@ export function TeamEditor({ fetcher = defaultFetcher, inviter = defaultInviter,
       setConfirmingId(null);
       setAnnouncement(`Acceso retirado a ${member.email}.`);
       await reload();
-      pendingFocus.current = () => tableWrapRef.current?.focus();
+      pendingFocus.current = () => announcementRef.current?.focus();
     } catch (error) {
       setConfirmingId(null);
       setRevokeError(errorMessage(error));
@@ -208,6 +234,39 @@ export function TeamEditor({ fetcher = defaultFetcher, inviter = defaultInviter,
     if (event.key === "Escape") cancelRevoke(id);
   }
 
+  const actionsColumn: TableColumn<Member> = {
+    key: "actions",
+    header: "Acciones",
+    render: (m) => {
+      // Nobody revokes their own access: the API refuses it (409 cannot_revoke_self).
+      if (m.status === "revoked" || m.is_self) return <span className="text-muted">—</span>;
+      if (confirmingId === m.id) {
+        return (
+          <span className="inline-flex gap-2" onKeyDown={(e) => onConfirmKeyDown(e, m.id)}>
+            <Button ref={confirmRef} variant="primary" size="sm" aria-label={`Confirmar retiro de ${m.email}`} onClick={() => confirmRevoke(m)}>
+              Confirmar
+            </Button>
+            <Button size="sm" onClick={() => cancelRevoke(m.id)}>
+              Cancelar
+            </Button>
+          </span>
+        );
+      }
+      return (
+        <Button
+          ref={(el) => {
+            revokeButtons.current[m.id] = el;
+          }}
+          size="sm"
+          aria-label={`Retirar acceso de ${m.email}`}
+          onClick={() => askToRevoke(m.id)}
+        >
+          Retirar acceso
+        </Button>
+      );
+    },
+  };
+
   const columns: TableColumn<Member>[] = [
     { key: "email", header: "Correo", render: (m) => m.email },
     { key: "role", header: "Rol", render: (m) => roleLabel(m.role) },
@@ -221,37 +280,8 @@ export function TeamEditor({ fetcher = defaultFetcher, inviter = defaultInviter,
       header: "Estado",
       render: (m) => <StatusChip tone={STATUS_TONES[m.status] ?? "neutral"}>{statusLabel(m.status)}</StatusChip>,
     },
-    {
-      key: "actions",
-      header: "Acciones",
-      render: (m) => {
-        if (m.status === "revoked") return <span className="text-muted">—</span>;
-        if (confirmingId === m.id) {
-          return (
-            <span className="inline-flex gap-2" onKeyDown={(e) => onConfirmKeyDown(e, m.id)}>
-              <Button ref={confirmRef} variant="primary" size="sm" aria-label={`Confirmar retiro de ${m.email}`} onClick={() => confirmRevoke(m)}>
-                Confirmar
-              </Button>
-              <Button size="sm" onClick={() => cancelRevoke(m.id)}>
-                Cancelar
-              </Button>
-            </span>
-          );
-        }
-        return (
-          <Button
-            ref={(el) => {
-              revokeButtons.current[m.id] = el;
-            }}
-            size="sm"
-            aria-label={`Retirar acceso de ${m.email}`}
-            onClick={() => askToRevoke(m.id)}
-          >
-            Retirar acceso
-          </Button>
-        );
-      },
-    },
+    // Only a partner or director can revoke: the others do not see the column at all.
+    ...(canManage ? [actionsColumn] : []),
   ];
 
   const emailErrorId = `${idPrefix}-email-error`;
@@ -277,12 +307,12 @@ export function TeamEditor({ fetcher = defaultFetcher, inviter = defaultInviter,
         <p className="text-s text-muted">Todavía no hay personas en el equipo.</p>
       ) : null}
       {members !== null && members.length > 0 ? (
-        <div ref={tableWrapRef} tabIndex={-1} className={`overflow-x-auto ${FOCUS_CLASS}`}>
+        <div className="overflow-x-auto">
           <Table caption="Equipo del estudio" columns={columns} rows={members} getRowKey={(m) => m.id} />
         </div>
       ) : null}
 
-      {members !== null ? (
+      {members !== null && canManage ? (
         <form aria-label="Invitar a una persona" aria-busy={inviting} noValidate onSubmit={handleInvite} className="flex flex-col gap-4">
           <div className="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-2.5">
             <div className="flex flex-col gap-1">
@@ -372,7 +402,8 @@ export function TeamEditor({ fetcher = defaultFetcher, inviter = defaultInviter,
           </div>
         </form>
       ) : null}
-      <div role="status" className="text-s text-ok">
+      {/* Focus lands here after a revoke; a status region does not take its name from its text. */}
+      <div ref={announcementRef} role="status" tabIndex={-1} aria-label={announcement || undefined} className={`text-s text-ok ${FOCUS_CLASS}`}>
         {announcement}
       </div>
     </Panel>

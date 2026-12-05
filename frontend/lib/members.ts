@@ -10,6 +10,8 @@ export type Member = {
   role: string;
   qualifications: string[];
   status: MemberStatus;
+  /** True on the caller's own row (computed by the API): that row cannot be revoked. */
+  is_self?: boolean;
 };
 
 export type MemberInvitation = { email: string; role: string; qualifications: string[] };
