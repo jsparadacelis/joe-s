@@ -36,7 +36,7 @@ from backend.app.briefing.domain.errors import (
 )
 from backend.app.briefing.domain.ports import BriefProject, Briefs
 from backend.app.lifecycle.application.promotion_service import PromotionService, Transition
-from backend.app.lifecycle.domain.errors import NoAuthority, ProjectPaused
+from backend.app.lifecycle.domain.errors import NoAuthority
 from backend.app.study.domain.context import RequestContext
 from backend.app.technical_data.domain.ports import TechnicalDataRepository
 
@@ -80,6 +80,9 @@ class PromoteBrief:
         if not decision.allowed:
             return self._reject(context, project, NoAuthority(BRIEF_PHASE, list(decision.who)))
 
+        if (error := self._promotion.check_promotable(context, code)) is not None:
+            return self._reject(context, project, error)
+
         stored = self._briefs.get_brief(project.id)
         data = self._technical.load(project.id)
         query = self._technical.last_query(project.id)
@@ -90,9 +93,6 @@ class PromoteBrief:
         )
         if blockers := found.blockers():
             return self._reject(context, project, IncompleteBrief(blockers))
-
-        if project.paused:
-            return self._reject(context, project, ProjectPaused())
 
         content: dict[str, Any] = {BRIEF_KEY: stored, TECHNICAL_DATA_KEY: snapshot(data, query)}
         self._briefs.finalize(project.id, content)

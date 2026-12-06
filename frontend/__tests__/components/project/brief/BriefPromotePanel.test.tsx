@@ -324,13 +324,8 @@ describe("<BriefPromotePanel> accessibility", () => {
 });
 
 describe("<BriefPromotePanel> retención", () => {
-  it("shows the Hold button and requires a reason before retaining", async () => {
+  it("shows the Hold button", async () => {
     const { user } = setup();
     expect(screen.getByRole("button", { name: "Retener" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Retener" }));
-    const reason = screen.getByRole("textbox");
-    expect(reason).toHaveValue("");
-    await user.click(screen.getByRole("button", { name: "Confirmar retención" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("El campo «Motivo» es obligatorio.");
   });
 });

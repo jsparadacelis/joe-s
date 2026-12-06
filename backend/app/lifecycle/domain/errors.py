@@ -53,9 +53,7 @@ class ProjectPaused(BusinessError):
     code = "project_paused"
 
     def __init__(self) -> None:
-        super().__init__(
-            "El proyecto está en pausa: no se puede promover hasta reanudarlo."
-        )
+        super().__init__("El proyecto está en pausa: no se puede promover hasta reanudarlo.")
 
 
 class ActionNotAllowed(BusinessError):

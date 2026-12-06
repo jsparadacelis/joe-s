@@ -155,7 +155,6 @@ class SheetProject:
     location: str
     project_type: ProjectType
     traffic_light: str | None
-    paused: bool = False
 
 
 @dataclass(frozen=True)

@@ -11,7 +11,6 @@ class BriefProject:
     id: str
     code: str
     current_phase: int
-    paused: bool = False
 
 
 class Briefs(Protocol):

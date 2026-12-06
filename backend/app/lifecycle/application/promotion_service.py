@@ -55,16 +55,27 @@ class PromotionService:
         self._validadores = validators
         self._project_roles = project_roles
 
-    def promote(self, context: RequestContext, code: str) -> Transition:
+    def check_promotable(self, context: RequestContext, code: str) -> BusinessError | None:
+        """Precondiciones para promover, sin escribir ni auditar.
+
+        Orden: fase final, autoridad, en pausa. Devuelve el primer error o None.
+        """
         project = self._load(code)
         phase = project.current_phase
-        if project.paused:
-            return self._reject(context, project, "promote", ProjectPaused())
         if phase >= LAST_PHASE:
-            return self._reject(context, project, "promote", NoNextPhase())
+            return NoNextPhase()
         if (error := self._missing_authority(context, project)) is not None:
+            return error
+        if project.paused:
+            return ProjectPaused()
+        return None
+
+    def promote(self, context: RequestContext, code: str) -> Transition:
+        project = self._load(code)
+        if (error := self.check_promotable(context, code)) is not None:
             return self._reject(context, project, "promote", error)
 
+        phase = project.current_phase
         deliverable = self._repo.get_deliverable(project.id, phase)
         if deliverable is None:
             missing = ["entregable de salida"]

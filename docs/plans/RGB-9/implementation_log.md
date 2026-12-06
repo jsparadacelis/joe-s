@@ -39,3 +39,46 @@ Por regla del proyecto, todo el backend pasó a inglés: paquetes (`study`, `aud
 - Se reescribieron en el sitio las migraciones 002 a 004 (`002_multistudy.sql`, `003_audit.sql`, `004_lifecycle.sql`) porque no hay ninguna base desplegada. **Quien tenga una base local debe recrearla:** `docker compose down -v`.
 - Siguen en español los textos que ve la persona usuaria: mensajes de error de la API, etiquetas de «quién puede» y de «lo que falta», y los nombres y entregables de las fases (datos del PRD).
 - Verificación tras el cambio: pytest 216 en verde, ruff limpio, Postgres recreado desde cero.
+
+## Arreglo de la auditoría en vivo (2026-12-03)
+
+PR #102 (`fix/RGB-9-pausa-retener`), rama desde `main` (que ya incluye RGB-8 mergeada y desplegada).
+
+### Qué se arregló
+
+- **Un proyecto en pausa no se puede promover.** `PromotionService` gana un método público
+  `check_promotable(context, code) -> BusinessError | None` que reúne en un solo sitio las
+  precondiciones de promoción, en este orden: fase final → autoridad → en pausa. Devuelve el primer
+  error sin escribir ni auditar. `promote()` lo reutiliza internamente antes de validar el
+  entregable. Los tres casos de uso (`PromoteProjectSheet`, `PromoteBrief`, `StartProject`) llaman a
+  `check_promotable` antes de escribir (`finalize_content`, `finalize` o `add`); si da error lo
+  rechazan con su `_reject` de siempre, que audita con su propia entidad y no se pierde con el
+  rollback de `PromotionRejected`. La ruta `POST /api/projects/{code}/hold` mapea `ProjectPaused` a
+  409.
+- Se quitó `paused` de los DTOs `SheetProject`, `BriefProject` y `StartableProject` y de sus
+  adaptadores de Postgres: esos contextos no necesitan saber de la pausa; la regla vive solo en el
+  servicio de lifecycle.
+- Un test de arquitectura en `backend/tests/test_architecture.py` impide que los módulos de
+  `opportunity` y `briefing` lean `paused` directamente.
+
+### Front
+
+- Se extrajo el componente `HoldControl` (`frontend/components/project/HoldControl.tsx`) con el
+  botón «Retener», motivo obligatorio (`<label htmlFor>Motivo</label>`), confirmación, alerta propia
+  y `router.refresh()` tras retener con éxito. Lo usan `PromotePanel` y `BriefPromotePanel`; el
+  código duplicado de retención (~119 líneas en cada uno) se eliminó.
+- `lib/start` gana `holdProject(code, reason)` que llama a `POST /api/projects/{code}/hold`.
+
+### Verificación
+
+- Backend: 3804 tests en verde (1 fallo preexistente en `external_data/relief_cache`, ajeno a RGB-9);
+  ruff y `ruff format` limpios.
+- Front: 3015 tests en verde (incluidos tests de `holdProject` y de `HoldControl`); typecheck y
+  eslint limpios.
+
+### No cubierto (sigue sin arreglar aquí)
+
+- Pantallas de ficha y de brief en producción con un proyecto de demo: pendiente de verificar tras el
+  merge, como acordó el revisor.
+- Pantallazos del componente `HoldControl` (modo claro y oscuro): pendientes de generar con el build
+  real, conforme a CLAUDE.md.

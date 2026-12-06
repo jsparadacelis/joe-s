@@ -37,7 +37,6 @@ from backend.app.lifecycle.domain.errors import (
     IncompleteDeliverable,
     NoAuthority,
     NoNextPhase,
-    ProjectPaused,
 )
 from backend.app.opportunity.application.promote_project_sheet import (
     PromoteProjectSheet,
@@ -85,7 +84,7 @@ def a_context(role=Role.PARTNER):
     return RequestContext(study_id="demo-study", user_id="demo-user", role=role)
 
 
-def a_project(phase=1, paused=False):
+def a_project(phase=1):
     return SheetProject(
         id="project-1",
         code=CODE,
@@ -95,7 +94,6 @@ def a_project(phase=1, paused=False):
         location="Town (sample)",
         project_type=ProjectType.INDUSTRIAL,
         traffic_light=None,
-        paused=paused,
     )
 
 
@@ -142,6 +140,7 @@ def plans():
 def promotion(calls):
     service = create_autospec(PromotionService, spec_set=True, instance=True)
     service.promote.return_value = Transition(True, "promote", 1, 2, 1, None)
+    service.check_promotable.return_value = None
     calls.attach_mock(service.promote, "promote")
     return service
 
@@ -355,21 +354,6 @@ class TestRejections:
 
         assert {c[0] for c in sheets.method_calls} <= {"get_project", "get_content"}
         promotion.promote.assert_not_called()
-
-    def test_a_paused_project_is_rejected_and_audited(self, use_case, sheets, promotion, audit_log):
-        sheets.get_project.return_value = a_project(paused=True)
-
-        result = use_case.execute(a_context(), CODE)
-
-        assert result.sheet is None and result.transition is None
-        assert isinstance(result.error, ProjectPaused)
-        sheets.finalize_content.assert_not_called()
-        promotion.promote.assert_not_called()
-        (event,) = events(audit_log)
-        assert (event.entity, event.action, event.outcome) == (
-            "project_sheet", "promote", Outcome.REJECTED
-        )
-        assert event.new_value == {"error": "project_paused"}
 
 
 class TestSerialization:

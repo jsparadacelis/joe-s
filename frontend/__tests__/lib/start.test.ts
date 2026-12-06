@@ -252,7 +252,7 @@ describe("holdProject", () => {
 
   it.each([
     [403, "no_authority", "No tienes autoridad para esta acción en la fase 2."],
-    [409, "project_paused", "El proyecto está en pausa: no se puede promover hasta reanudarlo."],
+    [422, "reason_required", "La acción «hold» exige un motivo."],
   ])("a %i %s becomes an ApiError", async (status, code, message) => {
     const { request } = clientWith(json(status, { detail: { code, message } }));
     await expect(holdProject("PRY-2026-001", "x", request)).rejects.toMatchObject({ status, code, message });

@@ -28,7 +28,7 @@ import pytest
 from backend.app.audit.domain.event import Outcome
 from backend.app.audit.domain.ports import AuditLog
 from backend.app.lifecycle.application.promotion_service import PromotionService, Transition
-from backend.app.lifecycle.domain.errors import IncompleteDeliverable, NoAuthority, ProjectPaused
+from backend.app.lifecycle.domain.errors import IncompleteDeliverable, NoAuthority
 from backend.app.opportunity.application.start_project import (
     ProjectPlanReader,
     StartProject,
@@ -67,7 +67,7 @@ def a_context(role=Role.PARTNER):
     return RequestContext(study_id="demo-study", user_id="demo-user", role=role)
 
 
-def a_project(phase=0, paused=False):
+def a_project(phase=0):
     return StartableProject(
         id="project-1",
         study_id="demo-study",
@@ -76,7 +76,6 @@ def a_project(phase=0, paused=False):
         project_type=ProjectType.INDUSTRIAL,
         client="Client (sample)",
         location="Town (sample)",
-        paused=paused,
     )
 
 
@@ -125,6 +124,7 @@ def scorings():
 def promotion():
     service = create_autospec(PromotionService, spec_set=True, instance=True)
     service.promote.return_value = Transition(True, "promote", 0, 1, 1, None)
+    service.check_promotable.return_value = None
     return service
 
 
@@ -325,27 +325,6 @@ def test_a_rejection_is_returned_audited_and_writes_nothing(
     assert (event.entity, event.entity_id, event.action) == ("project", CODE, "start")
     assert event.outcome is Outcome.REJECTED
     assert event.new_value == {"error": code}
-    assert event.old_value == {"phase": 0}
-
-
-def test_a_paused_project_is_rejected_and_audited(
-    use_case, plans, promotion, audit_log
-):
-    plans.get_project.return_value = a_project(paused=True)
-
-    result = use_case.execute(a_context(), CODE, "medium", WEEKS)
-
-    assert result.transition.ok is False
-    assert isinstance(result.transition.error, ProjectPaused)
-    assert result.transition.error.code == "project_paused"
-    assert result.plan is None
-    plans.add.assert_not_called()
-    plans.save_exit_content.assert_not_called()
-    promotion.promote.assert_not_called()
-    (event,) = [c.args[0] for c in audit_log.record.call_args_list]
-    assert (event.entity, event.entity_id, event.action) == ("project", CODE, "start")
-    assert event.outcome is Outcome.REJECTED
-    assert event.new_value == {"error": "project_paused"}
     assert event.old_value == {"phase": 0}
 
 
