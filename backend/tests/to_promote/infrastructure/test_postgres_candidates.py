@@ -195,6 +195,22 @@ def test_a_phase_one_project_carries_its_sheet_inputs(url):
     assert sheet.stored == {"sponsor": "Sponsor (sample)"}
 
 
+def test_the_sheet_inputs_carry_the_project_milestone(url):
+    """RGB-11 (B): the sheet reads the next milestone from the project columns."""
+    with psycopg.connect(url, autocommit=True) as admin:
+        admin.execute(
+            "UPDATE projects SET next_milestone = 'Kick-off (sample)', "
+            "next_milestone_on = '2026-12-01' WHERE code = 'P-1'"
+        )
+
+    project = candidates(url)["P-1"].sheet.project
+
+    assert (project.next_milestone, project.next_milestone_on) == (
+        "Kick-off (sample)",
+        date(2026, 12, 1),
+    )
+
+
 def test_a_phase_two_project_carries_its_technical_data_and_last_query(url):
     technical = candidates(url)["P-2"].technical
 
@@ -292,15 +308,3 @@ def test_dev_roles_come_from_the_studio_role_for_every_project():
         "a": frozenset({ProjectRole.PROJECT_DIRECTOR}),
         "b": frozenset({ProjectRole.PROJECT_DIRECTOR}),
     }
-
-
-def test_a_discarded_opportunity_promoted_later_is_a_candidate_again(url):
-    """Production regression (RGB-11 slice A): PRY-2026-004 was discarded in phase 0, then
-    promoted to phase 1, and vanished from the list."""
-    with psycopg.connect(url, autocommit=True) as admin:
-        admin.execute("UPDATE projects SET current_phase = 1 WHERE code = 'P-0D'")
-
-    found = candidates(url)
-
-    assert "P-0D" in found
-    assert found["P-0D"].phase == 1

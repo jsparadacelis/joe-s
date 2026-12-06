@@ -40,7 +40,8 @@ _PROJECTS = (
 
 _SHEETS = (
     "SELECT p.id::text, p.code, p.current_phase, p.name, o.client, o.location, o.project_type, "
-    "p.traffic_light, pl.project_type, pl.scale, pl.weeks, pl.confirmed_by, pl.confirmed_at "
+    "p.traffic_light, pl.project_type, pl.scale, pl.weeks, pl.confirmed_by, pl.confirmed_at, "
+    "p.next_milestone, p.next_milestone_on "
     "FROM projects p "
     "JOIN opportunities o ON o.project_id = p.id AND o.study_id = p.study_id "
     "LEFT JOIN project_plans pl ON pl.project_id = p.id "
@@ -73,7 +74,13 @@ class PostgresCandidates:
     def _sheets(self) -> dict[str, tuple[SheetProject, ConfirmedPlan | None]]:
         sheets = {}
         for row in self._conn.execute(_SHEETS).fetchall():
-            project = SheetProject(*row[:6], ProjectType(row[6]), row[7])
+            project = SheetProject(
+                *row[:6],
+                ProjectType(row[6]),
+                row[7],
+                next_milestone=row[13],
+                next_milestone_on=row[14],
+            )
             plan = None
             if row[8] is not None:
                 plan = ConfirmedPlan(

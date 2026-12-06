@@ -26,7 +26,7 @@ can_promote only when the new content takes the sheet to 100 %) and frozen_versi
 """
 
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from unittest.mock import create_autospec
 
 import pytest
@@ -85,6 +85,8 @@ def a_project(phase=1):
         location="Town (sample)",
         project_type=ProjectType.INDUSTRIAL,
         traffic_light=None,
+        next_milestone="Kick-off (sample)",
+        next_milestone_on=date(2026, 12, 1),
     )
 
 
@@ -380,7 +382,7 @@ class TestPermissionsOfTheResult:
     def test_the_edit_that_completes_the_sheet_enables_the_promotion(self, use_case, sheets):
         names = (
             "cadastral_reference scope_included scope_excluded contract_signed_on sponsor "
-            "project_director technical_lead contact next_milestone next_milestone_on "
+            "project_director technical_lead contact "
             "main_risk risk_owner repository_path"
         ).split()
         almost = {name: f"{name} (sample)" for name in names if name != "risk_owner"}

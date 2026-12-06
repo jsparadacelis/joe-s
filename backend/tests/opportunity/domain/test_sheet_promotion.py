@@ -16,7 +16,7 @@ Names fixed here for the Developer, all in backend.app.opportunity.domain.projec
 """
 
 from dataclasses import asdict, replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import pytest
 
@@ -45,8 +45,7 @@ REQUIRED_MANUAL = (
     "project_director",
     "technical_lead",
     "contact",
-    "next_milestone",
-    "next_milestone_on",
+    # RGB-11 (B): the next milestone is project data (see the project).
     "main_risk",
     "risk_owner",
     "repository_path",
@@ -63,6 +62,8 @@ def a_project():
         location="Town (sample)",
         project_type=ProjectType.INDUSTRIAL,
         traffic_light=None,
+        next_milestone="Kick-off (sample)",
+        next_milestone_on=date(2026, 12, 1),
     )
 
 
@@ -92,7 +93,7 @@ class TestMissingRequiredLabels:
         sheet = build_sheet(project=a_project(), plan=a_plan(), manual=None)
 
         assert missing_required_labels(sheet) == [SHEET_FIELD_LABELS[n] for n in REQUIRED_MANUAL]
-        assert len(missing_required_labels(sheet)) == 13
+        assert len(missing_required_labels(sheet)) == 11  # RGB-11 (B): milestone on the project
 
     def test_a_filled_field_and_a_blank_one(self):
         manual = {**full_manual(), "sponsor": "  ", "main_risk": ""}

@@ -159,6 +159,44 @@ class TestOtherActions:
         assert can(a_person(role), Action.READ, StudyResource()).allowed is True
 
 
+class TestEditNextMilestone:
+    """RGB-11 (B): the next milestone is edited by management or the project's own director."""
+
+    @pytest.mark.parametrize("role", [Role.PARTNER, Role.DIRECTOR])
+    @pytest.mark.parametrize("phase", range(8))
+    def test_management_edits_it_in_any_phase(self, role, phase):
+        assert can(a_person(role), Action.EDIT_NEXT_MILESTONE, at_phase(phase)).allowed is True
+
+    @pytest.mark.parametrize("phase", range(8))
+    def test_the_project_director_of_that_project_edits_it(self, phase):
+        mine = a_person(Role.PROJECT_DIRECTOR, [ProjectRole.PROJECT_DIRECTOR])
+
+        assert can(mine, Action.EDIT_NEXT_MILESTONE, at_phase(phase)).allowed is True
+
+    def test_a_project_director_of_another_project_does_not(self):
+        other = a_person(Role.PROJECT_DIRECTOR)
+
+        assert can(other, Action.EDIT_NEXT_MILESTONE, at_phase(2)).allowed is False
+
+    @pytest.mark.parametrize(
+        "function", [r for r in ProjectRole if r is not ProjectRole.PROJECT_DIRECTOR]
+    )
+    def test_other_project_functions_do_not(self, function):
+        person = a_person(project_roles=[function])
+
+        assert can(person, Action.EDIT_NEXT_MILESTONE, at_phase(3)).allowed is False
+
+    def test_a_refusal_says_who_can(self):
+        decision = can(a_person(Role.ARCHITECT), Action.EDIT_NEXT_MILESTONE, at_phase(3))
+
+        assert decision.who == ("Socio", "Director", "Director de proyecto")
+
+    def test_an_ai_actor_never_edits_it(self):
+        ai = AiActor(name="weekly-report")
+
+        assert can(ai, Action.EDIT_NEXT_MILESTONE, at_phase(3)).allowed is False
+
+
 class TestAiActor:
     @pytest.mark.parametrize("action", [a for a in Action if a is not Action.READ])
     def test_an_ai_actor_has_no_permission_to_change_anything(self, action):

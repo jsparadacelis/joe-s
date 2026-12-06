@@ -40,6 +40,7 @@ class PortfolioEntry:
     pause: PortfolioPause | None = None
     # The light behind «En riesgo»: kept while paused, `None` for an opportunity.
     traffic_light: str | None = None
+    next_milestone_on: date | None = None
 
 
 @dataclass(frozen=True)
@@ -82,6 +83,7 @@ class PortfolioQueries:
                 phase=record.current_phase,
                 status=status_of(record),
                 next_milestone=record.next_milestone,
+                next_milestone_on=record.next_milestone_on,
                 owner_id=record.responsible_id,
                 days_since_update=days_since(last_update(record), now),
                 active=is_active(record),

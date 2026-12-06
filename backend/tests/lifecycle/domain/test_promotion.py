@@ -1,7 +1,6 @@
 import pytest
 
 from backend.app.lifecycle.domain.promotion import (
-    DISCARDABLE_PHASE,
     Action,
     Promotion,
     PromotionOutcome,
@@ -78,23 +77,15 @@ class TestDoNotPursue:
 
 
 class TestDiscardsProject:
-    """RGB-11: a recorded do-not-pursue decision takes the project out of the study's lists while
-    it is still an opportunity; promoted afterwards, it is pursued again."""
+    """RGB-11: a recorded do-not-pursue decision takes the project out of the study's lists."""
 
-    def test_a_successful_do_not_pursue_discards_an_opportunity(self):
-        assert discards_project(0, Action.DO_NOT_PURSUE, PromotionOutcome.OK)
-
-    def test_the_discardable_phase_is_the_opportunity(self):
-        assert DISCARDABLE_PHASE == 0
-
-    @pytest.mark.parametrize("phase", [1, 3, 7])
-    def test_a_discarded_opportunity_promoted_later_is_pursued_again(self, phase):
-        assert not discards_project(phase, Action.DO_NOT_PURSUE, PromotionOutcome.OK)
+    def test_a_successful_do_not_pursue_discards_the_project(self):
+        assert discards_project(Action.DO_NOT_PURSUE, PromotionOutcome.OK)
 
     def test_a_rejected_do_not_pursue_does_not(self):
-        assert not discards_project(0, Action.DO_NOT_PURSUE, PromotionOutcome.REJECTED)
+        assert not discards_project(Action.DO_NOT_PURSUE, PromotionOutcome.REJECTED)
 
     @pytest.mark.parametrize("action", [Action.PROMOTE, Action.HOLD])
     @pytest.mark.parametrize("outcome", list(PromotionOutcome))
     def test_promotions_and_holds_never_do(self, action, outcome):
-        assert not discards_project(0, action, outcome)
+        assert not discards_project(action, outcome)

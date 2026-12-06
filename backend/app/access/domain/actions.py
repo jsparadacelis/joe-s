@@ -16,4 +16,5 @@ class Action(str, Enum):
     EDIT_SETTINGS = "edit_settings"
     SCORE = "score"
     CREATE_OPPORTUNITY = "create_opportunity"
+    EDIT_NEXT_MILESTONE = "edit_next_milestone"
     READ = "read"

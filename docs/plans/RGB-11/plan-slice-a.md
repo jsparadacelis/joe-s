@@ -60,13 +60,3 @@ Sin migración.
 ## Verificación
 
 `ruff check backend`, `ruff format --check backend`, `pytest backend` con Postgres propio; `npm test`, `typecheck`, `lint`, `build`; pantallazos `docs/plans/RGB-11/screenshots/slice-a-*-{claro,oscuro}.png` con datos ficticios (incluido un proyecto descartado que no aparece).
-
-## Slice A · arreglo (regresión en producción)
-
-**Síntoma:** en producción, PRY-2026-004 está en fase 1 «Inicio» pero desapareció de la cartera y de «Por promover». **Causa:** `do_not_pursue` solo se registra en fase 0, pero el servicio de promoción sigue dejando promover una oportunidad descartada; PRY-2026-004 se descartó en fase 0 y luego se promovió, así que vuelve a perseguirse. La regla excluía cualquier proyecto con un `do_not_pursue` correcto, para siempre.
-
-**Decisión:** un proyecto está descartado solo mientras sigue en fase 0 y tiene una decisión `do_not_pursue` con `outcome = 'ok'`.
-
-- Dominio: `discards_project(current_phase, action, outcome)` y la constante `DISCARDABLE_PHASE = 0` en `lifecycle/domain/promotion.py`; la validación de `Promotion` usa la misma constante.
-- Infraestructura: `pursued_project(alias)` pasa a `NOT (<alias>.current_phase = 0 AND EXISTS (... do_not_pursue ok ...))`, construido con las constantes del dominio.
-- Tests (rojo antes del arreglo): dominio (un descartado en fases 1, 3 y 7 ya no está descartado), fragmento SQL, cartera y «Por promover» con un proyecto descartado en fase 0 y promovido después a fase 1 (aparece en las dos listas). Se mantienen los casos anteriores.

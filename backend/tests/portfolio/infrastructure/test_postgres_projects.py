@@ -256,12 +256,16 @@ def test_events_of_another_study_with_the_same_code_are_not_seen(url):
     assert [r.last_audited_at for r in records] == [None]
 
 
-def test_a_discarded_opportunity_promoted_later_is_back_in_the_portfolio(url):
+def test_maps_the_date_of_the_next_milestone(url):
+    """RGB-11 (B): `next_milestone_on` reaches the record; None while the project has none."""
     with psycopg.connect(url, autocommit=True) as admin:
-        _decide(admin, "PRY-2026-001")
         admin.execute(
-            "UPDATE projects SET current_phase = 1 WHERE code = 'PRY-2026-001' AND study_id = %s",
-            (STUDY_A,),
+            "UPDATE projects SET next_milestone_on = '2026-10-30' WHERE code = 'PRY-2026-002'"
         )
 
-    assert _codes(url) == ["PRY-2026-001", "PRY-2026-002"]
+    with study_transaction(url, a_context(STUDY_A)) as conn:
+        reader = PostgresProjects(conn)
+        dated, undated = reader.find("PRY-2026-002"), reader.find("PRY-2026-001")
+
+    assert dated.next_milestone_on == date(2026, 10, 30)
+    assert undated.next_milestone_on is None

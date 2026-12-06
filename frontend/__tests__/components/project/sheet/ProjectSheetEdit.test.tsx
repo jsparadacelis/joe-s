@@ -51,9 +51,9 @@ describe("<ProjectSheet> editing (RGB-17b)", () => {
     expect(screen.getByText(/Solo lectura/)).toBeInTheDocument();
   });
 
-  it("editable: seven blocks have «Editar» (all but «Estado») and the description is not «Solo lectura»", () => {
+  it("editable: six blocks have «Editar» (all but «Tiempo» and «Estado») and the description is not «Solo lectura»", () => {
     render(<ProjectSheet sheet={EDITABLE} />);
-    expect(screen.getAllByRole("button", { name: /^Editar/ })).toHaveLength(7);
+    expect(screen.getAllByRole("button", { name: /^Editar/ })).toHaveLength(6); // RGB-11 (B): «Tiempo» has no manual field left
     expect(within(region("Estado")).queryByRole("button", { name: /Editar/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Solo lectura/)).not.toBeInTheDocument();
   });

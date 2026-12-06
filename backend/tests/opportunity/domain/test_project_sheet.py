@@ -12,10 +12,13 @@ Names fixed here for the Developer (backend/app/opportunity/domain/project_sheet
 - Scoring-sourced values are strings; the confirmed_plan value is
   {"weeks_by_phase": {"1": 2, ...}, "total": 65} (JSON-ready, string keys).
 - Counts (filled/required/complete) only consider required fields; optional ones are listed.
+- RGB-11 (B): «Próximo hito» and its date are AUTO: they come from the project columns
+  (SheetProject.next_milestone, SheetProject.next_milestone_on: date | None, the date as an ISO
+  string in the sheet), still required, and a stored manual value for them is ignored.
 """
 
 from dataclasses import FrozenInstanceError
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import pytest
 
@@ -43,15 +46,13 @@ MANUAL_FIELDS = {
     "project_director": "Director (sample)",
     "technical_lead": "Lead (sample)",
     "contact": "Contact (sample)",
-    "next_milestone": "Basic design review",
-    "next_milestone_on": "2026-12-01",
     "main_risk": "Late permit",
     "risk_owner": "Owner (sample)",
     "repository_path": "/projects/sample",
 }
 
 
-def a_project(traffic_light="green"):
+def a_project(traffic_light="green", next_milestone=None, next_milestone_on=None):
     return SheetProject(
         id="project-1",
         code=CODE,
@@ -61,7 +62,14 @@ def a_project(traffic_light="green"):
         location="Town (sample)",
         project_type=ProjectType.INDUSTRIAL,
         traffic_light=traffic_light,
+        next_milestone=next_milestone,
+        next_milestone_on=next_milestone_on,
     )
+
+
+def with_milestone():
+    """A project whose next milestone (project data since RGB-11) is set."""
+    return a_project(next_milestone="Basic design review", next_milestone_on=date(2026, 12, 1))
 
 
 def a_plan():
@@ -146,6 +154,8 @@ class TestStructure:
         for name in ("name", "client", "location", "project_type", "scale", "confirmed_plan"):
             assert sources[name] == "scoring", name
         assert sources["traffic_light"] == "auto"
+        assert sources["next_milestone"] == "auto"
+        assert sources["next_milestone_on"] == "auto"
         for name in (*MANUAL_FIELDS, "team", "external_collaborators"):
             assert sources[name] == "manual", name
 
@@ -206,6 +216,28 @@ class TestPrefilledValues:
         assert block(result, "status").required == 0
         assert block(result, "status").complete is True
 
+    def test_the_next_milestone_comes_from_the_project(self):
+        result = sheet(project=with_milestone())
+
+        assert field(result, "timing", "next_milestone").value == "Basic design review"
+        assert field(result, "timing", "next_milestone_on").value == "2026-12-01"
+        assert block(result, "timing").complete is True
+
+    def test_a_stored_manual_milestone_is_ignored(self):
+        """Sheets edited before RGB-11 may still hold them in their content."""
+        result = sheet({"next_milestone": "Old", "next_milestone_on": "2026-01-01"})
+
+        assert field(result, "timing", "next_milestone").value is None
+        assert field(result, "timing", "next_milestone_on").value is None
+
+    def test_the_next_milestone_stays_required(self):
+        result = sheet(project=a_project(next_milestone="Review"))
+
+        assert field(result, "timing", "next_milestone").required is True
+        assert field(result, "timing", "next_milestone_on").required is True
+        assert block(result, "timing").filled == 2
+        assert block(result, "timing").complete is False
+
     def test_code_is_always_filled(self):
         result = sheet(plan=None, project=a_project(None))
 
@@ -251,7 +283,7 @@ class TestCompletion:
         assert result.completion == Completion(filled=7, required=20, percent=35)
 
     def test_everything_filled_is_100_percent(self):
-        result = sheet(MANUAL_FIELDS)
+        result = sheet(MANUAL_FIELDS, project=with_milestone())
 
         assert all(b.complete and b.filled == b.required for b in result.blocks)
         assert result.completion == Completion(filled=20, required=20, percent=100)
@@ -264,7 +296,7 @@ class TestCompletion:
 
     @pytest.mark.parametrize("empty", [None, "", "   ", "\t\n "])
     def test_empty_values_do_not_count(self, empty):
-        result = sheet({**MANUAL_FIELDS, "main_risk": empty})
+        result = sheet({**MANUAL_FIELDS, "main_risk": empty}, project=with_milestone())
 
         assert field(result, "risk", "main_risk").value is None
         assert block(result, "risk").filled == 1
@@ -277,14 +309,17 @@ class TestCompletion:
         assert block(result, "risk").filled == 1
 
     def test_empty_optionals_do_not_subtract(self):
-        result = sheet({**MANUAL_FIELDS, "team": "  ", "external_collaborators": None})
+        result = sheet(
+            {**MANUAL_FIELDS, "team": "  ", "external_collaborators": None},
+            project=with_milestone(),
+        )
 
         assert block(result, "governance").complete is True
         assert block(result, "governance").required == 3
         assert result.completion.percent == 100
 
     def test_filled_optionals_do_not_add_to_the_counts(self):
-        result = sheet({**MANUAL_FIELDS, "team": "Team (sample)"})
+        result = sheet({**MANUAL_FIELDS, "team": "Team (sample)"}, project=with_milestone())
 
         assert field(result, "governance", "team").value == "Team (sample)"
         assert block(result, "governance").filled == 3
@@ -304,7 +339,7 @@ class TestCompletion:
             (1, 40),  # 8/20
             (2, 45),  # 9/20
             (3, 50),  # 10/20
-            (13, 100),
+            (11, 90),  # every manual field; the milestone is project data
         ],
     )
     def test_percent_is_rounded(self, manual_filled, percent):
@@ -314,6 +349,9 @@ class TestCompletion:
 
         assert result.completion.filled == 7 + manual_filled
         assert result.completion.percent == percent
+
+    def test_the_project_milestone_completes_the_last_two_fields(self):
+        assert sheet(MANUAL_FIELDS, project=with_milestone()).completion.percent == 100
 
     def test_completion_is_the_sum_of_the_blocks(self):
         result = sheet({"sponsor": "Sponsor (sample)", "contact": "Contact (sample)"})

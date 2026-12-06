@@ -74,6 +74,51 @@ class ReasonRequired(BusinessError):
         super().__init__(f"La acción «{action.replace('_', ' ')}» exige un motivo.")
 
 
+class NoMilestoneAuthority(NoAuthority):
+    """The person may not change the project's next milestone (RGB-11)."""
+
+    def __init__(self, allowed: list[str]) -> None:
+        self.phase = None
+        self.allowed = allowed
+        BusinessError.__init__(
+            self,
+            "No tienes autoridad para cambiar el próximo hito de este proyecto. "
+            f"Pueden hacerlo: {', '.join(allowed)}.",
+        )
+
+
+MILESTONE_FIELD_LABELS = {"name": "Nombre", "due_on": "Fecha"}
+
+
+class MilestoneFieldError(BusinessError):
+    """A problem with one field of the next milestone; `field` names it."""
+
+    code = "invalid_field"
+
+    def __init__(self, field: str, message: str) -> None:
+        self.field = field
+        super().__init__(message)
+
+    def details(self) -> dict[str, Any]:
+        return {"field": self.field}
+
+
+class RequiredMilestoneField(MilestoneFieldError):
+    code = "required_field"
+
+    def __init__(self, field: str) -> None:
+        super().__init__(field, f"El campo «{MILESTONE_FIELD_LABELS[field]}» es obligatorio.")
+
+
+class InvalidMilestoneField(MilestoneFieldError):
+    code = "invalid_field"
+
+    def __init__(self, field: str, reason: str) -> None:
+        super().__init__(
+            field, f"El campo «{MILESTONE_FIELD_LABELS[field]}» no es válido: {reason}."
+        )
+
+
 class ProjectNotFound(Exception):
     code = "project_not_found"
 
