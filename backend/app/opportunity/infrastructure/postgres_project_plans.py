@@ -24,14 +24,14 @@ class PostgresProjectPlans:
     def get_project(self, code: str, *, lock: bool = True) -> StartableProject | None:
         row = self._conn.execute(
             "SELECT p.id::text, p.study_id::text, p.code, p.current_phase, o.project_type, "
-            "o.client, o.location FROM projects p "
+            "o.client, o.location, p.paused FROM projects p "
             "JOIN opportunities o ON o.project_id = p.id AND o.study_id = p.study_id "
             "WHERE p.code = %s" + (" FOR UPDATE OF p" if lock else ""),
             (code,),
         ).fetchone()
         if row is None:
             return None
-        return StartableProject(*row[:4], ProjectType(row[4]), row[5], row[6])
+        return StartableProject(*row[:4], ProjectType(row[4]), row[5], row[6], paused=row[7])
 
     def get(self, project_id: str) -> ConfirmedPlan | None:
         row = self._conn.execute(

@@ -11,7 +11,7 @@ from backend.app.audit.application.record import audit
 from backend.app.audit.domain.event import Outcome
 from backend.app.audit.domain.ports import AuditLog
 from backend.app.lifecycle.application.promotion_service import PromotionService, Transition
-from backend.app.lifecycle.domain.errors import IncompleteDeliverable, NoAuthority
+from backend.app.lifecycle.domain.errors import IncompleteDeliverable, NoAuthority, ProjectPaused
 from backend.app.opportunity.domain.errors import (
     InvalidScale,
     InvalidWeeks,
@@ -106,6 +106,9 @@ class StartProject:
             return self._reject(context, project, IncompleteDeliverable(["scoring"]))
 
         # Written before promoting: the promotion freezes the deliverable it finds.
+        if project.paused:
+            return self._reject(context, project, ProjectPaused())
+
         self._plans.add(
             NewProjectPlan(
                 study_id=project.study_id,

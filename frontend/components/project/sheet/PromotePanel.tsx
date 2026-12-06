@@ -7,6 +7,7 @@ import { ButtonLink } from "@/components/ui/ButtonLink";
 import { ApiError } from "@/lib/api";
 import { PHASES } from "@/lib/phases";
 import { blockLabel, fieldLabel, promoteProjectSheet, type ProjectSheet, type PromoteResult } from "@/lib/sheet";
+import { holdProject } from "@/lib/start";
 
 export interface PromotePanelProps {
   sheet: ProjectSheet;
@@ -16,12 +17,14 @@ export interface PromotePanelProps {
   onPromoted?: (result: PromoteResult) => void;
 }
 
-type FocusTarget = "confirm" | "alert" | "promote" | "status";
+type FocusTarget = "confirm" | "alert" | "promote" | "status" | "hold-reason" | "hold-confirm" | "hold-alert";
 
 const UNEXPECTED_MESSAGE = "Ocurrió un error inesperado. Inténtalo de nuevo.";
 const STALE_MESSAGE = "El proyecto ya no está en Inicio: otra persona pudo haberlo promovido. Recarga la página.";
 const TARGET_PHASE = PHASES[2];
 const PROMOTE_LABEL = `Promover a ${TARGET_PHASE.id} · ${TARGET_PHASE.name}`;
+const HOLD_LABEL = "Retener";
+const HOLD_REASON_MESSAGE = "El campo «Motivo» es obligatorio.";
 const OK_NOTICE = "rounded-base bg-ok-soft px-3 py-2.5 text-s text-ok focus-visible:outline-2 focus-visible:outline-point";
 const ALERT = "rounded-base bg-bad-soft px-3 py-2.5 text-s text-bad focus-visible:outline-2 focus-visible:outline-point";
 
@@ -31,13 +34,20 @@ export function PromotePanel({ sheet, promote, onPromoted }: PromotePanelProps) 
   // The sheet on screen is out of date (the project already left phase 1): only reloading makes sense.
   const [stale, setStale] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [retaining, setRetaining] = useState(false);
+  const [holdReason, setHoldReason] = useState("");
+  const [holdReasonError, setHoldReasonError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | string | null>(null);
   const [promoted, setPromoted] = useState<PromoteResult | null>(null);
+  const [retained, setRetained] = useState(false);
   const submitting = useRef(false);
   const pending = useRef<FocusTarget | null>(null);
   const promoteRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const holdRef = useRef<HTMLButtonElement>(null);
+  const holdReasonRef = useRef<HTMLTextAreaElement>(null);
+  const holdConfirmRef = useRef<HTMLButtonElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
   const statusRef = useRef<HTMLDivElement>(null);
 
@@ -46,7 +56,16 @@ export function PromotePanel({ sheet, promote, onPromoted }: PromotePanelProps) 
     const target = pending.current;
     if (!target || busy) return;
     pending.current = null;
-    ({ confirm: confirmRef, alert: alertRef, promote: promoteRef, status: statusRef })[target].current?.focus();
+    const elements = {
+      confirm: confirmRef.current,
+      alert: alertRef.current,
+      promote: promoteRef.current,
+      status: statusRef.current,
+      "hold-reason": holdReasonRef.current,
+      "hold-confirm": holdConfirmRef.current,
+      "hold-alert": alertRef.current,
+    };
+    elements[target]?.focus();
   });
 
   const doPromote = promote ?? (() => promoteProjectSheet(sheet.code));
@@ -68,6 +87,15 @@ export function PromotePanel({ sheet, promote, onPromoted }: PromotePanelProps) 
     );
   }
   if (sheet.frozen_version !== null) return null;
+  if (retained) {
+    return (
+      <section aria-label="Retención" className="flex flex-col items-start gap-3 rounded-base border border-hair p-3.5">
+        <div ref={statusRef} role="status" tabIndex={-1} className={OK_NOTICE}>
+          Proyecto retenido.
+        </div>
+      </section>
+    );
+  }
 
   const reason = sheet.permissions.can_promote
     ? null
@@ -83,8 +111,46 @@ export function PromotePanel({ sheet, promote, onPromoted }: PromotePanelProps) 
     pending.current = "promote";
   }
 
+  function closeHold() {
+    setRetaining(false);
+    setHoldReason("");
+    setHoldReasonError(false);
+    setError(null);
+    pending.current = "promote";
+  }
+
+  async function confirmHold() {
+    if (submitting.current) return;
+    const trimmed = holdReason.trim();
+    if (trimmed === "") {
+      setHoldReasonError(true);
+      holdReasonRef.current?.focus();
+      return;
+    }
+    setHoldReasonError(false);
+    setError(null);
+    submitting.current = true;
+    setBusy(true);
+    try {
+      await holdProject(sheet.code, trimmed);
+      setRetaining(false);
+      setHoldReason("");
+      setError(null);
+      setRetained(true);
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught : UNEXPECTED_MESSAGE);
+      pending.current = "hold-alert";
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape" && !busy) close();
+    if (event.key === "Escape" && !busy) {
+      if (retaining) closeHold();
+      else close();
+    }
   }
 
   async function confirm() {
@@ -164,6 +230,17 @@ export function PromotePanel({ sheet, promote, onPromoted }: PromotePanelProps) 
         >
           {PROMOTE_LABEL}
         </Button>
+        <Button
+          ref={holdRef}
+          variant="default"
+          disabled={busy}
+          onClick={() => {
+            setRetaining(true);
+            pending.current = "hold-reason";
+          }}
+        >
+          {HOLD_LABEL}
+        </Button>
         {reason ? (
           <p id={reasonId} className="text-s text-muted">
             {reason}
@@ -189,6 +266,45 @@ export function PromotePanel({ sheet, promote, onPromoted }: PromotePanelProps) 
               {busy ? "Promoviendo…" : "Confirmar promoción"}
             </Button>
             <Button disabled={busy} onClick={close}>
+              Cancelar
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {retaining ? (
+        <div
+          role="group"
+          aria-label="Confirmar retención"
+          onKeyDown={handleKeyDown}
+          className="flex flex-col gap-3 rounded-base bg-surface-2 p-3.5"
+        >
+          <p className="text-s">Indica el motivo de la retención.</p>
+          {holdReasonError ? (
+            <p id={`${reasonId}-hold-error`} role="alert" className="text-s text-bad">
+              {HOLD_REASON_MESSAGE}
+            </p>
+          ) : null}
+          {error ? (
+            <div ref={alertRef} role="alert" tabIndex={-1} className={ALERT}>
+              <p>{typeof error === "string" ? error : error?.message}</p>
+            </div>
+          ) : null}
+          <textarea
+            ref={holdReasonRef}
+            id={`${reasonId}-hold`}
+            rows={3}
+            value={holdReason}
+            onChange={(e) => {
+              setHoldReason(e.target.value);
+              setHoldReasonError(false);
+            }}
+            className="w-full rounded-base border border-hair bg-surface px-3 py-2 text-m text-ink"
+          />
+          <div className="flex gap-3">
+            <Button ref={holdConfirmRef} variant="primary" disabled={busy} onClick={() => void confirmHold()}>
+              {busy ? "Reteniendo…" : "Confirmar retención"}
+            </Button>
+            <Button disabled={busy} onClick={closeHold}>
               Cancelar
             </Button>
           </div>

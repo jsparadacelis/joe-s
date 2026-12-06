@@ -16,6 +16,7 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 
 from backend.app.access.domain.ports import ProjectRoleReader
+from backend.app.audit.domain.event import Outcome
 from backend.app.audit.domain.ports import AuditLog
 from backend.app.briefing.application.promote_brief import PromoteBrief, PromoteBriefResult
 from backend.app.briefing.application.technical_snapshot import snapshot
@@ -27,7 +28,12 @@ from backend.app.briefing.domain.errors import (
 )
 from backend.app.briefing.domain.ports import Briefs
 from backend.app.lifecycle.application.promotion_service import PromotionService, Transition
-from backend.app.lifecycle.domain.errors import IncompleteDeliverable, NoAuthority, NoNextPhase
+from backend.app.lifecycle.domain.errors import (
+    IncompleteDeliverable,
+    NoAuthority,
+    NoNextPhase,
+    ProjectPaused,
+)
 from backend.app.study.domain.context import Role
 from backend.app.technical_data.domain.ports import TechnicalDataRepository
 from backend.tests.briefing.application.support import (
@@ -247,6 +253,21 @@ class TestRejections:
             "Datos técnicos obtenidos",
             "Aprobación del cliente registrada",
         ]
+
+    def test_a_paused_project_is_rejected_and_audited(self, use_case, briefs, promotion, audit_log):
+        briefs.get_project.return_value = a_project(paused=True)
+
+        result = use_case.execute(a_context(), CODE)
+
+        assert result.brief is None and result.transition is None
+        assert isinstance(result.error, ProjectPaused)
+        briefs.finalize.assert_not_called()
+        promotion.promote.assert_not_called()
+        (event,) = rejected(audit_log)
+        assert (event.entity, event.action, event.outcome) == (
+            "project_brief", "promote", Outcome.REJECTED
+        )
+        assert event.new_value == {"error": "project_paused"}
 
 
 def test_a_rejection_of_the_promotion_service_is_raised_so_everything_rolls_back(

@@ -19,11 +19,11 @@ class PostgresBriefs:
 
     def get_project(self, code: str, *, lock: bool = False) -> BriefProject | None:
         row = self._conn.execute(
-            "SELECT id::text, code, current_phase FROM projects WHERE code = %s"
+            "SELECT id::text, code, current_phase, paused FROM projects WHERE code = %s"
             + (" FOR UPDATE" if lock else ""),
             (code,),
         ).fetchone()
-        return None if row is None else BriefProject(*row)
+        return None if row is None else BriefProject(*row[:3], paused=row[3])
 
     def get_brief(self, project_id: str) -> dict[str, Any]:
         row = self._conn.execute(

@@ -15,7 +15,7 @@ from backend.app.audit.application.record import audit
 from backend.app.audit.domain.event import Outcome
 from backend.app.audit.domain.ports import AuditLog
 from backend.app.lifecycle.application.promotion_service import PromotionService, Transition
-from backend.app.lifecycle.domain.errors import NoAuthority
+from backend.app.lifecycle.domain.errors import NoAuthority, ProjectPaused
 from backend.app.opportunity.domain.errors import (
     IncompleteSheet,
     ProjectNotFound,
@@ -69,6 +69,9 @@ class PromoteProjectSheet:
         decision = decide(context, Permission.PROMOTE, project.id, SHEET_PHASE)
         if not decision.allowed:
             return self._reject(context, project, NoAuthority(SHEET_PHASE, list(decision.who)))
+
+        if project.paused:
+            return self._reject(context, project, ProjectPaused())
 
         stored = self._sheets.get_content(project.id) or {}
         sheet = build_sheet(project=project, plan=self._plans.get(project.id), manual=stored)

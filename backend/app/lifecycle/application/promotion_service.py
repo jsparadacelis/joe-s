@@ -21,6 +21,7 @@ from backend.app.lifecycle.domain.errors import (
     NoAuthority,
     NoNextPhase,
     ProjectNotFound,
+    ProjectPaused,
     ReasonRequired,
 )
 from backend.app.lifecycle.domain.frozen_version import FrozenVersion
@@ -57,6 +58,8 @@ class PromotionService:
     def promote(self, context: RequestContext, code: str) -> Transition:
         project = self._load(code)
         phase = project.current_phase
+        if project.paused:
+            return self._reject(context, project, "promote", ProjectPaused())
         if phase >= LAST_PHASE:
             return self._reject(context, project, "promote", NoNextPhase())
         if (error := self._missing_authority(context, project)) is not None:

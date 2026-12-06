@@ -27,8 +27,8 @@ def a_context(role=Role.PROJECT_DIRECTOR):
     return RequestContext(study_id="demo-study", user_id="demo-user", role=role)
 
 
-def a_project(phase=2):
-    return BriefProject(id="project-1", code=CODE, current_phase=phase)
+def a_project(phase=2, paused=False):
+    return BriefProject(id="project-1", code=CODE, current_phase=phase, paused=paused)
 
 
 def some_data(verified=False):

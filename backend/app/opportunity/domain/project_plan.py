@@ -48,6 +48,7 @@ class StartableProject:
     project_type: ProjectType
     client: str
     location: str
+    paused: bool = False
 
 
 @dataclass(frozen=True)

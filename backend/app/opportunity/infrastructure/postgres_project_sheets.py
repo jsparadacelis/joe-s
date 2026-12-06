@@ -18,14 +18,14 @@ class PostgresProjectSheets:
     def get_project(self, code: str, *, lock: bool = False) -> SheetProject | None:
         row = self._conn.execute(
             "SELECT p.id::text, p.code, p.current_phase, p.name, o.client, o.location, "
-            "o.project_type, p.traffic_light FROM projects p "
+            "o.project_type, p.traffic_light, p.paused FROM projects p "
             "JOIN opportunities o ON o.project_id = p.id AND o.study_id = p.study_id "
             "WHERE p.code = %s" + (" FOR UPDATE OF p" if lock else ""),
             (code,),
         ).fetchone()
         if row is None:
             return None
-        return SheetProject(*row[:6], ProjectType(row[6]), row[7])
+        return SheetProject(*row[:6], ProjectType(row[6]), row[7], paused=row[8])
 
     def get_content(self, project_id: str) -> dict[str, Any] | None:
         row = self._conn.execute(
