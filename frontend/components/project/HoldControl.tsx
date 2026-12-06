@@ -108,7 +108,7 @@ export function HoldControl({ code, disabled = false, onHeld, onOpenChange }: Ho
 
   if (retained) {
     return (
-      <section aria-label="Retención" className="flex flex-col items-start gap-3 rounded-base border border-hair p-3.5">
+      <section aria-label="Retención" className="flex flex-col items-start gap-3">
         <div ref={holdAlertRef} role="status" tabIndex={-1} className={OK_NOTICE}>
           Proyecto retenido.
         </div>
@@ -119,7 +119,7 @@ export function HoldControl({ code, disabled = false, onHeld, onOpenChange }: Ho
   const errorMessage = typeof error === "string" ? error : error?.message;
 
   return (
-    <section aria-label="Retención" className="flex flex-col gap-3 rounded-base border border-hair p-3.5">
+    <section aria-label="Retención" className="flex flex-col items-start gap-3">
       <Button
         ref={holdRef}
         variant="default"
@@ -136,7 +136,7 @@ export function HoldControl({ code, disabled = false, onHeld, onOpenChange }: Ho
           role="group"
           aria-label="Confirmar retención"
           onKeyDown={handleKeyDown}
-          className="flex flex-col gap-3 rounded-base bg-surface-2 p-3.5"
+          className="flex flex-col gap-3 self-stretch rounded-base bg-surface-2 p-3.5"
         >
           <p className="text-s">Indica el motivo de la retención.</p>
           {holdReasonError ? (

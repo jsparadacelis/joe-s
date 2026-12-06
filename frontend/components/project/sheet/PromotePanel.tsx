@@ -167,13 +167,13 @@ export function PromotePanel({ sheet, promote, onPromoted }: PromotePanelProps) 
         >
           {PROMOTE_LABEL}
         </Button>
-        <HoldControl code={sheet.code} disabled={busy} />
         {reason ? (
           <p id={reasonId} className="text-s text-muted">
             {reason}
           </p>
         ) : null}
       </div>
+      <HoldControl code={sheet.code} disabled={busy} />
       {confirming ? (
         <div
           role="group"

@@ -167,13 +167,13 @@ export function BriefPromotePanel({ brief, promote, onPromoted }: BriefPromotePa
         >
           {PROMOTE_LABEL}
         </Button>
-        <HoldControl code={brief.code} disabled={busy} />
         {reason ? (
           <p id={reasonId} className="text-s text-muted">
             {reason}
           </p>
         ) : null}
       </div>
+      <HoldControl code={brief.code} disabled={busy} />
       {confirming ? (
         <div role="group" aria-label="Confirmar promoción" onKeyDown={(event) => {
           if (event.key === "Escape" && !busy) {
