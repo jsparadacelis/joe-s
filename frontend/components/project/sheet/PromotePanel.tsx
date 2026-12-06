@@ -32,7 +32,6 @@ export function PromotePanel({ sheet, promote, onPromoted }: PromotePanelProps) 
   // The sheet on screen is out of date (the project already left phase 1): only reloading makes sense.
   const [stale, setStale] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [retained, setRetained] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | string | null>(null);
   const [promoted, setPromoted] = useState<PromoteResult | null>(null);
@@ -76,15 +75,6 @@ export function PromotePanel({ sheet, promote, onPromoted }: PromotePanelProps) 
     );
   }
   if (sheet.frozen_version !== null) return null;
-  if (retained) {
-    return (
-      <section aria-label="Retención" className="flex flex-col items-start gap-3 rounded-base border border-hair p-3.5">
-        <div ref={statusRef} role="status" tabIndex={-1} className={OK_NOTICE}>
-          Proyecto retenido.
-        </div>
-      </section>
-    );
-  }
 
   const reason = sheet.permissions.can_promote
     ? null
@@ -177,7 +167,7 @@ export function PromotePanel({ sheet, promote, onPromoted }: PromotePanelProps) 
         >
           {PROMOTE_LABEL}
         </Button>
-        <HoldControl code={sheet.code} disabled={busy} onHeld={() => setRetained(true)} />
+        <HoldControl code={sheet.code} disabled={busy} />
         {reason ? (
           <p id={reasonId} className="text-s text-muted">
             {reason}

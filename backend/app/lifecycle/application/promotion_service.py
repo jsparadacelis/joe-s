@@ -56,23 +56,15 @@ class PromotionService:
         self._project_roles = project_roles
 
     def check_promotable(self, context: RequestContext, code: str) -> BusinessError | None:
-        """Precondiciones para promover, sin escribir ni auditar.
+        """Preconditions to promote, without writing or auditing.
 
-        Orden: fase final, autoridad, en pausa. Devuelve el primer error o None.
+        Order: last phase, authority, paused. Returns the first error or None.
         """
-        project = self._load(code)
-        phase = project.current_phase
-        if phase >= LAST_PHASE:
-            return NoNextPhase()
-        if (error := self._missing_authority(context, project)) is not None:
-            return error
-        if project.paused:
-            return ProjectPaused()
-        return None
+        return self._promotion_blocker(context, self._load(code))
 
     def promote(self, context: RequestContext, code: str) -> Transition:
         project = self._load(code)
-        if (error := self.check_promotable(context, code)) is not None:
+        if (error := self._promotion_blocker(context, project)) is not None:
             return self._reject(context, project, "promote", error)
 
         phase = project.current_phase
@@ -142,6 +134,15 @@ class PromotionService:
             context, code, action.value, {"phase": phase}, {"phase": phase, "reason": reason}, None
         )
         return Transition(True, action.value, phase, phase, None, None)
+
+    def _promotion_blocker(self, context: RequestContext, project: Project) -> BusinessError | None:
+        if project.current_phase >= LAST_PHASE:
+            return NoNextPhase()
+        if (error := self._missing_authority(context, project)) is not None:
+            return error
+        if project.paused:
+            return ProjectPaused()
+        return None
 
     def _load(self, code: str) -> Project:
         project = self._repo.get_project(code)

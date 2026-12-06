@@ -25,9 +25,10 @@ const OK_NOTICE = "rounded-base bg-ok-soft px-3 py-2.5 text-s text-ok focus-visi
 const ALERT = "rounded-base bg-bad-soft px-3 py-2.5 text-s text-bad focus-visible:outline-2 focus-visible:outline-point";
 
 /**
- * «Retener» un proyecto: pide un motivo, llama a hold y, al éxito, refresca el router
- * y deja al panel en «Proyecto retenido.» sin el botón «Promover».
- * Vive aquí para que PromotePanel y BriefPromotePanel no dupliquen el formulario.
+ * Holds a project: asks for a reason, calls hold and, on success, refreshes the router and
+ * replaces itself with «Proyecto retenido.». Holding does not change the phase, so the
+ * surrounding panel keeps its promote button.
+ * Shared so that PromotePanel and BriefPromotePanel do not duplicate the form.
  */
 export function HoldControl({ code, disabled = false, onHeld, onOpenChange }: HoldControlProps) {
   const reasonId = useId();

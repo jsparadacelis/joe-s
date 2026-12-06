@@ -33,7 +33,6 @@ export function BriefPromotePanel({ brief, promote, onPromoted }: BriefPromotePa
   // The brief on screen is out of date (the project already left phase 2): only reloading makes sense.
   const [stale, setStale] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [retained, setRetained] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | string | null>(null);
   const [promoted, setPromoted] = useState<PromoteBriefResult | null>(null);
@@ -69,15 +68,6 @@ export function BriefPromotePanel({ brief, promote, onPromoted }: BriefPromotePa
     );
   }
   if (brief.frozen_version !== null) return null;
-  if (retained) {
-    return (
-      <section aria-label="Retención" className={`${SECTION} items-start`}>
-        <div ref={statusRef} role="status" tabIndex={-1} className={OK_NOTICE}>
-          Proyecto retenido.
-        </div>
-      </section>
-    );
-  }
 
   const doPromote = promote ?? (() => promoteBrief(brief.code));
   const { completeness } = brief;
@@ -177,7 +167,7 @@ export function BriefPromotePanel({ brief, promote, onPromoted }: BriefPromotePa
         >
           {PROMOTE_LABEL}
         </Button>
-        <HoldControl code={brief.code} disabled={busy} onHeld={() => setRetained(true)} />
+        <HoldControl code={brief.code} disabled={busy} />
         {reason ? (
           <p id={reasonId} className="text-s text-muted">
             {reason}

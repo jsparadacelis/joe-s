@@ -150,13 +150,14 @@ def test_the_portfolio_reuses_the_lifecycle_activation_rule():
 
 
 def test_opportunity_and_briefing_do_not_read_the_pause_flag():
-    """RGB-9 review: la regla «un proyecto en pausa no se promueve» vive solo en
-    `lifecycle` (`PromotionService.check_promotable`). Los contextos `opportunity`
-    y `briefing` no leen `paused` ni en sus DTOs ni en sus adaptadores de lectura.
+    """RGB-9 review: the rule "a paused project cannot be promoted" lives only in
+    `lifecycle` (`PromotionService.check_promotable`). The `opportunity` and
+    `briefing` contexts do not read `paused`, neither in their DTOs nor in their
+    read adapters.
 
-    `postgres_opportunity.add` inicializa la columna `paused` al crear el proyecto;
-    eso es una escritura del ciclo de vida, no una lectura para decidir la promoción,
-    por tanto queda fuera del alcance.
+    `postgres_opportunity.add` initialises the `paused` column when creating the
+    project; that is a lifecycle write, not a read to decide the promotion, so it
+    is out of scope.
     """
     for context in ("opportunity", "briefing"):
         for path in sorted((APP / context).rglob("*.py")):

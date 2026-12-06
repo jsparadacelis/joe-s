@@ -20,6 +20,10 @@
  */
 const mockRefresh = jest.fn();
 jest.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mockRefresh }) }));
+jest.mock("@/lib/start", () => ({
+  ...jest.requireActual("@/lib/start"),
+  holdProject: jest.fn().mockResolvedValue({ ok: true, action: "hold", previousPhase: 1, currentPhase: 1, frozenVersion: null }),
+}));
 
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -298,8 +302,17 @@ describe("<PromotePanel> accessibility", () => {
 });
 
 describe("<PromotePanel> retención", () => {
-  it("shows the Hold button", async () => {
-    const { user } = setup(COMPLETE);
+  it("shows the Hold button", () => {
+    setup(COMPLETE);
     expect(screen.getByRole("button", { name: "Retener" })).toBeInTheDocument();
+  });
+
+  it("keeps the promote button after holding: holding does not change the phase", async () => {
+    const { user } = setup(COMPLETE);
+    await user.click(screen.getByRole("button", { name: "Retener" }));
+    await user.type(screen.getByRole("textbox", { name: "Motivo" }), "Waiting for the survey");
+    await user.click(screen.getByRole("button", { name: "Confirmar retención" }));
+    expect(await screen.findByText("Proyecto retenido.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Promover a / })).toBeInTheDocument();
   });
 });

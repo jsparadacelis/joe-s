@@ -1,11 +1,11 @@
 /**
- * Contrato de `@/components/project/HoldControl` (RGB-9):
+ * Contract of `@/components/project/HoldControl` (RGB-9):
  *   <HoldControl code disabled? onHeld? onOpenChange? />
- *   - Renderiza el botón «Retener».
- *   - Al hacer clic, abre el grupo «Confirmar retención» con el campo «Motivo».
- *   - Sin motivo, muestra el error «El campo «Motivo» es obligatorio.» y no llama a holdProject.
- *   - Con motivo, llama a holdProject(code, reason), refresca y llama a onHeld.
- *   - Un error de la API se muestra en un alert propio (no comparte el de promover).
+ *   - Renders the «Retener» button.
+ *   - Clicking it opens the «Confirmar retención» group with the «Motivo» field.
+ *   - Without a reason it shows «El campo «Motivo» es obligatorio.» and does not call holdProject.
+ *   - With a reason it calls holdProject(code, reason), refreshes and calls onHeld.
+ *   - An API error is shown in its own alert (not shared with the promote one).
  */
 
 const mockRefresh = jest.fn();

@@ -152,15 +152,13 @@ class TestPromote:
     def test_the_project_is_locked_for_the_whole_operation(self, service, repo):
         service.promote(a_context(), CODE)
 
-        # `check_promotable` (método público que también carga el proyecto) y `promote`
-        # lo cargan: lo importante es que el bloqueo se aplica al proyecto correcto.
-        repo.get_project.assert_called_with(CODE)
+        repo.get_project.assert_called_once_with(CODE)
 
     def test_a_paused_project_cannot_be_promoted(self, service, repo, audit):
         repo.get_project.return_value = a_project(phase=1, paused=True)
 
-        # La autoridad se comprueba antes que la pausa: el contexto debe tenerla
-        # para que la regla de pausa sea la que rechaza.
+        # Authority is checked before the pause: the context must have it so that
+        # the pause rule is the one that rejects.
         transition = service.promote(a_context(role=Role.PARTNER), CODE)
 
         assert transition.ok is False
