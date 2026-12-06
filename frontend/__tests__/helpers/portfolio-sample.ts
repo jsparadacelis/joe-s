@@ -20,6 +20,7 @@ export const SAMPLE_ROWS: readonly PortfolioRow[] = [
     phaseWeeks: { active: 4, planned: 5 },
     pause: null,
     active: true,
+    trafficLight: "amber",
   },
   {
     code: "PRY-EJ-002",
@@ -33,6 +34,7 @@ export const SAMPLE_ROWS: readonly PortfolioRow[] = [
     phaseWeeks: null,
     pause: null,
     active: false,
+    trafficLight: null,
   },
   {
     code: "PRY-EJ-003",
@@ -46,6 +48,7 @@ export const SAMPLE_ROWS: readonly PortfolioRow[] = [
     phaseWeeks: { active: 30, planned: 36 },
     pause: { reason: "authority-wait", expectedResumption: "2026-11-09", overdue: false, daysOverdue: 0 },
     active: true,
+    trafficLight: "amber",
   },
   {
     code: "PRY-EJ-004",
@@ -59,6 +62,7 @@ export const SAMPLE_ROWS: readonly PortfolioRow[] = [
     phaseWeeks: { active: 1, planned: 3 },
     pause: null,
     active: true,
+    trafficLight: "green",
   },
   {
     code: "PRY-EJ-005",
@@ -72,6 +76,7 @@ export const SAMPLE_ROWS: readonly PortfolioRow[] = [
     phaseWeeks: { active: 9, planned: 8 },
     pause: null,
     active: true,
+    trafficLight: "red",
   },
   {
     code: "PRY-EJ-006",
@@ -85,6 +90,7 @@ export const SAMPLE_ROWS: readonly PortfolioRow[] = [
     phaseWeeks: { active: 5, planned: 6 },
     pause: null,
     active: true,
+    trafficLight: "amber",
   },
   {
     code: "PRY-EJ-007",
@@ -98,6 +104,7 @@ export const SAMPLE_ROWS: readonly PortfolioRow[] = [
     phaseWeeks: null,
     pause: null,
     active: false,
+    trafficLight: null,
   },
 ];
 
@@ -117,6 +124,8 @@ export interface ApiPortfolioProject {
   active: boolean;
   /** RGB-21 additive field. */
   pause: { reason: string; expected_resumption: string; overdue: boolean; days_overdue: number } | null;
+  /** RGB-11 (slice A): the stored light, kept while paused; null for an opportunity. */
+  traffic_light: string | null;
 }
 
 /** Builds an API portfolio project; defaults to a freshly created opportunity. */
@@ -134,6 +143,7 @@ export function apiProject(extra: Partial<ApiPortfolioProject> = {}): ApiPortfol
     phase_weeks: null,
     active: false,
     pause: null,
+    traffic_light: null,
     ...extra,
   };
 }
@@ -155,6 +165,7 @@ export function toApiPortfolio(rows: readonly PortfolioRow[], asOf = SAMPLE_AS_O
         days_since_update: row.daysSinceUpdate,
         phase_weeks: row.phaseWeeks,
         active: row.active,
+        traffic_light: row.trafficLight,
         pause: row.pause && {
           reason: row.pause.reason.replace("-", "_"),
           expected_resumption: row.pause.expectedResumption,

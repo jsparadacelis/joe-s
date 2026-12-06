@@ -1,4 +1,5 @@
 import { fetchPortfolio } from "@/lib/portfolio";
+import { REASON_LABEL } from "@/lib/timing";
 import { apiProject, requestReturning } from "../helpers/portfolio-sample";
 
 const AS_OF = "2026-10-24";
@@ -45,5 +46,38 @@ describe("fetchPortfolio · pause field (RGB-21, additive)", () => {
     const api = apiProject({ status: "paused", phase: 2, pause: { ...PAUSE, reason: apiReason } });
     const { rows } = await fetchPortfolio(requestReturning({ as_of: AS_OF, projects: [api] }));
     expect(rows[0].pause?.reason).toBe(expected);
+  });
+});
+
+// RGB-11 (slice A): the «Bloqueo» column is the Spanish label of the open pause's reason.
+describe("fetchPortfolio · blocker from the open pause (RGB-11 slice A)", () => {
+  it.each([
+    ["client_wait", "Espera del cliente"],
+    ["authority_wait", "Espera de organismo"],
+    ["internal_decision", "Decisión interna"],
+    ["other", "Otra"],
+    ["something_new", "Otra"],
+  ])("reason %s gives the blocker «%s»", async (apiReason, label) => {
+    const api = apiProject({ status: "paused", phase: 2, blocker: null, pause: { ...PAUSE, reason: apiReason } });
+    const { rows } = await fetchPortfolio(requestReturning({ as_of: AS_OF, projects: [api] }));
+    expect(rows[0].blocker).toBe(label);
+  });
+
+  it("uses the label of lib/timing (single source of the pause labels)", async () => {
+    const api = apiProject({ status: "paused", phase: 2, blocker: null, pause: PAUSE });
+    const { rows } = await fetchPortfolio(requestReturning({ as_of: AS_OF, projects: [api] }));
+    expect(rows[0].blocker).toBe(REASON_LABEL["client-wait"]);
+  });
+
+  it("without an open pause there is no blocker", async () => {
+    const api = apiProject({ status: "green", phase: 2, blocker: null, pause: null });
+    const { rows } = await fetchPortfolio(requestReturning({ as_of: AS_OF, projects: [api] }));
+    expect(rows[0].blocker).toBeNull();
+  });
+
+  it("an explicit blocker of the API wins over the pause label", async () => {
+    const api = apiProject({ status: "paused", phase: 2, blocker: "Explicit blocker", pause: PAUSE });
+    const { rows } = await fetchPortfolio(requestReturning({ as_of: AS_OF, projects: [api] }));
+    expect(rows[0].blocker).toBe("Explicit blocker");
   });
 });

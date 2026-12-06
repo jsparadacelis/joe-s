@@ -129,3 +129,128 @@ def test_project_type_comes_from_the_opportunity(url):
         record = PostgresProjects(conn).find("PRY-2026-002")
 
     assert record.project_type == "industrial"
+
+
+# ---- RGB-11 (slice A): which projects, and the last activity of each ----
+
+
+def _add_project(admin, code, phase, study=STUDY_A):
+    admin.execute(
+        "INSERT INTO projects (study_id, code, name, current_phase) VALUES (%s, %s, %s, %s)",
+        (study, code, f"{code} (sample)", phase),
+    )
+
+
+def _decide(admin, code, action="do_not_pursue", outcome="ok"):
+    admin.execute(
+        "INSERT INTO promotions (study_id, project_id, action, from_phase, user_id, outcome, "
+        "reason) SELECT study_id, id, %s, 0, 'user-1', %s, 'Reason (sample)' "
+        "FROM projects WHERE code = %s AND study_id = %s",
+        (action, outcome, code, STUDY_A),
+    )
+
+
+def _audit(admin, entity_id, created_at, outcome="ok", entity="project", study=STUDY_A):
+    # The database stamps every event with its own clock; the test owner switches that trigger
+    # off for a moment to place events in the past.
+    admin.execute("ALTER TABLE audit_events DISABLE TRIGGER audit_events_set_created_at")
+    try:
+        admin.execute(
+            "INSERT INTO audit_events (study_id, user_id, entity, entity_id, action, outcome, "
+            "created_at) VALUES (%s, 'user-1', %s, %s, 'update', %s, %s)",
+            (study, entity, entity_id, outcome, created_at),
+        )
+    finally:
+        admin.execute("ALTER TABLE audit_events ENABLE TRIGGER audit_events_set_created_at")
+
+
+def _codes(url, study=STUDY_A):
+    with study_transaction(url, a_context(study)) as conn:
+        return sorted(r.code for r in PostgresProjects(conn).list_projects())
+
+
+def test_a_project_the_study_decided_not_to_pursue_is_left_out(url):
+    with psycopg.connect(url, autocommit=True) as admin:
+        _decide(admin, "PRY-2026-001")
+
+    assert _codes(url) == ["PRY-2026-002"]
+
+
+def test_a_discarded_project_can_still_be_opened_by_its_code(url):
+    with psycopg.connect(url, autocommit=True) as admin:
+        _decide(admin, "PRY-2026-001")
+
+    with study_transaction(url, a_context(STUDY_A)) as conn:
+        assert PostgresProjects(conn).find("PRY-2026-001").name == "First (sample)"
+
+
+def test_a_rejected_decision_or_a_hold_does_not_leave_the_project_out(url):
+    with psycopg.connect(url, autocommit=True) as admin:
+        _decide(admin, "PRY-2026-001", outcome="rejected")
+        _decide(admin, "PRY-2026-001", action="hold")
+
+    assert _codes(url) == ["PRY-2026-001", "PRY-2026-002"]
+
+
+def test_a_scoring_that_recommends_not_pursuing_does_not_leave_the_project_out(url):
+    with psycopg.connect(url, autocommit=True) as admin:
+        admin.execute(
+            "INSERT INTO opportunity_scorings (study_id, project_id, version, ratings, weights, "
+            "threshold, score, recommendation, scored_by) "
+            "SELECT study_id, id, 1, '{}', '{}', 60, 20, 'do_not_pursue', 'user-1' "
+            "FROM projects WHERE code = 'PRY-2026-001' AND study_id = %s",
+            (STUDY_A,),
+        )
+
+    assert _codes(url) == ["PRY-2026-001", "PRY-2026-002"]
+
+
+def test_closing_projects_stay_in_the_portfolio(url):
+    with psycopg.connect(url, autocommit=True) as admin:
+        _add_project(admin, "PRY-2026-007", 7)
+
+    assert "PRY-2026-007" in _codes(url)
+
+
+def test_another_study_decision_does_not_hide_a_project(url):
+    with psycopg.connect(url, autocommit=True) as admin:
+        _decide(admin, "PRY-2026-001")
+
+    assert _codes(url, STUDY_B) == ["PRY-2026-001"]
+
+
+def test_without_audit_events_the_last_audited_date_is_none(url):
+    with study_transaction(url, a_context(STUDY_A)) as conn:
+        records = PostgresProjects(conn).list_projects()
+
+    assert [r.last_audited_at for r in records] == [None, None]
+
+
+def test_the_last_audited_date_is_the_latest_successful_event_of_any_entity(url):
+    with psycopg.connect(url, autocommit=True) as admin:
+        _audit(admin, "PRY-2026-002", "2026-10-05T10:00:00+00", entity="project")
+        _audit(admin, "PRY-2026-002", "2026-10-12T10:00:00+00", entity="sheet")
+        _audit(admin, "PRY-2026-002", "2026-10-20T10:00:00+00", outcome="rejected")
+        _audit(admin, "PRY-2026-001", "2026-10-22T10:00:00+00")
+        _audit(admin, "PRY-2026-002", "2026-10-23T10:00:00+00", study=STUDY_B)
+
+    with study_transaction(url, a_context(STUDY_A)) as conn:
+        records = {r.code: r for r in PostgresProjects(conn).list_projects()}
+
+    assert records["PRY-2026-002"].last_audited_at == datetime(
+        2026, 10, 12, 10, 0, tzinfo=timezone.utc
+    )
+    assert records["PRY-2026-001"].last_audited_at == datetime(
+        2026, 10, 22, 10, 0, tzinfo=timezone.utc
+    )
+    assert len(records) == 2  # the audit join never duplicates a project
+
+
+def test_events_of_another_study_with_the_same_code_are_not_seen(url):
+    with psycopg.connect(url, autocommit=True) as admin:
+        _audit(admin, "PRY-2026-001", "2026-10-23T10:00:00+00", study=STUDY_A)
+
+    with study_transaction(url, a_context(STUDY_B)) as conn:
+        records = PostgresProjects(conn).list_projects()
+
+    assert [r.last_audited_at for r in records] == [None]

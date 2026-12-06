@@ -8,7 +8,14 @@ from datetime import date, datetime, timezone
 
 from backend.app.portfolio.domain.errors import ProjectNotFound
 from backend.app.portfolio.domain.ports import ProjectReader
-from backend.app.portfolio.domain.project import ProjectRecord, days_since, is_active, status_of
+from backend.app.portfolio.domain.project import (
+    ProjectRecord,
+    days_since,
+    is_active,
+    last_update,
+    status_of,
+    traffic_light_of,
+)
 from backend.app.timing.domain.pause import days_past
 
 
@@ -31,6 +38,8 @@ class PortfolioEntry:
     days_since_update: int
     active: bool = False
     pause: PortfolioPause | None = None
+    # The light behind «En riesgo»: kept while paused, `None` for an opportunity.
+    traffic_light: str | None = None
 
 
 @dataclass(frozen=True)
@@ -74,9 +83,10 @@ class PortfolioQueries:
                 status=status_of(record),
                 next_milestone=record.next_milestone,
                 owner_id=record.responsible_id,
-                days_since_update=days_since(record.updated_at, now),
+                days_since_update=days_since(last_update(record), now),
                 active=is_active(record),
                 pause=_pause_of(record, today),
+                traffic_light=traffic_light_of(record),
             )
             for record in sorted(self._reader.list_projects(), key=lambda r: r.code)
         ]

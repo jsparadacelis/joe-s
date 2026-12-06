@@ -4,7 +4,14 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from backend.app.portfolio.domain.project import ProjectRecord, days_since, is_active, status_of
+from backend.app.portfolio.domain.project import (
+    ProjectRecord,
+    days_since,
+    is_active,
+    last_update,
+    status_of,
+    traffic_light_of,
+)
 
 NOW = datetime(2026, 10, 24, 15, 0, tzinfo=timezone.utc)
 
@@ -129,3 +136,35 @@ class TestDaysSince:
 
     def test_never_negative(self):
         assert days_since(datetime(2026, 10, 25, tzinfo=timezone.utc), NOW) == 0
+
+
+class TestLastUpdate:
+    """RGB-11 (slice A): the last update is the last successful audit event of the project."""
+
+    def test_is_the_last_audited_event_when_there_is_one(self):
+        audited = datetime(2026, 10, 22, 9, 0, tzinfo=timezone.utc)
+
+        assert last_update(a_record(updated_at=NOW, last_audited_at=audited)) == audited
+
+    def test_falls_back_to_the_row_update_without_audit_events(self):
+        updated = datetime(2026, 10, 1, 9, 0, tzinfo=timezone.utc)
+
+        assert last_update(a_record(updated_at=updated)) == updated
+
+
+class TestTrafficLight:
+    """RGB-11 (slice A): the light behind «En riesgo», kept while the project is paused."""
+
+    @pytest.mark.parametrize("light", ["green", "amber", "red"])
+    def test_a_started_project_keeps_its_stored_light(self, light):
+        assert traffic_light_of(a_record(traffic_light=light)) == light
+
+    def test_a_paused_project_keeps_its_light(self):
+        assert traffic_light_of(a_record(paused=True, traffic_light="red")) == "red"
+
+    def test_an_opportunity_has_no_light(self):
+        assert traffic_light_of(a_record(current_phase=0, traffic_light="amber")) is None
+
+    @pytest.mark.parametrize("light", [None, "violet"])
+    def test_without_a_known_light_there_is_none(self, light):
+        assert traffic_light_of(a_record(traffic_light=light)) is None

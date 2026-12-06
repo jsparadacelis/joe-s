@@ -78,6 +78,38 @@ class TestPortfolio:
 
         assert queries.portfolio().entries[0].next_milestone == "Kick-off (sample)"
 
+    def test_days_count_from_the_last_audited_event(self, queries, reader):
+        reader.list_projects.return_value = [
+            a_record(
+                updated_at=datetime(2026, 9, 1, 8, 0, tzinfo=timezone.utc),
+                last_audited_at=datetime(2026, 10, 20, 23, 0, tzinfo=timezone.utc),
+            )
+        ]
+
+        assert queries.portfolio().entries[0].days_since_update == 4
+
+    def test_without_audit_events_days_count_from_the_row_update(self, queries, reader):
+        reader.list_projects.return_value = [
+            a_record(updated_at=datetime(2026, 10, 14, 8, 0, tzinfo=timezone.utc))
+        ]
+
+        assert queries.portfolio().entries[0].days_since_update == 10
+
+    def test_entries_carry_the_traffic_light_even_when_paused(self, queries, reader):
+        reader.list_projects.return_value = [
+            a_record("PRY-2026-001", current_phase=2, paused=True, traffic_light="amber"),
+            a_record("PRY-2026-002", current_phase=2, traffic_light="red"),
+            a_record("PRY-2026-003", current_phase=0, traffic_light=None),
+        ]
+
+        entries = queries.portfolio().entries
+
+        assert [(e.status, e.traffic_light) for e in entries] == [
+            ("paused", "amber"),
+            ("red", "red"),
+            ("no_plan", None),
+        ]
+
 
 class TestPause:
     def test_a_project_without_an_open_pause_has_none(self, queries, reader):

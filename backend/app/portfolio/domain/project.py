@@ -23,6 +23,11 @@ class ProjectRecord:
     pause_expected_resumption: date | None = None
     # Typology of the project's opportunity (value of the enum), if it has one.
     project_type: str | None = None
+    # Date of the project's latest successful audit event (any entity), if it has one.
+    last_audited_at: datetime | None = None
+
+
+_TRAFFIC_LIGHTS = ("green", "amber", "red")
 
 
 def status_of(record: ProjectRecord) -> str:
@@ -31,9 +36,19 @@ def status_of(record: ProjectRecord) -> str:
         return "no_plan"
     if record.paused:
         return "paused"
-    if record.traffic_light in ("green", "amber", "red"):
+    if record.traffic_light in _TRAFFIC_LIGHTS:
         return record.traffic_light
     return "unknown"
+
+
+def traffic_light_of(record: ProjectRecord) -> str | None:
+    """The stored light of a started project, kept while it is paused; `None` otherwise.
+
+    It is what «En riesgo» counts (amber or red), so a paused project still counts.
+    """
+    if record.current_phase == 0 or record.traffic_light not in _TRAFFIC_LIGHTS:
+        return None
+    return record.traffic_light
 
 
 def is_active(record: ProjectRecord) -> bool:
@@ -51,3 +66,8 @@ def days_since(updated_at: datetime, now: datetime) -> int:
     """Whole UTC calendar days between the update and now, never negative."""
     days = (now.astimezone(timezone.utc).date() - updated_at.astimezone(timezone.utc).date()).days
     return max(days, 0)
+
+
+def last_update(record: ProjectRecord) -> datetime:
+    """The latest successful audit event of the project, or the row's update without one."""
+    return record.updated_at if record.last_audited_at is None else record.last_audited_at

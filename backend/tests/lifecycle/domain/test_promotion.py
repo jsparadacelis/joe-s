@@ -1,6 +1,11 @@
 import pytest
 
-from backend.app.lifecycle.domain.promotion import Action, Promotion, PromotionOutcome
+from backend.app.lifecycle.domain.promotion import (
+    Action,
+    Promotion,
+    PromotionOutcome,
+    discards_project,
+)
 
 
 def a_promotion(**overrides):
@@ -69,3 +74,18 @@ class TestDoNotPursue:
     def test_requires_a_reason(self):
         with pytest.raises(ValueError):
             a_promotion(action=Action.DO_NOT_PURSUE, from_phase=0, to_phase=None, reason=None)
+
+
+class TestDiscardsProject:
+    """RGB-11: a recorded do-not-pursue decision takes the project out of the study's lists."""
+
+    def test_a_successful_do_not_pursue_discards_the_project(self):
+        assert discards_project(Action.DO_NOT_PURSUE, PromotionOutcome.OK)
+
+    def test_a_rejected_do_not_pursue_does_not(self):
+        assert not discards_project(Action.DO_NOT_PURSUE, PromotionOutcome.REJECTED)
+
+    @pytest.mark.parametrize("action", [Action.PROMOTE, Action.HOLD])
+    @pytest.mark.parametrize("outcome", list(PromotionOutcome))
+    def test_promotions_and_holds_never_do(self, action, outcome):
+        assert not discards_project(action, outcome)

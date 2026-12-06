@@ -4,14 +4,20 @@ from __future__ import annotations
 
 import psycopg
 
+from backend.app.lifecycle.infrastructure.pursued import pursued_project
 from backend.app.portfolio.domain.project import ProjectRecord
 
 # The partial unique index guarantees at most one open pause per project: no duplicated rows.
+# The last activity of each project is one aggregate over the study's audit log (RLS keeps it to
+# the study), joined by code, so the whole portfolio is still one query.
 _SELECT = (
     "SELECT p.code, p.name, p.current_phase, p.paused, p.traffic_light, p.next_milestone, "
-    "p.responsible_id, p.updated_at, o.reason, o.expected_resumption, op.project_type "
+    "p.responsible_id, p.updated_at, o.reason, o.expected_resumption, op.project_type, "
+    "a.last_audited_at "
     "FROM projects p LEFT JOIN pauses o ON o.project_id = p.id AND o.resumed_on IS NULL "
-    "LEFT JOIN opportunities op ON op.project_id = p.id"
+    "LEFT JOIN opportunities op ON op.project_id = p.id "
+    "LEFT JOIN (SELECT entity_id, max(created_at) AS last_audited_at FROM audit_events "
+    "WHERE outcome = 'ok' GROUP BY entity_id) a ON a.entity_id = p.code"
 )
 
 
@@ -20,9 +26,13 @@ class PostgresProjects:
         self._conn = conn
 
     def list_projects(self) -> list[ProjectRecord]:
-        rows = self._conn.execute(f"{_SELECT} ORDER BY p.code").fetchall()
+        """Every project the study still pursues (phases 0 to 7)."""
+        rows = self._conn.execute(
+            f"{_SELECT} WHERE {pursued_project('p')} ORDER BY p.code"
+        ).fetchall()
         return [ProjectRecord(*row) for row in rows]
 
     def find(self, code: str) -> ProjectRecord | None:
+        """A project by code, discarded or not: its page can still be opened."""
         row = self._conn.execute(f"{_SELECT} WHERE p.code = %s", (code,)).fetchone()
         return None if row is None else ProjectRecord(*row)

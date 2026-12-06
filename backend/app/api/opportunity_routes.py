@@ -146,6 +146,7 @@ def get_portfolio(context: Context, open_unit: ReadUnit) -> dict:
                 "phase_weeks": None,
                 "active": entry.active,
                 "pause": _pause_json(entry.pause),
+                "traffic_light": entry.traffic_light,
             }
             for entry in portfolio.entries
         ],
