@@ -17,6 +17,9 @@ import { SAMPLE_AS_OF, SAMPLE_ROWS, apiProject, requestReturning, toApiPortfolio
 
 const TODAY = "2026-10-24";
 
+const lightOf = (status: PortfolioStatus) =>
+  status === "green" || status === "amber" || status === "red" ? status : null;
+
 let counter = 0;
 function row(extra: Partial<PortfolioRow> = {}): PortfolioRow {
   counter += 1;
@@ -35,6 +38,8 @@ function row(extra: Partial<PortfolioRow> = {}): PortfolioRow {
     pause: null,
     // RGB-8: whether the project meets the activation criteria; set by the API.
     active: true,
+    // RGB-11 (slice A): the stored light, kept while paused; by default the light of the status.
+    trafficLight: lightOf(extra.status ?? "green"),
     ...extra,
   };
 }
@@ -234,6 +239,7 @@ describe("fetchPortfolio (API)", () => {
       blocker: "Waiting for survey",
       days_since_update: 4,
       phase_weeks: { active: 4, planned: 5 },
+      traffic_light: "amber",
     });
     const result = await fetchPortfolio(requestReturning({ as_of: "2026-10-24", projects: [api] }));
     expect(result.asOf).toBe("2026-10-24");
@@ -250,10 +256,24 @@ describe("fetchPortfolio (API)", () => {
         phaseWeeks: { active: 4, planned: 5 },
         pause: null,
         active: false,
+        trafficLight: "amber",
       },
     ]);
     expect(Object.keys(result.rows[0]).sort()).toEqual(
-      ["active", "blocker", "code", "daysSinceUpdate", "name", "nextMilestone", "owner", "pause", "phase", "phaseWeeks", "status"],
+      [
+        "active",
+        "blocker",
+        "code",
+        "daysSinceUpdate",
+        "name",
+        "nextMilestone",
+        "owner",
+        "pause",
+        "phase",
+        "phaseWeeks",
+        "status",
+        "trafficLight",
+      ],
     );
   });
 
@@ -442,5 +462,51 @@ describe("phaseWeeksProgress", () => {
     const copy = JSON.parse(JSON.stringify(r));
     phaseWeeksProgress(r);
     expect(r).toEqual(copy);
+  });
+});
+
+// RGB-11 (slice A): «En riesgo» counts the light the API returns, paused projects included.
+describe("«En riesgo» by traffic light (RGB-11 slice A)", () => {
+  it("a paused project with an amber or red light is at risk", () => {
+    const rows = [
+      row({ status: "paused", trafficLight: "amber" }),
+      row({ status: "paused", trafficLight: "red" }),
+      row({ status: "paused", trafficLight: "green" }),
+      row({ status: "paused", trafficLight: null }),
+    ];
+    expect(summarizePortfolio(rows, TODAY).atRisk).toBe(2);
+  });
+
+  it("counts the light, not the status", () => {
+    const rows = [row({ status: "unknown", trafficLight: "red" }), row({ status: "amber", trafficLight: null })];
+    expect(summarizePortfolio(rows, TODAY).atRisk).toBe(1);
+  });
+
+  it("maps traffic_light, and keeps it for a paused project", async () => {
+    const result = await fetchPortfolio(
+      requestReturning({
+        as_of: TODAY,
+        projects: [
+          apiProject({ code: "A", phase: 2, status: "paused", traffic_light: "red" }),
+          apiProject({ code: "B", phase: 2, status: "green", traffic_light: "green" }),
+          apiProject({ code: "C", phase: 0, status: "no_plan", traffic_light: null }),
+          apiProject({ code: "D", phase: 2, status: "paused", traffic_light: "violet" }),
+        ],
+      }),
+    );
+    expect(result.rows.map((r) => r.trafficLight)).toEqual(["red", "green", null, null]);
+    expect(summarizePortfolio(result.rows, TODAY).atRisk).toBe(1);
+  });
+
+  it("an older back without traffic_light falls back to the status light", async () => {
+    const old = (status: string) => {
+      const project: Record<string, unknown> = { ...apiProject({ phase: 2, status }) };
+      delete project.traffic_light;
+      return project;
+    };
+    const result = await fetchPortfolio(
+      requestReturning({ as_of: TODAY, projects: [old("amber"), old("paused"), old("no_plan")] }),
+    );
+    expect(result.rows.map((r) => r.trafficLight)).toEqual(["amber", null, null]);
   });
 });

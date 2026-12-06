@@ -12,6 +12,7 @@ from collections import defaultdict
 import psycopg
 
 from backend.app.lifecycle.domain.deliverable import ExitDeliverable
+from backend.app.lifecycle.infrastructure.pursued import pursued_project
 from backend.app.opportunity.domain.plan import ProjectType, Scale
 from backend.app.opportunity.domain.project_plan import ConfirmedPlan
 from backend.app.opportunity.domain.project_sheet import SheetProject
@@ -22,7 +23,7 @@ from backend.app.technical_data.domain.technical_data import TechnicalData
 from backend.app.to_promote.domain.candidate import Candidate, SheetInputs, TechnicalInputs
 
 # At most one open pause per project (partial unique index). Phase 7 (closing) has nothing to
-# promote to, and a project the study decided not to pursue is out of the list.
+# promote to, and a project the study decided not to pursue is out of the list (lifecycle rule).
 _PROJECTS = (
     "SELECT p.id::text, p.code, p.name, p.current_phase, p.paused, o.expected_resumption, "
     "coalesce((SELECT max(pr.created_at) FROM promotions pr WHERE pr.project_id = p.id "
@@ -33,9 +34,7 @@ _PROJECTS = (
     "FROM projects p "
     "LEFT JOIN pauses o ON o.project_id = p.id AND o.resumed_on IS NULL "
     "LEFT JOIN exit_deliverables d ON d.project_id = p.id AND d.phase = p.current_phase "
-    "WHERE p.current_phase < 7 AND NOT EXISTS ("
-    "SELECT 1 FROM promotions x WHERE x.project_id = p.id AND x.action = 'do_not_pursue' "
-    "AND x.outcome = 'ok') "
+    f"WHERE p.current_phase < 7 AND {pursued_project('p')} "
     "ORDER BY p.code"
 )
 

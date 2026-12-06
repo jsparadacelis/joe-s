@@ -369,3 +369,26 @@ def test_the_demo_seed_is_the_only_extra_composition_root_and_nothing_imports_it
     ]
 
     assert violations == []
+
+
+def test_the_portfolio_and_to_promote_reuse_the_lifecycle_do_not_pursue_rule():
+    """RGB-11 (slice A): «a project the study decided not to pursue is out» is one rule, owned by
+    the lifecycle (`discards_project` and its SQL fragment `pursued_project`) and reused by the
+    portfolio and the to-promote list, which never spell out the decision themselves."""
+    assert "def discards_project(" in (APP / "lifecycle/domain/promotion.py").read_text()
+    assert "def pursued_project(" in (APP / "lifecycle/infrastructure/pursued.py").read_text()
+
+    violations = [
+        f"{p.relative_to(APP)} escribe do_not_pursue"
+        for context in ("portfolio", "to_promote")
+        for p in (APP / context).rglob("*.py")
+        if "do_not_pursue" in p.read_text().lower()
+    ]
+    adapters = (
+        APP / "portfolio/infrastructure/postgres_projects.py",
+        APP / "to_promote/infrastructure/postgres_candidates.py",
+    )
+
+    assert violations == []
+    for adapter in adapters:
+        assert "backend.app.lifecycle.infrastructure.pursued" in _imports(adapter), adapter.name

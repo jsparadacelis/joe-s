@@ -35,3 +35,28 @@ Estado a 2026-10-24: **front hecho contra datos de ejemplo; RGB-11 NO se cierra.
 ## Pantallazos
 
 En [screenshots/](screenshots/) (datos ficticios, claro y oscuro): cartera completa, filtrada por semáforo y por responsable, sin resultados, error, vacía, foco de teclado, 1024 y 800 px (con scroll interno) y «Plan y tiempos» de PRY-EJ-001 y PRY-EJ-007.
+
+## Slice A · Contenido de la cartera (2026-12-06)
+
+Plan: [plan-slice-a.md](plan-slice-a.md). Rama `rgb-11/portfolio-content`. Sin migración.
+
+### Qué se hizo
+
+- **Proyectos descartados fuera:** la cartera lista las fases 0–7 salvo los proyectos con una decisión `do_not_pursue` registrada (`outcome = 'ok'`). La regla vive una sola vez en `lifecycle`: `discards_project` (dominio, `lifecycle/domain/promotion.py`) y su fragmento SQL `pursued_project(alias)` (`lifecycle/infrastructure/pursued.py`), construido con los enumerados del dominio. «Por promover» (`postgres_candidates.py`) y la cartera (`postgres_projects.py`) lo usan; un test de infraestructura comprueba que el fragmento excluye exactamente lo que dice el dominio y un test de arquitectura impide que `portfolio` o `to_promote` escriban `do_not_pursue`. La fase 7 aparece en la cartera; `find(code)` no filtra (la página de un descartado se sigue abriendo). Una recomendación de scoring «no perseguir» no excluye.
+- **Bloqueo:** el front deriva `blocker` de la pausa abierta con las etiquetas existentes (`REASON_LABEL` de `lib/timing.ts`); un `blocker` explícito de la API ganaría (hoy siempre `null`).
+- **Días sin actualizar:** último `audit_events` con `outcome = 'ok'` cuyo `entity_id` es el código (cualquier entidad), con `projects.updated_at` de respaldo. Una sola consulta (agregado `GROUP BY entity_id` unido por código, bajo RLS). Sin índice nuevo (volumen del MVP); seguimiento: `(study_id, entity_id, created_at) WHERE outcome = 'ok'` si crece. El front ya usaba el valor del servidor y resalta con «Desactualizada» a partir de más de 7 días (sin cambios).
+- **En riesgo:** la API añade `traffic_light` (semáforo guardado de un proyecto arrancado, también en pausa; `null` en fase 0) y el front cuenta ámbar o rojo por ese campo, así que un pausado cuenta. Back antiguo sin el campo: se usa el semáforo del `status`.
+- «Proyectos activos» sin cambios (`activation_gaps`).
+
+### Tests
+
+- Backend: `ruff check backend` y `ruff format --check backend` limpios; `pytest backend` contra Postgres 16 propio: 3839 en verde.
+- Front: `npm test` 3029 en verde (138 suites), `typecheck` limpio, `lint` sin errores (3 avisos previos en tests ajenos), `build` correcto.
+- Fixtures del front (`portfolio-rows.ts`, `portfolio-sample.ts`) ganan `trafficLight`; el test de claves exactas de `fetchPortfolio` añade `trafficLight` (campo nuevo del contrato, no se debilita nada).
+
+### Pantallazos
+
+Build real con la API local y la semilla de demostración, más datos ficticios solo en la base local: `PRY-2026-009` descartado (no aparece) y `PRY-2026-010` sin eventos de auditoría y `updated_at` de hace 12 días («12 días», «Desactualizada»). «En riesgo» = 5 (incluye los dos pausados, ámbar y rojo).
+
+- [slice-a-portfolio-claro.png](screenshots/slice-a-portfolio-claro.png), [slice-a-portfolio-oscuro.png](screenshots/slice-a-portfolio-oscuro.png)
+- [slice-a-paused-blockers-claro.png](screenshots/slice-a-paused-blockers-claro.png), [slice-a-paused-blockers-oscuro.png](screenshots/slice-a-paused-blockers-oscuro.png)

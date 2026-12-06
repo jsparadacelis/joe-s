@@ -42,3 +42,13 @@ class Promotion:
             raise ValueError(f"{self.action.value} requires a reason")
         if self.action is Action.DO_NOT_PURSUE and self.from_phase != 0:
             raise ValueError("do_not_pursue is only possible in phase 0 (Opportunity)")
+
+
+def discards_project(action: Action, outcome: PromotionOutcome) -> bool:
+    """Whether a recorded decision takes the project out of the study's lists (RGB-11).
+
+    Only a successful do-not-pursue decision does: a scoring that merely recommends not pursuing,
+    a rejected attempt, a hold or a promotion never do. The portfolio and the to-promote list
+    apply it through `lifecycle.infrastructure.pursued.pursued_project`.
+    """
+    return action is Action.DO_NOT_PURSUE and outcome is PromotionOutcome.OK

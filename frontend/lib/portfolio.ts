@@ -6,7 +6,13 @@
 import { request as defaultRequest, type ApiRequest } from "@/lib/api";
 import type { PhaseId } from "@/lib/phases";
 import { pauseSummaryFromApi, type ApiPauseSummary, type PauseSummary } from "@/lib/pauses";
-import { TRAFFIC_LIGHT_LABEL, consumptionPercent, consumptionTrafficLight, type TrafficLight } from "@/lib/timing";
+import {
+  REASON_LABEL,
+  TRAFFIC_LIGHT_LABEL,
+  consumptionPercent,
+  consumptionTrafficLight,
+  type TrafficLight,
+} from "@/lib/timing";
 
 /** `unknown` («Sin calcular»): the API has no traffic light for a project that is neither phase 0 nor paused. */
 export type PortfolioStatus = "green" | "amber" | "red" | "paused" | "no-plan" | "unknown";
@@ -38,6 +44,11 @@ export interface PortfolioRow {
    * (an open pause that only exists in `projects.paused`); never set for other statuses.
    */
   pause: PauseSummary | null;
+  /**
+   * RGB-11: the stored traffic light of a started project, kept while it is paused (`status` then says
+   * `paused`); `null` for an opportunity or without a light. It is what «En riesgo» counts.
+   */
+  trafficLight: TrafficLight | null;
 }
 
 /** What the view needs: the rows and the reference date (`as_of`, UTC) of the API. */
@@ -90,7 +101,8 @@ export function summarizePortfolio(rows: readonly PortfolioRow[], today: string)
   };
   return {
     active: rows.filter((row) => row.active).length,
-    atRisk: rows.filter((row) => row.status === "amber" || row.status === "red").length,
+    // RGB-11: by the light, so a paused project with an amber or red light is still at risk.
+    atRisk: rows.filter((row) => row.trafficLight === "amber" || row.trafficLight === "red").length,
     milestonesIn7Days: rows.filter(dueSoon).length,
     staleSheets: rows.filter(isStale).length,
   };
@@ -130,6 +142,8 @@ interface ApiPortfolioProject {
   active?: boolean;
   /** Additive field of RGB-21; absent in an older back. */
   pause?: ApiPauseSummary | null;
+  /** RGB-11: the stored light, kept while paused. Absent in an older back. */
+  traffic_light?: string | null;
 }
 
 interface ApiPortfolio {
@@ -148,9 +162,19 @@ const API_STATUS: Record<string, PortfolioStatus> = {
   unknown: "unknown",
 };
 
+const isTrafficLight = (value: string | null | undefined): value is TrafficLight =>
+  value === "green" || value === "amber" || value === "red";
+
+/** The API light; an older back without the field gives the light of the status (none while paused). */
+function trafficLightOf(project: ApiPortfolioProject): TrafficLight | null {
+  if (project.traffic_light === undefined) return isTrafficLight(project.status) ? project.status : null;
+  return isTrafficLight(project.traffic_light) ? project.traffic_light : null;
+}
+
 const firstText = (...values: (string | null | undefined)[]) => values.find((v) => v != null && v.trim() !== "");
 
 function toRow(project: ApiPortfolioProject): PortfolioRow {
+  const pause = project.pause ? pauseSummaryFromApi(project.pause) : null;
   return {
     code: project.code,
     name: project.name,
@@ -159,13 +183,16 @@ function toRow(project: ApiPortfolioProject): PortfolioRow {
     status: API_STATUS[project.status] ?? "unknown",
     nextMilestone: project.next_milestone && { name: project.next_milestone.name, date: project.next_milestone.date },
     owner: firstText(project.owner_name, project.owner_id) ?? NO_OWNER_LABEL,
-    blocker: project.blocker,
+    // RGB-11: «Bloqueo» is the reason of the open pause, with the labels of «Plan y tiempos»; an explicit
+    // blocker of the API (none yet) would win.
+    blocker: project.blocker ?? (pause && REASON_LABEL[pause.reason]),
     daysSinceUpdate: project.days_since_update,
     // Older back: the field is missing, so keep the previous behaviour (every row counted) until
     // the API is deployed. Once deployed, `false` must be respected.
     active: project.active ?? true,
     phaseWeeks: project.phase_weeks && { active: project.phase_weeks.active, planned: project.phase_weeks.planned },
-    pause: project.pause ? pauseSummaryFromApi(project.pause) : null,
+    pause,
+    trafficLight: trafficLightOf(project),
   };
 }
 

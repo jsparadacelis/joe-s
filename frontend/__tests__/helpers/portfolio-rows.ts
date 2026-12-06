@@ -3,6 +3,9 @@ import type { Portfolio, PortfolioRow } from "@/lib/portfolio";
 /** Fictitious rows shared by the portfolio component tests. Reference date: 2026-10-24. */
 export const TODAY = "2026-10-24";
 
+const lightOf = (status: PortfolioRow["status"]) =>
+  status === "green" || status === "amber" || status === "red" ? status : null;
+
 export function makeRow(extra: Partial<PortfolioRow> = {}): PortfolioRow {
   // RGB-23: `phaseWeeks` is a required field. It is `null` if and only if the status is `no-plan`,
   // so a `no-plan` row built without an explicit value gets `null` (keeps the pre-RGB-23 tests valid).
@@ -20,6 +23,8 @@ export function makeRow(extra: Partial<PortfolioRow> = {}): PortfolioRow {
     pause: null,
     // RGB-8: every project counts as active unless it is still an opportunity.
     active: extra.status !== "no-plan",
+    // RGB-11 (slice A): the stored light, kept while paused; by default the light of the status.
+    trafficLight: lightOf(extra.status ?? "green"),
     ...extra,
   };
 }

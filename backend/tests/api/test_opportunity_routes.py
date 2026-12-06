@@ -165,6 +165,7 @@ class TestPortfolio:
                     owner_id=None,
                     days_since_update=0,
                     active=True,
+                    traffic_light="green",
                 ),
             ],
         )
@@ -188,6 +189,7 @@ class TestPortfolio:
                     "phase_weeks": None,
                     "active": False,
                     "pause": None,
+                    "traffic_light": None,
                 },
                 {
                     "code": "PRY-2026-002",
@@ -202,6 +204,7 @@ class TestPortfolio:
                     "phase_weeks": None,
                     "active": True,
                     "pause": None,
+                    "traffic_light": "green",
                 },
             ],
         }
@@ -224,6 +227,7 @@ class TestPortfolio:
                         overdue=True,
                         days_overdue=4,
                     ),
+                    traffic_light="red",
                 )
             ],
         )
@@ -231,6 +235,7 @@ class TestPortfolio:
         project = client.get("/api/portfolio").json()["projects"][0]
 
         assert project["status"] == "paused"
+        assert project["traffic_light"] == "red"
         assert project["pause"] == {
             "reason": "authority_wait",
             "expected_resumption": "2026-10-20",
