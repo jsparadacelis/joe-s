@@ -203,8 +203,6 @@ const INPUT_KINDS: Partial<Record<SheetFieldId, FieldInputKind>> = {
   team: "text",
   external_collaborators: "text",
   contact: "text",
-  next_milestone: "text",
-  next_milestone_on: "date",
   main_risk: "textarea",
   risk_owner: "text",
   repository_path: "text",

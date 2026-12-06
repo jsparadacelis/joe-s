@@ -13,7 +13,7 @@ from backend.app.portfolio.domain.project import ProjectRecord
 _SELECT = (
     "SELECT p.code, p.name, p.current_phase, p.paused, p.traffic_light, p.next_milestone, "
     "p.responsible_id, p.updated_at, o.reason, o.expected_resumption, op.project_type, "
-    "a.last_audited_at "
+    "a.last_audited_at, p.next_milestone_on "
     "FROM projects p LEFT JOIN pauses o ON o.project_id = p.id AND o.resumed_on IS NULL "
     "LEFT JOIN opportunities op ON op.project_id = p.id "
     "LEFT JOIN (SELECT entity_id, max(created_at) AS last_audited_at FROM audit_events "

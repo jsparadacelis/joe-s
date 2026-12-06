@@ -8,6 +8,8 @@ Names fixed here for the Developer:
 - No migration: the sheet lives in exit_deliverables (phase 1, content jsonb).
 """
 
+from datetime import date
+
 import psycopg
 import pytest
 
@@ -78,6 +80,22 @@ class TestGetProject:
             location="Town (sample)",
             project_type=ProjectType.INDUSTRIAL,
             traffic_light="amber",
+        )
+
+    def test_reads_the_next_milestone_of_the_project(self, url):
+        """RGB-11 (B): the sheet shows the project's milestone columns."""
+        with psycopg.connect(url, autocommit=True) as admin:
+            admin.execute(
+                "UPDATE projects SET next_milestone = 'Review (sample)', "
+                "next_milestone_on = '2026-12-10'"
+            )
+
+        with study_transaction(url, a_context()) as conn:
+            project = PostgresProjectSheets(conn).get_project(CODE, lock=True)
+
+        assert (project.next_milestone, project.next_milestone_on) == (
+            "Review (sample)",
+            date(2026, 12, 10),
         )
 
     def test_a_project_without_traffic_light_has_none(self, url):

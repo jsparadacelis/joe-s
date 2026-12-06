@@ -60,8 +60,9 @@ _LAYOUT: tuple[tuple[str, tuple[tuple[str, bool, str], ...]], ...] = (
         "timing",
         (
             ("confirmed_plan", True, SCORING),
-            ("next_milestone", True, MANUAL),
-            ("next_milestone_on", True, MANUAL),
+            # Project data since RGB-11: edited through the next milestone use case.
+            ("next_milestone", True, AUTO),
+            ("next_milestone_on", True, AUTO),
         ),
     ),
     ("risk", (("main_risk", True, MANUAL), ("risk_owner", True, MANUAL))),
@@ -72,7 +73,7 @@ _LAYOUT: tuple[tuple[str, tuple[tuple[str, bool, str], ...]], ...] = (
 EDITABLE_FIELDS = tuple(
     name for _, layout in _LAYOUT for name, _, source in layout if source == MANUAL
 )
-_DATE_FIELDS = frozenset({"contract_signed_on", "next_milestone_on"})
+_DATE_FIELDS = frozenset({"contract_signed_on"})
 _LONG_FIELDS = frozenset({"scope_included", "scope_excluded", "main_risk"})
 _LONG_LIMIT = 2000
 _SHORT_LIMIT = 200
@@ -155,6 +156,9 @@ class SheetProject:
     location: str
     project_type: ProjectType
     traffic_light: str | None
+    # The project's next milestone (RGB-11): project data the sheet shows read-only.
+    next_milestone: str | None = None
+    next_milestone_on: date | None = None
 
 
 @dataclass(frozen=True)
@@ -235,6 +239,10 @@ def _prefilled(
         "scale": scale,
         "confirmed_plan": confirmed,
         "traffic_light": project.traffic_light,
+        "next_milestone": project.next_milestone,
+        "next_milestone_on": (
+            None if project.next_milestone_on is None else project.next_milestone_on.isoformat()
+        ),
     }
 
 

@@ -91,16 +91,17 @@ describe("fieldInputKind", () => {
   it.each(["scope_included", "scope_excluded", "main_risk"])("%s is a long text (textarea)", (id) => {
     expect(fieldInputKind(id as SheetFieldId)).toBe("textarea");
   });
-  it.each(["contract_signed_on", "next_milestone_on"])("%s is a date", (id) => {
+  it.each(["contract_signed_on"])("%s is a date", (id) => {
     expect(fieldInputKind(id as SheetFieldId)).toBe("date");
   });
   it.each([
     "cadastral_reference", "sponsor", "project_director", "technical_lead", "team", "external_collaborators",
-    "contact", "next_milestone", "risk_owner", "repository_path",
+    "contact", "risk_owner", "repository_path",
   ])("%s is a short text", (id) => {
     expect(fieldInputKind(id as SheetFieldId)).toBe("text");
   });
-  it.each(["code", "name", "client", "location", "project_type", "scale", "confirmed_plan", "traffic_light"])(
+  // RGB-11 (B): the next milestone and its date are project data, no longer typed in the sheet.
+  it.each(["code", "name", "client", "location", "project_type", "scale", "confirmed_plan", "traffic_light", "next_milestone", "next_milestone_on"])(
     "%s is not editable as a plain field (null)",
     (id) => {
       expect(fieldInputKind(id as SheetFieldId)).toBeNull();

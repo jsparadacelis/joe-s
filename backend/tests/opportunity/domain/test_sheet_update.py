@@ -18,7 +18,7 @@ Names fixed here for the Developer (backend/app/opportunity/domain/project_sheet
   the project_type, scale and confirmed_plan fields show the saved plan.
 """
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import pytest
 
@@ -43,9 +43,16 @@ from backend.app.opportunity.domain.project_sheet import (
 
 CODE = "PRY-2026-001"
 PLAN = {"project_type": "rehabilitation", "scale": "large", "weeks": [3, 4, 6, 8, 9, 40, 5]}
-DATE_FIELDS = ["contract_signed_on", "next_milestone_on"]
+DATE_FIELDS = ["contract_signed_on"]
 LONG_FIELDS = ["scope_included", "scope_excluded", "main_risk"]
 SHORT_FIELDS = sorted(set(EDITABLE_FIELDS) - set(LONG_FIELDS) - set(DATE_FIELDS))
+
+
+def test_the_milestone_is_not_editable_in_the_sheet():
+    """RGB-11 (B): it is project data, changed through its own use case."""
+    for name in ("next_milestone", "next_milestone_on"):
+        with pytest.raises(UnknownSheetField):
+            validate_sheet_update({name: "x"}, None)
 
 
 def test_the_editable_fields_are_the_manual_ones():
@@ -60,8 +67,6 @@ def test_the_editable_fields_are_the_manual_ones():
         "team",
         "external_collaborators",
         "contact",
-        "next_milestone",
-        "next_milestone_on",
         "main_risk",
         "risk_owner",
         "repository_path",
@@ -252,6 +257,8 @@ def a_project():
         location="Town (sample)",
         project_type=ProjectType.INDUSTRIAL,
         traffic_light=None,
+        next_milestone="Kick-off (sample)",
+        next_milestone_on=date(2026, 12, 1),
     )
 
 
@@ -343,8 +350,6 @@ def test_field_names_in_messages_match_the_interface_labels():
         "team": "Equipo",
         "external_collaborators": "Colaboradores externos",
         "contact": "Contacto del cliente",
-        "next_milestone": "Próximo hito",
-        "next_milestone_on": "Fecha del próximo hito",
         "main_risk": "Riesgo principal",
         "risk_owner": "Responsable del riesgo",
         "repository_path": "Ruta del repositorio",

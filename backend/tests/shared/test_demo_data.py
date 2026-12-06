@@ -93,6 +93,13 @@ class TestProjects:
     def test_the_rest_have_a_traffic_light_and_a_milestone(self):
         assert all(p.traffic_light and p.next_milestone for p in PROJECTS if p.target_phase >= 1)
 
+    def test_milestone_dates_spread_inside_and_outside_the_next_seven_days(self):
+        """RGB-11 (B): «Hitos en 7 días» has something to count, and something not to."""
+        days = [p.milestone_in_days for p in PROJECTS if p.target_phase >= 1]
+
+        assert any(0 <= d <= 7 for d in days)
+        assert any(d > 7 for d in days)
+
     def test_every_project_from_phase_two_has_a_cadastral_reference(self):
         assert all(p.cadastral_index is not None for p in PROJECTS if p.target_phase >= 1)
 

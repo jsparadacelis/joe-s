@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { SheetBlockForm, type SheetFormProps } from "@/components/project/sheet/SheetBlockForm";
 import { Button } from "@/components/ui/Button";
@@ -128,14 +129,25 @@ export function SheetBlock({ block, code = "", editable = false, save, loadPlan,
           }}
         />
       ) : (
-        <ul className="flex flex-col border-b border-hair">
-          {block.fields.map((field) => (
-            <li key={field.field} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-hair py-2">
-              <span className="w-52 shrink-0 text-s text-muted">{fieldLabel(field.field)}</span>
-              <FieldValue field={field} />
-            </li>
-          ))}
-        </ul>
+        <>
+          {block.block === "timing" && code ? (
+            <p className="text-s text-muted">
+              El próximo hito se edita en{" "}
+              <Link href={`/projects/${encodeURIComponent(code)}/plan-and-timing`} className="font-medium text-ink underline">
+                Plan y tiempos
+              </Link>
+              .
+            </p>
+          ) : null}
+          <ul className="flex flex-col border-b border-hair">
+            {block.fields.map((field) => (
+              <li key={field.field} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-hair py-2">
+                <span className="w-52 shrink-0 text-s text-muted">{fieldLabel(field.field)}</span>
+                <FieldValue field={field} />
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );

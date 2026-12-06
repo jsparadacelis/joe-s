@@ -44,6 +44,7 @@ from backend.app.external_data.infrastructure.postgres_plot_cache import Postgre
 from backend.app.external_data.infrastructure.postgres_pv_cache import PostgresPvCache
 from backend.app.external_data.infrastructure.postgres_relief_cache import PostgresReliefCache
 from backend.app.external_data.infrastructure.postgres_terrain_cache import PostgresTerrainCache
+from backend.app.lifecycle.application.next_milestone_service import NextMilestoneService
 from backend.app.lifecycle.application.promotion_service import PromotionService
 from backend.app.lifecycle.application.validators import VALIDATORS_BY_PHASE
 from backend.app.lifecycle.infrastructure.postgres_lifecycle import PostgresLifecycle
@@ -297,6 +298,26 @@ def project_members_unit_of_work(
                 PostgresProjectMembers(conn),
                 PostgresMembers(conn),
                 PostgresAuditLog(conn),
+            )
+
+    return open_unit
+
+
+NextMilestoneUnitOfWork = Callable[[RequestContext], AbstractContextManager[NextMilestoneService]]
+
+
+def next_milestone_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> NextMilestoneUnitOfWork:
+    """Composition root for the next milestone (RGB-11): columns and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[NextMilestoneService]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield NextMilestoneService(
+                PostgresLifecycle(conn),
+                PostgresAuditLog(conn),
+                project_roles(conn, settings, context),
             )
 
     return open_unit

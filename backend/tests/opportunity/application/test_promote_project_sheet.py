@@ -25,7 +25,7 @@ Names fixed here for the Developer:
 """
 
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
@@ -71,8 +71,7 @@ MANUAL = {
         "project_director",
         "technical_lead",
         "contact",
-        "next_milestone",
-        "next_milestone_on",
+        # RGB-11 (B): the next milestone is project data (see the project).
         "main_risk",
         "risk_owner",
         "repository_path",
@@ -94,6 +93,8 @@ def a_project(phase=1):
         location="Town (sample)",
         project_type=ProjectType.INDUSTRIAL,
         traffic_light=None,
+        next_milestone="Kick-off (sample)",
+        next_milestone_on=date(2026, 12, 1),
     )
 
 
@@ -338,7 +339,7 @@ class TestRejections:
         result = use_case.execute(a_context(), CODE)
 
         assert isinstance(result.error, IncompleteDeliverable)
-        assert len(result.error.missing) == 13
+        assert len(result.error.missing) == 11  # RGB-11 (B): milestone is project data
 
     def test_without_a_plan_the_plan_fields_are_missing(self, use_case, plans):
         plans.get.return_value = None
@@ -399,4 +400,4 @@ def test_the_incomplete_message_counts_in_plural(use_case, sheets):
 
     error = use_case.execute(a_context(), CODE).error
 
-    assert error.message == "La ficha no está completa: faltan 13 campos obligatorios."
+    assert error.message == "La ficha no está completa: faltan 11 campos obligatorios."

@@ -209,6 +209,29 @@ class TestPortfolio:
             ],
         }
 
+    def test_the_next_milestone_carries_its_date(self, client, queries):
+        """RGB-11 (B): `date` is the project's `next_milestone_on`, as an ISO date."""
+        queries.portfolio.return_value = Portfolio(
+            as_of=date(2026, 10, 24),
+            entries=[
+                PortfolioEntry(
+                    code="PRY-2026-002",
+                    name="Other (sample)",
+                    phase=3,
+                    status="green",
+                    next_milestone="Review (sample)",
+                    next_milestone_on=date(2026, 10, 30),
+                    owner_id=None,
+                    days_since_update=0,
+                    active=True,
+                ),
+            ],
+        )
+
+        (entry,) = client.get("/api/portfolio").json()["projects"]
+
+        assert entry["next_milestone"] == {"name": "Review (sample)", "date": "2026-10-30"}
+
     def test_a_paused_project_carries_its_open_pause(self, client, queries):
         queries.portfolio.return_value = Portfolio(
             as_of=date(2026, 10, 24),

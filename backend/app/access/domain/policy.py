@@ -66,6 +66,8 @@ def can(actor: Actor, action: Action, resource: Resource) -> Decision:
         return _flag(_is_management(actor) or ProjectRole.PROJECT_DIRECTOR in actor.project_roles)
     if action in _MANAGEMENT_ONLY:
         return _flag(_is_management(actor))
+    if action is Action.EDIT_NEXT_MILESTONE:
+        return _project_steering(actor)
     if action is Action.CREATE_OPPORTUNITY:
         return _flag(_is_management(actor) or actor.study_role is Role.PROJECT_DIRECTOR)
     return Decision(False)
@@ -79,6 +81,17 @@ def _phase_decision(actor: PersonActor, resource: Resource) -> Decision:
         project_role is not None and project_role in actor.project_roles
     )
     return Decision(allowed, () if allowed else who_promotes(resource.phase))
+
+
+def _project_steering(actor: PersonActor) -> Decision:
+    """Management or the project's own director, in any phase; a refusal says who can."""
+    allowed = _is_management(actor) or ProjectRole.PROJECT_DIRECTOR in actor.project_roles
+    if allowed:
+        return Decision(True)
+    return Decision(
+        False,
+        (_LABELS[Role.PARTNER], _LABELS[Role.DIRECTOR], _LABELS[ProjectRole.PROJECT_DIRECTOR]),
+    )
 
 
 def _is_management(actor: PersonActor) -> bool:

@@ -137,7 +137,7 @@ def get_portfolio(context: Context, open_unit: ReadUnit) -> dict:
                 "next_milestone": (
                     None
                     if entry.next_milestone is None
-                    else {"name": entry.next_milestone, "date": None}
+                    else {"name": entry.next_milestone, "date": _iso(entry.next_milestone_on)}
                 ),
                 "owner_id": entry.owner_id,
                 "owner_name": None,

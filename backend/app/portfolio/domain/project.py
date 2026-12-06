@@ -25,6 +25,8 @@ class ProjectRecord:
     project_type: str | None = None
     # Date of the project's latest successful audit event (any entity), if it has one.
     last_audited_at: datetime | None = None
+    # Due date of the next milestone (RGB-11), if it has one.
+    next_milestone_on: date | None = None
 
 
 _TRAFFIC_LIGHTS = ("green", "amber", "red")

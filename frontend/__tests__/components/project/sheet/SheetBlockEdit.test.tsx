@@ -49,7 +49,8 @@ describe("<SheetBlock> edit button", () => {
     expect(screen.queryByRole("button", { name: /Editar/ })).not.toBeInTheDocument();
   });
 
-  it.each(["identification", "engagement", "governance", "client_contact", "timing", "risk", "information"])(
+  // RGB-11 (B): «timing» left the list: its only manual fields (the milestone) became project data.
+  it.each(["identification", "engagement", "governance", "client_contact", "risk", "information"])(
     "%s has an «Editar» button when editable",
     (id) => {
       render(<SheetBlock block={block(id)} code="PRY-2026-001" editable />);
@@ -100,12 +101,14 @@ describe("<SheetBlock> edit form", () => {
     expect(screen.getByLabelText("Responsable del riesgo").tagName).toBe("INPUT");
   });
 
-  it("only manual fields are editable: timing shows the milestone fields but not the confirmed plan", async () => {
-    const { user } = setup("timing");
-    await user.click(editButton("Tiempo"));
-    expect(screen.getByLabelText("Próximo hito")).toBeInTheDocument();
-    expect(screen.getByLabelText("Fecha del próximo hito")).toHaveAttribute("type", "date");
-    expect(screen.queryByLabelText("Plan confirmado")).not.toBeInTheDocument();
+  // RGB-11 (B): the milestone moved out of the sheet (project data edited in «Plan y tiempos»), so
+  // «Tiempo» has no manual field left and offers no «Editar»; it points to where the milestone is edited.
+  it("timing has no manual fields: no «Editar», and a link to «Plan y tiempos» for the milestone", () => {
+    setup("timing");
+    expect(within(region("Tiempo")).queryByRole("button", { name: /^Editar/ })).not.toBeInTheDocument();
+    const link = within(region("Tiempo")).getByRole("link", { name: "Plan y tiempos" });
+    expect(link).toHaveAttribute("href", "/projects/PRY-2026-001/plan-and-timing");
+    expect(region("Tiempo")).toHaveTextContent("El próximo hito se edita en Plan y tiempos.");
   });
 
   it("«Guardar» sends only the fields that were touched, then calls onSaved with the returned sheet", async () => {

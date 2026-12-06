@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from enum import Enum
 
 from backend.app.lifecycle.domain.phases import validate_phase
@@ -56,6 +57,8 @@ class Project:
     next_milestone: str | None = None
     traffic_light: TrafficLight | None = None
     id: str | None = None
+    # Due date of the next milestone (RGB-11); activation only needs the milestone's name.
+    next_milestone_on: date | None = None
 
     def __post_init__(self) -> None:
         for name in ("study_id", "code", "name"):

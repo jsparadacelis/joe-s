@@ -114,7 +114,7 @@ describe("sheet editability in the phase page (RGB-17b, RGB-19)", () => {
     const stub = stubApi({ currentPhase: 1, sheetReply: reply(200, API_SHEET_EDITABLE) });
     restore = stub.restore;
     render(await page("PRY-2026-001", "1"));
-    expect(screen.getAllByRole("button", { name: /^Editar/ })).toHaveLength(7);
+    expect(screen.getAllByRole("button", { name: /^Editar/ })).toHaveLength(6); // RGB-11 (B): «Tiempo» has no manual field left
   });
 
   it("current phase 1 but the server says can_edit false (no authority): no «Editar»", async () => {
@@ -129,7 +129,7 @@ describe("sheet editability in the phase page (RGB-17b, RGB-19)", () => {
     const stub = stubApi({ currentPhase: 3, sheetReply: reply(200, API_SHEET_EDITABLE) });
     restore = stub.restore;
     render(await page("PRY-2026-001", "1"));
-    expect(screen.getAllByRole("button", { name: /^Editar/ })).toHaveLength(7);
+    expect(screen.getAllByRole("button", { name: /^Editar/ })).toHaveLength(6); // RGB-11 (B): «Tiempo» has no manual field left
   });
 
   it.each([2, 3, 7])("current phase %s: shows the frozen v1 sheet in read-only, no «Editar» and no «Promover»", async (current) => {
