@@ -80,5 +80,20 @@ PR #102 (`fix/RGB-9-pausa-retener`), rama desde `main` (que ya incluye RGB-8 mer
 
 - Pantallas de ficha y de brief en producción con un proyecto de demo: pendiente de verificar tras el
   merge, como acordó el revisor.
-- Pantallazos del componente `HoldControl` (modo claro y oscuro): pendientes de generar con el build
-  real, conforme a CLAUDE.md.
+
+## Revisión (Claude, 2026-12-06)
+
+Cambios del revisor sobre `36a237f`:
+
+- **Una sola carga del proyecto al promover.** `promote()` cargaba el proyecto y `check_promotable` lo volvía a cargar; el test `test_the_project_is_locked_for_the_whole_operation` se había relajado (`assert_called_with`) para tolerarlo. Se restaura `assert_called_once_with` y la regla pasa a un privado `_promotion_blocker(context, project)` que usan `check_promotable` (carga y comprueba) y `promote` (con el proyecto ya cargado).
+- **«Promover» sigue tras retener.** Los paneles sustituían todo su contenido por «Proyecto retenido.» y el botón no volvía hasta recargar (`router.refresh()` no reinicia el estado de cliente). Retener no cambia de fase: se quita el estado `retained` de `PromotePanel` y `BriefPromotePanel`; el aviso lo muestra solo `HoldControl`. Test nuevo en cada panel.
+- **Maquetación.** `HoldControl` iba dentro de la fila del botón «Promover» y con marco propio: el formulario de motivo desplazaba la fila. Pasa debajo de la fila, sin marco, con el formulario a todo el ancho.
+- Comentarios y docstrings en inglés (`check_promotable`, test de arquitectura, `HoldControl` y su test).
+
+Verificación: ruff y `ruff format --check` limpios; 299 tests de lifecycle, opportunity, briefing y arquitectura en verde; 612 de front de `components/project` y `lib/start`; typecheck y eslint sin avisos nuevos. Build real (`next build`) contra la API local con la demo ficticia (persona «Director»): retener PRY-2026-003 crea la promoción `hold` con su motivo y el evento de auditoría `ok`, y «Promover» sigue visible.
+
+### Pantallazos (`docs/plans/RGB-9/screenshots/`, 1440 px, build real, datos ficticios)
+
+- `ficha-retener-{claro,oscuro}.png`: panel de promoción de la ficha con «Retener».
+- `ficha-retener-motivo-vacio-{claro,oscuro}.png`: formulario de retención con el error de motivo vacío.
+- `ficha-retenido-{claro,oscuro}.png`: tras retener, aviso «Proyecto retenido.» y «Promover» visible.
