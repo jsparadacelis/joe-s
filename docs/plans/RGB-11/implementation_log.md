@@ -60,3 +60,9 @@ Build real con la API local y la semilla de demostración, más datos ficticios 
 
 - [slice-a-portfolio-claro.png](screenshots/slice-a-portfolio-claro.png), [slice-a-portfolio-oscuro.png](screenshots/slice-a-portfolio-oscuro.png)
 - [slice-a-paused-blockers-claro.png](screenshots/slice-a-paused-blockers-claro.png), [slice-a-paused-blockers-oscuro.png](screenshots/slice-a-paused-blockers-oscuro.png)
+
+## Slice A · arreglo (2026-12-06)
+
+Regresión de #104 en producción: PRY-2026-004 (descartado en fase 0 y promovido después a fase 1) desapareció de la cartera y de «Por promover». La regla pasa a ser «descartado = en fase 0 y con `do_not_pursue` correcto» (`discards_project(current_phase, action, outcome)`, `DISCARDABLE_PHASE`, y el fragmento `pursued_project` con la condición de fase). Detalle en [plan-slice-a.md](plan-slice-a.md#slice-a--arreglo-regresión-en-producción). Rama `rgb-11/portfolio-discarded-fix`; sin cambios de interfaz (no hay pantallazos nuevos) ni migración.
+
+Tests: primero en rojo (dominio y los tres de infraestructura con el proyecto promovido después del descarte); luego `ruff check`/`format --check` limpios y `pytest backend` completo en verde contra Postgres 16 propio.

@@ -71,7 +71,7 @@ def test_leaves_out_exactly_the_projects_the_domain_rule_discards(url):
         + [
             code_of(action, outcome)
             for action, outcome in DECISIONS
-            if not discards_project(action, outcome)
+            if not discards_project(0, action, outcome)
         ]
     )
 
@@ -91,3 +91,13 @@ def test_stays_under_the_row_level_security_of_the_study(url):
 def test_rejects_an_alias_that_is_not_a_plain_identifier(alias):
     with pytest.raises(ValueError):
         pursued_project(alias)
+
+
+def test_a_project_discarded_as_an_opportunity_and_promoted_later_is_pursued_again(url):
+    """Production regression (RGB-11 slice A): the decision only counts while in phase 0."""
+    code = code_of(Action.DO_NOT_PURSUE, PromotionOutcome.OK)
+    with psycopg.connect(url, autocommit=True) as admin:
+        admin.execute("UPDATE projects SET current_phase = 1 WHERE code = %s", (code,))
+
+    assert code in pursued_codes(url)
+    assert not discards_project(1, Action.DO_NOT_PURSUE, PromotionOutcome.OK)
