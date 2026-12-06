@@ -25,7 +25,7 @@ const PROMOTE = "Promover a 2 · Briefing y concepto";
 describe("<ProjectSheet> permissions (RGB-19)", () => {
   it("can_edit true shows «Editar»; can_edit false hides it, whatever the sheet phase says", () => {
     const { rerender } = render(<ProjectSheet sheet={asSheet({ ...API_SHEET_EDITABLE, phase: 3 })} />);
-    expect(screen.getAllByRole("button", { name: /^Editar/ })).toHaveLength(7);
+    expect(screen.getAllByRole("button", { name: /^Editar/ })).toHaveLength(6); // RGB-11 (B): «Tiempo» has no manual field left
     rerender(<ProjectSheet sheet={asSheet({ ...API_SHEET, phase: 1 })} />);
     expect(screen.queryByRole("button", { name: /Editar/ })).not.toBeInTheDocument();
   });
@@ -58,7 +58,7 @@ describe("<ProjectSheet> permissions (RGB-19)", () => {
     });
     const user = userEvent.setup();
     render(<ProjectSheet sheet={asSheet(API_SHEET_COMPLETE)} promote={promote} />);
-    expect(screen.getAllByRole("button", { name: /^Editar/ })).toHaveLength(7);
+    expect(screen.getAllByRole("button", { name: /^Editar/ })).toHaveLength(6); // RGB-11 (B): «Tiempo» has no manual field left
     await user.click(screen.getByRole("button", { name: PROMOTE }));
     await user.click(screen.getByRole("button", { name: "Confirmar promoción" }));
     const notice = await screen.findByText("La ficha v1 quedó congelada y el proyecto pasó a Briefing y concepto");

@@ -5,10 +5,12 @@ import { PageHead } from "@/components/layout/PageHead";
 import { Panel } from "@/components/ui/Panel";
 import { Notice } from "@/components/ui/Notice";
 import { PauseManager } from "@/components/timing/PauseManager";
+import { NextMilestoneEditor } from "@/components/timing/NextMilestoneEditor";
 import { PauseHistory } from "@/components/timing/PauseHistory";
 import { TimingSummary } from "@/components/timing/TimingSummary";
 import { TimingTable } from "@/components/timing/TimingTable";
 import { ApiError } from "@/lib/api";
+import { fetchNextMilestone, type NextMilestone } from "@/lib/next-milestone";
 import { fetchPauses, type ProjectPauses } from "@/lib/pauses";
 import { fetchProject, isSampleProject } from "@/lib/projects";
 import { fetchTimingPlan } from "@/lib/timing";
@@ -32,12 +34,22 @@ export default async function Page({ params }: Props) {
     } catch (error) {
       loadError = error instanceof ApiError ? error.message : "No se pudieron cargar las pausas. Inténtalo de nuevo.";
     }
+    // RGB-11 (B): the next milestone is project data, edited here by whoever steers the project.
+    let milestone: NextMilestone | null = null;
+    let milestoneError: string | null = null;
+    try {
+      milestone = await fetchNextMilestone(project.code);
+    } catch (error) {
+      milestoneError = error instanceof ApiError ? error.message : "No se pudo cargar el próximo hito. Inténtalo de nuevo.";
+    }
     return (
       <>
         <PageHead title={project.name} description={`${project.code} · Plan y tiempos`} />
         <Panel title="Semanas del plan" description="El plan base de semanas todavía no está confirmado.">
           <p className="text-m text-muted">Sin calcular</p>
         </Panel>
+        {milestone ? <NextMilestoneEditor code={project.code} initial={milestone} /> : null}
+        {milestoneError ? <Notice tone="bad">{milestoneError}</Notice> : null}
         {pauses ? <PauseManager code={project.code} initial={pauses} /> : null}
         {loadError ? <Notice tone="bad">{loadError}</Notice> : null}
       </>

@@ -23,8 +23,7 @@ COMPLETE_MANUAL_SHEET = {
     "project_director": "Director (sample)",
     "technical_lead": "Lead (sample)",
     "contact": "Contact (sample)",
-    "next_milestone": "Kick-off (sample)",
-    "next_milestone_on": "2026-12-01",
+    # RGB-11 (B): the next milestone is project data (see a_sheet_inputs).
     "main_risk": "Risk (sample)",
     "risk_owner": "Owner (sample)",
     "repository_path": "/repo/sample",
@@ -50,6 +49,8 @@ def a_sheet_inputs(stored=None, with_plan=True):
         location="Valencia",
         project_type=ProjectType.SINGLE_FAMILY_HOUSE,
         traffic_light=None,
+        next_milestone="Kick-off (sample)",
+        next_milestone_on=date(2026, 12, 1),
     )
     plan = None
     if with_plan:

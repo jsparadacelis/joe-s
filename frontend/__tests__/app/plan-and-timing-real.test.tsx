@@ -26,14 +26,35 @@ interface Stub {
   phase: number;
   pauses?: unknown;
   pausesStatus?: number;
+  /** RGB-11 (B): body of GET /api/projects/{code}/next-milestone. */
+  milestone?: unknown;
+  milestoneStatus?: number;
 }
 
+const MILESTONE = { name: "Design review (sample)", due_on: "2026-12-10", can_edit: true };
+
 /** Answers GET /api/projects/{code} and GET /api/projects/{code}/pauses like the API of RGB-13/RGB-21. */
-function stubApi({ phase, pauses = { active: null, history: [] }, pausesStatus = 200 }: Stub) {
+function stubApi({
+  phase,
+  pauses = { active: null, history: [] },
+  pausesStatus = 200,
+  milestone = MILESTONE,
+  milestoneStatus = 200,
+}: Stub) {
   const calls: string[] = [];
   const original = globalThis.fetch;
   globalThis.fetch = (async (url: string) => {
     calls.push(String(url));
+    if (String(url).endsWith("/next-milestone")) {
+      return {
+        ok: milestoneStatus === 200,
+        status: milestoneStatus,
+        text: async () =>
+          JSON.stringify(
+            milestoneStatus === 200 ? milestone : { detail: { code: "unexpected", message: "Fallo de prueba del hito." } },
+          ),
+      };
+    }
     if (String(url).endsWith("/pauses")) {
       return {
         ok: pausesStatus === 200,
@@ -103,6 +124,42 @@ describe("«Plan y tiempos» of a real project (RGB-21)", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("No existe el proyecto X.");
     expect(screen.getByRole("heading", { level: 1, name: "Test house" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pausar proyecto" })).not.toBeInTheDocument();
+  });
+
+  it("RGB-11 (B): phase > 0 shows the next milestone editor with the milestone and its date", async () => {
+    const stub = stubApi({ phase: 2 });
+    restore = stub.restore;
+    render(await page("PRY-2026-001"));
+    expect(screen.getByRole("heading", { name: "Próximo hito" })).toBeInTheDocument();
+    expect(screen.getByText("Design review (sample)")).toBeInTheDocument();
+    expect(screen.getByText("10/12/2026")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Editar próximo hito" })).toBeEnabled();
+    expect(stub.calls.some((c) => c.endsWith("/api/projects/PRY-2026-001/next-milestone"))).toBe(true);
+  });
+
+  it("RGB-11 (B): without permission the editor is disabled with its reason", async () => {
+    const stub = stubApi({ phase: 2, milestone: { ...MILESTONE, can_edit: false } });
+    restore = stub.restore;
+    render(await page("PRY-2026-001"));
+    expect(screen.getByRole("button", { name: "Editar próximo hito" })).toBeDisabled();
+    expect(screen.getByText(/Solo un socio, un director o el director de proyecto/)).toBeInTheDocument();
+  });
+
+  it("RGB-11 (B): if the milestone cannot be read it says so and the pauses still show", async () => {
+    const stub = stubApi({ phase: 2, milestoneStatus: 500 });
+    restore = stub.restore;
+    render(await page("PRY-2026-001"));
+    expect(screen.getByRole("alert")).toHaveTextContent("Fallo de prueba del hito.");
+    expect(screen.queryByRole("button", { name: "Editar próximo hito" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pausar proyecto" })).toBeInTheDocument();
+  });
+
+  it("RGB-11 (B): phase 0 has no milestone editor and does not ask for it", async () => {
+    const stub = stubApi({ phase: 0 });
+    restore = stub.restore;
+    render(await page("PRY-2026-001"));
+    expect(screen.queryByRole("heading", { name: "Próximo hito" })).not.toBeInTheDocument();
+    expect(stub.calls.some((c) => c.endsWith("/next-milestone"))).toBe(false);
   });
 
   it("no accessibility violations", async () => {

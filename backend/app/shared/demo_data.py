@@ -185,6 +185,8 @@ class ProjectSpec:
     source: str
     traffic_light: str | None = None
     next_milestone: str | None = None
+    # Days from the seed's day to the milestone's due date (RGB-11); negative is overdue.
+    milestone_in_days: int = 14
     pause: str | None = None  # "active" or "overdue"
     cadastral_index: int | None = None
     # Differences from TECHNICAL_DATA for this project.
@@ -234,6 +236,7 @@ PROJECTS: tuple[ProjectSpec, ...] = (
         "Contacto directo (ficticio)",
         traffic_light="green",
         next_milestone="Reunión de arranque con el cliente",
+        milestone_in_days=3,
         cadastral_index=1,
     ),
     ProjectSpec(
@@ -250,6 +253,7 @@ PROJECTS: tuple[ProjectSpec, ...] = (
         "Cliente recurrente (ficticio)",
         traffic_light="amber",
         next_milestone="Respuesta del cliente al brief",
+        milestone_in_days=6,
         pause="active",
         cadastral_index=2,
         technical_overrides={"year": "1965", "polygonPlotArea": "480", "use": "Industrial"},
@@ -268,6 +272,7 @@ PROJECTS: tuple[ProjectSpec, ...] = (
         "Concurso privado (ficticio)",
         traffic_light="amber",
         next_milestone="Entrega del paquete de anteproyecto",
+        milestone_in_days=12,
         cadastral_index=3,
         technical_overrides={
             "slope": "12",
@@ -290,6 +295,7 @@ PROJECTS: tuple[ProjectSpec, ...] = (
         "Cliente recurrente (ficticio)",
         traffic_light="red",
         next_milestone="Licencia de obras",
+        milestone_in_days=-2,
         pause="overdue",
         cadastral_index=4,
     ),
@@ -307,6 +313,7 @@ PROJECTS: tuple[ProjectSpec, ...] = (
         "Recomendación de un cliente anterior (ficticia)",
         traffic_light="red",
         next_milestone="Visado del proyecto de ejecución",
+        milestone_in_days=21,
         cadastral_index=5,
     ),
     ProjectSpec(
@@ -323,6 +330,7 @@ PROJECTS: tuple[ProjectSpec, ...] = (
         "Contacto directo (ficticio)",
         traffic_light="green",
         next_milestone="Certificación de la fase de estructura",
+        milestone_in_days=5,
         cadastral_index=6,
     ),
 )
