@@ -70,6 +70,9 @@ class PromoteProjectSheet:
         if not decision.allowed:
             return self._reject(context, project, NoAuthority(SHEET_PHASE, list(decision.who)))
 
+        if (error := self._promotion.check_promotable(context, code)) is not None:
+            return self._reject(context, project, error)
+
         stored = self._sheets.get_content(project.id) or {}
         sheet = build_sheet(project=project, plan=self._plans.get(project.id), manual=stored)
         if missing := missing_required_labels(sheet):

@@ -9,7 +9,7 @@ from backend.app.access.infrastructure.dev_project_roles import DevProjectRoles
 from backend.app.audit.domain.ports import AuditLog
 from backend.app.audit.infrastructure.postgres_audit_log import PostgresAuditLog
 from backend.app.lifecycle.application.promotion_service import PromotionService
-from backend.app.lifecycle.domain.errors import ProjectNotFound
+from backend.app.lifecycle.domain.errors import ProjectNotFound, ProjectPaused
 from backend.app.lifecycle.infrastructure.postgres_lifecycle import PostgresLifecycle
 from backend.app.shared.db import study_transaction
 from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
@@ -139,6 +139,20 @@ class TestRejections:
         assert transition.error.missing == ["aprobación del entregable"]
         assert query(url, "SELECT current_phase FROM projects") == [(2,)]
         assert query(url, "SELECT outcome FROM audit_events") == [("rejected",)]
+
+    def test_a_paused_project_cannot_be_promoted(self, url):
+        with psycopg.connect(url, autocommit=True) as admin:
+            admin.execute("UPDATE projects SET paused = true WHERE id = %s", (PROJECT,))
+
+        transition = run(url, "promote")
+
+        assert transition.ok is False
+        assert isinstance(transition.error, ProjectPaused)
+        assert query(url, "SELECT current_phase FROM projects") == [(2,)]
+        assert query(url, "SELECT count(*) FROM frozen_versions") == [(0,)]
+        assert query(url, "SELECT action, outcome, new_value FROM audit_events") == [
+            ("promote", "rejected", {"error": "project_paused"})
+        ]
 
     def test_another_study_cannot_see_or_promote_the_project(self, url):
         with pytest.raises(ProjectNotFound):

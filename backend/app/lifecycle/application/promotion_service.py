@@ -21,6 +21,7 @@ from backend.app.lifecycle.domain.errors import (
     NoAuthority,
     NoNextPhase,
     ProjectNotFound,
+    ProjectPaused,
     ReasonRequired,
 )
 from backend.app.lifecycle.domain.frozen_version import FrozenVersion
@@ -54,14 +55,19 @@ class PromotionService:
         self._validadores = validators
         self._project_roles = project_roles
 
+    def check_promotable(self, context: RequestContext, code: str) -> BusinessError | None:
+        """Preconditions to promote, without writing or auditing.
+
+        Order: last phase, authority, paused. Returns the first error or None.
+        """
+        return self._promotion_blocker(context, self._load(code))
+
     def promote(self, context: RequestContext, code: str) -> Transition:
         project = self._load(code)
-        phase = project.current_phase
-        if phase >= LAST_PHASE:
-            return self._reject(context, project, "promote", NoNextPhase())
-        if (error := self._missing_authority(context, project)) is not None:
+        if (error := self._promotion_blocker(context, project)) is not None:
             return self._reject(context, project, "promote", error)
 
+        phase = project.current_phase
         deliverable = self._repo.get_deliverable(project.id, phase)
         if deliverable is None:
             missing = ["entregable de salida"]
@@ -128,6 +134,15 @@ class PromotionService:
             context, code, action.value, {"phase": phase}, {"phase": phase, "reason": reason}, None
         )
         return Transition(True, action.value, phase, phase, None, None)
+
+    def _promotion_blocker(self, context: RequestContext, project: Project) -> BusinessError | None:
+        if project.current_phase >= LAST_PHASE:
+            return NoNextPhase()
+        if (error := self._missing_authority(context, project)) is not None:
+            return error
+        if project.paused:
+            return ProjectPaused()
+        return None
 
     def _load(self, code: str) -> Project:
         project = self._repo.get_project(code)

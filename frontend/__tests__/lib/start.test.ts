@@ -13,6 +13,7 @@ import {
   doNotPursue,
   fetchProjectPlan,
   fetchProposedPlan,
+  holdProject,
   startProject,
   totalWeeks,
   validateWeeks,
@@ -233,5 +234,27 @@ describe("doNotPursue", () => {
   ])("a %i %s becomes an ApiError", async (status, code, message) => {
     const { request } = clientWith(json(status, { detail: { code, message } }));
     await expect(doNotPursue("PRY-2026-001", "x", request)).rejects.toMatchObject({ status, code, message });
+  });
+});
+
+describe("holdProject", () => {
+  it("POSTs {reason} to the RGB-9 hold route", async () => {
+    const { request, fetch } = clientWith(
+      json(200, { code: "PRY-2026-001", action: "hold", previous_phase: 2, current_phase: 2, frozen_version: null }),
+    );
+    const result = await holdProject("PRY-2026-001", "Waiting for the survey", request);
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe("http://api/api/projects/PRY-2026-001/hold");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body)).toEqual({ reason: "Waiting for the survey" });
+    expect(result).toMatchObject({ code: "PRY-2026-001", action: "hold", previousPhase: 2, frozenVersion: null });
+  });
+
+  it.each([
+    [403, "no_authority", "No tienes autoridad para esta acción en la fase 2."],
+    [422, "reason_required", "La acción «hold» exige un motivo."],
+  ])("a %i %s becomes an ApiError", async (status, code, message) => {
+    const { request } = clientWith(json(status, { detail: { code, message } }));
+    await expect(holdProject("PRY-2026-001", "x", request)).rejects.toMatchObject({ status, code, message });
   });
 });

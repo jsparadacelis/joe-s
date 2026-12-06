@@ -33,7 +33,11 @@ import pytest
 from backend.app.audit.domain.event import AuditEvent, Outcome
 from backend.app.audit.domain.ports import AuditLog
 from backend.app.lifecycle.application.promotion_service import PromotionService, Transition
-from backend.app.lifecycle.domain.errors import IncompleteDeliverable, NoAuthority, NoNextPhase
+from backend.app.lifecycle.domain.errors import (
+    IncompleteDeliverable,
+    NoAuthority,
+    NoNextPhase,
+)
 from backend.app.opportunity.application.promote_project_sheet import (
     PromoteProjectSheet,
     PromoteSheetResult,
@@ -136,6 +140,7 @@ def plans():
 def promotion(calls):
     service = create_autospec(PromotionService, spec_set=True, instance=True)
     service.promote.return_value = Transition(True, "promote", 1, 2, 1, None)
+    service.check_promotable.return_value = None
     calls.attach_mock(service.promote, "promote")
     return service
 

@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { ApiError } from "@/lib/api";
 import { BRIEF_FIELD_LABELS, REQUIRED_BRIEF_FIELDS, promoteBrief, type Brief, type PromoteBriefResult } from "@/lib/brief";
 import { PHASES } from "@/lib/phases";
+import { HoldControl } from "@/components/project/HoldControl";
 
 export interface BriefPromotePanelProps {
   brief: Brief;
@@ -47,7 +48,13 @@ export function BriefPromotePanel({ brief, promote, onPromoted }: BriefPromotePa
     const target = pending.current;
     if (!target || busy) return;
     pending.current = null;
-    ({ confirm: confirmRef, alert: alertRef, promote: promoteRef, status: statusRef })[target].current?.focus();
+    const elements = {
+      confirm: confirmRef.current,
+      alert: alertRef.current,
+      promote: promoteRef.current,
+      status: statusRef.current,
+    };
+    elements[target]?.focus();
   });
 
   if (promoted) {
@@ -82,10 +89,6 @@ export function BriefPromotePanel({ brief, promote, onPromoted }: BriefPromotePa
     setConfirming(false);
     setError(null);
     pending.current = "promote";
-  }
-
-  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape" && !busy) close();
   }
 
   async function confirm() {
@@ -170,8 +173,13 @@ export function BriefPromotePanel({ brief, promote, onPromoted }: BriefPromotePa
           </p>
         ) : null}
       </div>
+      <HoldControl code={brief.code} disabled={busy} />
       {confirming ? (
-        <div role="group" aria-label="Confirmar promoción" onKeyDown={handleKeyDown} className="flex flex-col gap-3 rounded-base bg-surface-2 p-3.5">
+        <div role="group" aria-label="Confirmar promoción" onKeyDown={(event) => {
+          if (event.key === "Escape" && !busy) {
+            close();
+          }
+        }} className="flex flex-col gap-3 rounded-base bg-surface-2 p-3.5">
           <p className="text-s">{`Al promover a ${TARGET_PHASE.id} · ${TARGET_PHASE.name}, el brief quedará congelado como versión 1 y no se podrá editar.`}</p>
           {alert}
           <div className="flex gap-3">

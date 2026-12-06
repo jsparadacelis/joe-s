@@ -124,6 +124,7 @@ def scorings():
 def promotion():
     service = create_autospec(PromotionService, spec_set=True, instance=True)
     service.promote.return_value = Transition(True, "promote", 0, 1, 1, None)
+    service.check_promotable.return_value = None
     return service
 
 

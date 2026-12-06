@@ -27,7 +27,11 @@ from backend.app.briefing.domain.errors import (
 )
 from backend.app.briefing.domain.ports import Briefs
 from backend.app.lifecycle.application.promotion_service import PromotionService, Transition
-from backend.app.lifecycle.domain.errors import IncompleteDeliverable, NoAuthority, NoNextPhase
+from backend.app.lifecycle.domain.errors import (
+    IncompleteDeliverable,
+    NoAuthority,
+    NoNextPhase,
+)
 from backend.app.study.domain.context import Role
 from backend.app.technical_data.domain.ports import TechnicalDataRepository
 from backend.tests.briefing.application.support import (
@@ -77,6 +81,7 @@ def roles():
 def promotion(calls):
     service = create_autospec(PromotionService, spec_set=True, instance=True)
     service.promote.return_value = Transition(True, "promote", 2, 3, 1, None)
+    service.check_promotable.return_value = None
     calls.attach_mock(service.promote, "promote")
     return service
 

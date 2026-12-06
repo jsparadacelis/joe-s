@@ -14,6 +14,7 @@ from backend.app.lifecycle.domain.errors import (
     NoAuthority,
     NoNextPhase,
     ProjectNotFound,
+    ProjectPaused,
     ReasonRequired,
 )
 from backend.app.lifecycle.domain.frozen_version import FrozenVersion
@@ -25,13 +26,14 @@ from backend.app.study.domain.context import RequestContext, Role
 CODE = "PRY-EJ-001"
 
 
-def a_project(phase):
+def a_project(phase, paused=False):
     return Project(
         id="project-1",
         study_id="demo-study",
         code=CODE,
         name="House (sample)",
         current_phase=phase,
+        paused=paused,
     )
 
 
@@ -151,6 +153,25 @@ class TestPromote:
         service.promote(a_context(), CODE)
 
         repo.get_project.assert_called_once_with(CODE)
+
+    def test_a_paused_project_cannot_be_promoted(self, service, repo, audit):
+        repo.get_project.return_value = a_project(phase=1, paused=True)
+
+        # Authority is checked before the pause: the context must have it so that
+        # the pause rule is the one that rejects.
+        transition = service.promote(a_context(role=Role.PARTNER), CODE)
+
+        assert transition.ok is False
+        assert isinstance(transition.error, ProjectPaused)
+        repo.change_phase.assert_not_called()
+        repo.freeze.assert_not_called()
+        repo.record_promotion.assert_not_called()
+        (event,) = [c.args[0] for c in audit.record.call_args_list]
+        assert (event.action, event.outcome, event.new_value) == (
+            "promote",
+            Outcome.REJECTED,
+            {"error": "project_paused"},
+        )
 
 
 class TestPromoteRejected:

@@ -149,6 +149,30 @@ def test_the_portfolio_reuses_the_lifecycle_activation_rule():
     assert delegated.operand.func.id == "activation_gaps"
 
 
+def test_opportunity_and_briefing_do_not_read_the_pause_flag():
+    """RGB-9 review: the rule "a paused project cannot be promoted" lives only in
+    `lifecycle` (`PromotionService.check_promotable`). The `opportunity` and
+    `briefing` contexts do not read `paused`, neither in their DTOs nor in their
+    read adapters.
+
+    `postgres_opportunity.add` initialises the `paused` column when creating the
+    project; that is a lifecycle write, not a read to decide the promotion, so it
+    is out of scope.
+    """
+    for context in ("opportunity", "briefing"):
+        for path in sorted((APP / context).rglob("*.py")):
+            tree = ast.parse(path.read_text())
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Attribute) and node.attr == "paused":
+                    raise AssertionError(
+                        f"{path.relative_to(APP)}:{node.lineno} lee el atributo paused"
+                    )
+                if isinstance(node, ast.keyword) and node.arg == "paused":
+                    raise AssertionError(
+                        f"{path.relative_to(APP)}:{node.lineno} construye con paused="
+                    )
+
+
 def test_the_study_domain_is_pure_python():
     """RGB-2: the token and member rules know nothing of JWT libraries, drivers or the web."""
     domain = APP / "study" / "domain"

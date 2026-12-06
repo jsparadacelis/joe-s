@@ -19,6 +19,7 @@ from backend.app.lifecycle.domain.errors import (
     NoAuthority,
     NoNextPhase,
     ProjectNotFound,
+    ProjectPaused,
     ReasonRequired,
 )
 from backend.app.study.domain.context import RequestContext
@@ -31,6 +32,7 @@ _HTTP_STATUS = {
     ReasonRequired: 422,
     NoNextPhase: 409,
     ActionNotAllowed: 409,
+    ProjectPaused: 409,
 }
 
 Context = Annotated[RequestContext, Depends(request_context)]
