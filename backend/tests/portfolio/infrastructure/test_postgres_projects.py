@@ -254,3 +254,14 @@ def test_events_of_another_study_with_the_same_code_are_not_seen(url):
         records = PostgresProjects(conn).list_projects()
 
     assert [r.last_audited_at for r in records] == [None]
+
+
+def test_a_discarded_opportunity_promoted_later_is_back_in_the_portfolio(url):
+    with psycopg.connect(url, autocommit=True) as admin:
+        _decide(admin, "PRY-2026-001")
+        admin.execute(
+            "UPDATE projects SET current_phase = 1 WHERE code = 'PRY-2026-001' AND study_id = %s",
+            (STUDY_A,),
+        )
+
+    assert _codes(url) == ["PRY-2026-001", "PRY-2026-002"]

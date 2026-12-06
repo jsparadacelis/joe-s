@@ -292,3 +292,15 @@ def test_dev_roles_come_from_the_studio_role_for_every_project():
         "a": frozenset({ProjectRole.PROJECT_DIRECTOR}),
         "b": frozenset({ProjectRole.PROJECT_DIRECTOR}),
     }
+
+
+def test_a_discarded_opportunity_promoted_later_is_a_candidate_again(url):
+    """Production regression (RGB-11 slice A): PRY-2026-004 was discarded in phase 0, then
+    promoted to phase 1, and vanished from the list."""
+    with psycopg.connect(url, autocommit=True) as admin:
+        admin.execute("UPDATE projects SET current_phase = 1 WHERE code = 'P-0D'")
+
+    found = candidates(url)
+
+    assert "P-0D" in found
+    assert found["P-0D"].phase == 1
