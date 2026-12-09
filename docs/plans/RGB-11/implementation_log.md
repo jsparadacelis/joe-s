@@ -197,3 +197,7 @@ Seguimientos (no bloquean):
 - `to_promote/application/missing.py` usa `datetime.now(timezone.utc)` sin reloj inyectable (sin efecto hoy).
 - `promotions.created_at` sale ahora del reloj del servidor y `audit_events.created_at` de `now()` de la base (milisegundos de diferencia).
 - Índice de `promotions`, paso a Europe/Madrid y borrar `projects.traffic_light` (ya listados en el plan).
+
+## Despliegue de C (2026-12-09)
+
+PR #109 mergeada con checks en verde. Datos de producción comprobados antes (4 proyectos en fases 1–3, todos con plan y entrada en su fase: ninguno queda «Sin calcular»). `rgb-migrar` reconstruido desde `main` aplicó `021_calculated_traffic_light.sql`; API `rgb-api-00015-z6h` (health 200, 401 sin token). Vuelta atrás de la API: `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00014-rmp=100` (la 021 no hace falta deshacerla). Verificado en `/portfolio` de producción: PRY-2026-001 «4 / 3 sem.» «Plan superado»; el resto «En plazo» con coma decimal («0,9 / 3 sem.»); «Proyectos activos» 2 y «En riesgo» 1.
