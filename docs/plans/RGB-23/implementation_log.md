@@ -101,3 +101,44 @@ Build de producción contra un **stub local** (servidor Python en `127.0.0.1`) q
 
 - Contra el endpoint real del back (y la invariante con `phase_weeks` de la cartera): solo probado contra el ejemplo del contrato.
 - El `router.refresh()` tras pausar o reanudar está probado con un router simulado, no en el navegador.
+
+## Integración
+
+Rama `rgb-23/real-timing-integrated` desde `af61b50`, con el merge del back (`rgb-23/real-timing-back`, 4656989) y del front (e1b141d, 3ebfa50). Único conflicto: este registro (secciones «Back» y «Front» juntas bajo el mismo título). Sin cambios de comportamiento ni de código.
+
+### Comprobaciones
+
+- `ruff check backend`: sin avisos.
+- `pytest backend` (Postgres local): 4230 en verde y 4 en rojo, los ya conocidos `test_row_level_security_is_forced_on_the_table` de `external_data` (caché de parcela, PV, relieve y terreno), que fallan solo en local porque la base compartida también tiene migrado el esquema `public`; en CI la base está limpia.
+- Front: `lint` (solo los 2 avisos previos de `auth.test.ts`), `typecheck`, `test` (143 suites, 3167 tests) y `build` en verde.
+
+### De punta a punta con la API real
+
+API real del worktree en local (`AUTH_MODE=dev`, socia del estudio demo) contra la semilla demo ya cargada, y build de producción del front servido con `next start`. Datos ficticios; no se tocó producción.
+
+| Proyecto | Fase | «Plan y tiempos» (fase actual) | `phase_weeks` de `/api/portfolio` | `/portfolio` | Coincide |
+|---|---|---|---|---|---|
+| PRY-2026-001 | 0 | «Sin plan hasta promover» | `null` | «Sin plan hasta promover» | sí |
+| PRY-2026-002 | 0 | «Sin plan hasta promover» | `null` | «Sin plan hasta promover» | sí |
+| PRY-2026-003 | 1 | 1 / 2 | 1.0 / 2 | 1 / 2 sem. | sí |
+| PRY-2026-004 (en pausa) | 2 | 4,3 / 5, «Reloj parado» | 4.3 / 5 | 4,3 / 5 sem., «Reloj parado» | sí |
+| PRY-2026-005 | 3 | 5,1 / 6 | 5.1 / 6 | 5,1 / 6 sem. | sí |
+| PRY-2026-006 (en pausa, vencida) | 4 | 2,9 / 2, «Reloj parado» | 2.9 / 2 | 2,9 / 2 sem., «Reloj parado» | sí |
+| PRY-2026-007 | 5 | 11,4 / 10 | 11.4 / 10 | 11,4 / 10 sem. | sí |
+| PRY-2026-008 | 6 | 8,6 / 30 | 8.6 / 30 | 8,6 / 30 sem. | sí |
+
+Las oportunidades responden 404 `timing_not_available` en `/timing` y la página no lo trata como error. Sin errores en la consola del navegador.
+
+**Pausar y reanudar** desde la interfaz en PRY-2026-005: tras «Guardar pausa», sin recargar, la página muestra «Reloj parado» en el resumen y en la fila de la fase actual, y la pausa «en curso» en el historial (el `router.refresh()` funciona en el navegador); `/timing` y la cartera siguen dando 5,1 / 6 y la fila de `/portfolio` pasa a «En pausa». Tras «Reanudar», sin recargar, desaparece «Reloj parado», el historial muestra la pausa cerrada (09/12/2026 – 09/12/2026, 0 semanas) y la cartera vuelve a «Atención» con 5,1 / 6. Queda esa pausa cerrada de 0 semanas en la base local.
+
+### Pantallazos
+
+Sustituyen a los del front contra el stub: build de producción contra la API real local y la semilla demo (ficticia).
+
+- [real-timing-normal-light.png](screenshots/real-timing-normal-light.png), [real-timing-normal-dark.png](screenshots/real-timing-normal-dark.png): PRY-2026-008, en plazo y sin pausas.
+- [real-timing-paused-light.png](screenshots/real-timing-paused-light.png), [real-timing-paused-dark.png](screenshots/real-timing-paused-dark.png): PRY-2026-006, en pausa vencida desde el 30/10/2026.
+- [real-timing-portfolio-light.png](screenshots/real-timing-portfolio-light.png), [real-timing-portfolio-dark.png](screenshots/real-timing-portfolio-dark.png): tabla de la cartera con las mismas semanas de fase.
+
+### Observaciones
+
+- La desviación total sale negativa (adelanto) en proyectos cuya fase actual va por encima del plan (PRY-2026-007: «Plan superado» en la fase 5 y «-16,6 sem de desviación»), porque la semilla cierra cada fase anterior en 1 semana. Es coherente con el contrato (`deviation_weeks` positivo = retraso, fases cerradas frente a su plan más solo el exceso de la actual, en `summarize_time`, anterior a RGB-23 B): -18 de las fases 1 a 4 y +1,4 de la 5. No es un fallo de la integración.
