@@ -332,6 +332,14 @@ No se borra nada: la pantalla `/login/mfa` y los factores TOTP de Supabase sigue
 - **Vuelta atrás:** apartado 6, «Volver a ponerlo».
 - **Lección:** `requirements.txt` solo pone versiones mínimas, así que cada despliegue puede traer versiones nuevas. Después de desplegar, prueba siempre `/api/health`, o mejor una revisión etiquetada antes de pasarle el tráfico.
 
+### Despliegue del 2026-12-09 (E3 revisada y RGB-23 B)
+
+- **Qué entra:** PR #111 (arreglos de la ficha de E3: referencia catastral validada en el servidor) y PR #112 (`GET /api/projects/{code}/timing` y «Plan y tiempos» con el reloj real).
+- **Migraciones:** ninguna; producción ya tenía la `021`.
+- **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1 --no-traffic --tag candidate` desde `main` (`c553e29`). Revisión `rgb-api-00023-yan`, probada por la etiqueta (`/api/health` 200; `/api/portfolio` y `/timing` 401 sin sesión, la ruta existe) y luego con el 100 % del tráfico. La anterior, `rgb-api-00015-z6h`. Sin errores en los logs de la revisión nueva.
+- **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00015-z6h=100`.
+- **Front:** Vercel publicó `main` al mergear (`c553e29`, `READY`).
+
 ## Orden recomendado
 
 1. Supabase y probar migraciones.
