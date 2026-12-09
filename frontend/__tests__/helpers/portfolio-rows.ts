@@ -10,6 +10,9 @@ export function makeRow(extra: Partial<PortfolioRow> = {}): PortfolioRow {
   // RGB-23: `phaseWeeks` is a required field. It is `null` if and only if the status is `no-plan`,
   // so a `no-plan` row built without an explicit value gets `null` (keeps the pre-RGB-23 tests valid).
   const phaseWeeks = extra.status === "no-plan" ? null : { active: 2, planned: 5 };
+  // RGB-11 (slice C): the invariant is `phaseWeeks` != null => `trafficLight` != null (the API sends
+  // them together). A row with weeks but a status that is not a colour (paused) keeps a green light.
+  const weeks = "phaseWeeks" in extra ? extra.phaseWeeks : phaseWeeks;
   return {
     code: "PRY-EJ-901",
     name: "Test project (ejemplo)",
@@ -24,7 +27,7 @@ export function makeRow(extra: Partial<PortfolioRow> = {}): PortfolioRow {
     // RGB-8: every project counts as active unless it is still an opportunity.
     active: extra.status !== "no-plan",
     // RGB-11 (slice A): the stored light, kept while paused; by default the light of the status.
-    trafficLight: lightOf(extra.status ?? "green"),
+    trafficLight: weeks === null ? null : (lightOf(extra.status ?? "green") ?? "green"),
     ...extra,
   };
 }

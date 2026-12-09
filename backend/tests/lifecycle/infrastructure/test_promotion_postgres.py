@@ -1,5 +1,6 @@
 """Promotion service end to end on real Postgres with RLS."""
 
+from datetime import datetime, timezone
 from unittest.mock import create_autospec
 
 import psycopg
@@ -49,11 +50,16 @@ def url(schema_url):
     return url
 
 
-def run(url, action, context=None, log=None, **kwargs):
+def run(url, action, context=None, log=None, clock=None, **kwargs):
     context = context or a_context()
+    extra = {} if clock is None else {"clock": clock}
     with study_transaction(url, context) as conn:
         service = PromotionService(
-            PostgresLifecycle(conn), log or PostgresAuditLog(conn), {}, DevProjectRoles(context)
+            PostgresLifecycle(conn),
+            log or PostgresAuditLog(conn),
+            {},
+            DevProjectRoles(context),
+            **extra,
         )
         return getattr(service, action)(context, CODE, **kwargs)
 
@@ -61,6 +67,45 @@ def run(url, action, context=None, log=None, **kwargs):
 def query(url, sql):
     with psycopg.connect(url) as admin:
         return admin.execute(sql).fetchall()
+
+
+class TestRecordedAt:
+    """RGB-11 (C): `promotions.created_at` is the instant the service's clock says."""
+
+    def test_the_promotion_is_stamped_with_the_service_clock(self, url):
+        moment = datetime(2026, 9, 14, 8, 30, tzinfo=timezone.utc)
+
+        run(url, "promote", clock=lambda: moment)
+
+        assert query(url, "SELECT created_at FROM promotions") == [(moment,)]
+
+    def test_a_hold_decision_is_stamped_too(self, url):
+        moment = datetime(2026, 9, 14, 8, 30, tzinfo=timezone.utc)
+
+        run(url, "hold", clock=lambda: moment, reason="Waiting (sample)")
+
+        assert query(url, "SELECT action, created_at FROM promotions") == [("hold", moment)]
+
+    def test_without_a_clock_it_is_now(self, url):
+        run(url, "promote")
+
+        assert query(url, "SELECT created_at > now() - interval '1 minute' FROM promotions") == [
+            (True,)
+        ]
+
+
+class TestActiveProjectWithoutAStoredTrafficLight:
+    def test_it_can_be_promoted(self, url):
+        """RGB-11 (C): the light is calculated; the stored column is neither read nor required."""
+        query(
+            url,
+            "UPDATE projects SET active = true, responsible_id = 'demo-user', "
+            "next_milestone = 'Brief delivery' WHERE code = 'PRY-EJ-001' RETURNING id",
+        )
+
+        transition = run(url, "promote")
+
+        assert (transition.ok, transition.current_phase) == (True, 3)
 
 
 class TestPromote:

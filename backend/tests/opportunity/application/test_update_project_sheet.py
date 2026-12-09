@@ -5,7 +5,7 @@ Names fixed here for the Developer:
   merges `content` over the existing content of the phase 1 exit deliverable (keys not in
   `content` are kept); a key whose value is None is removed.
 - backend.app.opportunity.application.update_project_sheet:
-  UpdateProjectSheet(sheets, plans, audit_log).execute(context, code, fields, plan)
+  UpdateProjectSheet(sheets, plans, audit_log, clock=...).execute(context, code, fields, plan)
   -> UpdateSheetResult(sheet: ProjectSheet | None, error: Exception | None).
   Business rejections are RETURNED (and audited); only an unknown project is RAISED
   (opportunity ProjectNotFound). Order of checks: project, phase 1 (SheetNotEditable), authority
@@ -26,7 +26,7 @@ can_promote only when the new content takes the sheet to 100 %) and frozen_versi
 """
 
 from dataclasses import replace
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import create_autospec
 
 import pytest
@@ -58,8 +58,11 @@ from backend.app.opportunity.domain.project_sheet import (
     build_sheet,
 )
 from backend.app.study.domain.context import RequestContext, Role
+from backend.app.timing.domain.traffic_light import PhaseClock
 
 CODE = "PRY-2026-001"
+NOW = datetime(2026, 10, 24, 15, 0, tzinfo=timezone.utc)
+TODAY = date(2026, 10, 24)
 BASELINE = (2, 2, 4, 5, 8, 40, 4)
 PLAN = {"project_type": "rehabilitation", "scale": "large", "weeks": [3, 4, 6, 8, 9, 40, 5]}
 SAVED_PLAN = {**PLAN, "total": 75}
@@ -75,6 +78,11 @@ def a_context(role=Role.PARTNER):
     return RequestContext(study_id="demo-study", user_id="demo-user", role=role)
 
 
+def a_clock(days_in_phase=12):
+    """Entered phase 1 `days_in_phase` days before NOW; its plan is 2 weeks: 12 days is amber."""
+    return PhaseClock(1, NOW - timedelta(days=days_in_phase), BASELINE, ())
+
+
 def a_project(phase=1):
     return SheetProject(
         id="project-1",
@@ -84,9 +92,9 @@ def a_project(phase=1):
         client="Client (sample)",
         location="Town (sample)",
         project_type=ProjectType.INDUSTRIAL,
-        traffic_light=None,
         next_milestone="Kick-off (sample)",
         next_milestone_on=date(2026, 12, 1),
+        clock=a_clock(),
     )
 
 
@@ -123,7 +131,7 @@ def audit_log():
 
 @pytest.fixture
 def use_case(sheets, plans, audit_log):
-    return UpdateProjectSheet(sheets, plans, audit_log)
+    return UpdateProjectSheet(sheets, plans, audit_log, clock=lambda: NOW)
 
 
 def events(audit_log) -> list[AuditEvent]:
@@ -147,9 +155,25 @@ class TestSaving:
         result = use_case.execute(a_context(), CODE, {"sponsor": "New", "team": ""}, None)
 
         assert result.sheet == replace(
-            build_sheet(project=a_project(), plan=a_baseline(), manual={"sponsor": "New"}),
+            build_sheet(
+                project=a_project(), plan=a_baseline(), manual={"sponsor": "New"}, as_of=TODAY
+            ),
             permissions=SheetPermissions(can_edit=True, can_promote=False),
         )
+
+    def test_the_returned_sheet_carries_the_calculated_traffic_light(self, use_case):
+        """RGB-11 (C): the editor gets the same AUTO light as the read, with today in UTC."""
+        result = use_case.execute(a_context(), CODE, {"contact": "Ana"}, None)
+
+        found = {f.field: f.value for b in result.sheet.blocks for f in b.fields}
+        assert found["traffic_light"] == "amber"
+
+    def test_the_traffic_light_is_never_saved_nor_audited(self, use_case, sheets, audit_log):
+        use_case.execute(a_context(), CODE, {"contact": "Ana"}, PLAN)
+
+        saved = sheets.save_content.call_args.args[1]
+        assert "traffic_light" not in saved
+        assert "traffic_light" not in str([c.args[0] for c in audit_log.record.call_args_list])
 
     def test_the_keys_not_touched_survive_in_the_returned_sheet(self, use_case):
         result = use_case.execute(a_context(), CODE, {"contact": "Ana"}, None)

@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from backend.app.api.dependencies import get_settings
 from backend.app.api.main import create_app
 from backend.app.external_data.domain.cadastral_reference import validate_cadastral_reference
+from backend.app.opportunity.domain.plan import ProjectType, Scale, make_plan
 from backend.app.shared import seed_demo as seed_module
 from backend.app.shared.config import Settings
 from backend.app.shared.demo_data import (
@@ -404,7 +405,41 @@ class TestPausesAndTrafficLight:
         for phase, active, has_owner, light in rules:
             assert has_owner
             assert active == (phase >= 1)
-            assert (light is not None) == (phase >= 1)
+            # RGB-11 (C): the light is calculated, so the seed no longer stores one.
+            assert light is None
+
+
+class TestPromotionDates:
+    """RGB-11 (C): the seed places each entry into the current phase `days_in_phase` days ago."""
+
+    ENTRIES = (
+        "SELECT p.name, pr.to_phase, (current_date - pr.created_at::date) FROM promotions pr "
+        "JOIN projects p ON p.id = pr.project_id "
+        "WHERE pr.action = 'promote' AND pr.outcome = 'ok' ORDER BY p.name, pr.to_phase"
+    )
+
+    def test_the_entry_into_the_current_phase_is_days_in_phase_days_ago(self, seeded):
+        entries = {(name, phase): days for name, phase, days in rows(seeded, self.ENTRIES)}
+
+        for spec in PROJECTS:
+            if spec.target_phase >= 1:
+                days = entries[(spec.name, spec.target_phase)]
+                assert abs(days - spec.days_in_phase) <= 1, spec.name  # midnight tolerance
+
+    def test_earlier_phases_were_entered_before_later_ones(self, seeded):
+        by_project: dict[str, list[tuple[int, int]]] = {}
+        for name, phase, days in rows(seeded, self.ENTRIES):
+            by_project.setdefault(name, []).append((phase, days))
+
+        for name, entries in by_project.items():
+            days = [d for _, d in sorted(entries)]
+            assert days == sorted(days, reverse=True), name
+            assert len(set(days)) == len(days), name
+
+    def test_every_promotion_is_recorded_in_the_past(self, seeded):
+        future = rows(seeded, "SELECT 1 FROM promotions WHERE created_at > now()")
+
+        assert future == []
 
 
 class TestProjectTeam:
@@ -474,6 +509,44 @@ class TestApi:
         paused = {p["phase"]: p["pause"] for p in projects if p["pause"]}
         assert paused[2]["overdue"] is False
         assert paused[4]["overdue"] is True and paused[4]["days_overdue"] > 0
+
+    def test_the_portfolio_calculates_the_weeks_and_the_light_of_every_started_project(
+        self, client
+    ):
+        """RGB-11 (C): everything below is calculated from the promotions, plan and pauses."""
+        projects = {p["phase"]: p for p in client.get("/api/portfolio").json()["projects"]}
+
+        for spec in PROJECTS:
+            project = projects[spec.target_phase]
+            if spec.target_phase == 0:
+                assert (project["phase_weeks"], project["traffic_light"]) == (None, None)
+                continue
+            plan = make_plan(ProjectType(spec.project_type), Scale(spec.scale)).weeks
+            assert project["traffic_light"] == spec.traffic_light, spec.name
+            assert project["phase_weeks"]["planned"] == plan[spec.target_phase - 1], spec.name
+            active = project["phase_weeks"]["active"]
+            assert 0 < active and round(active, 1) == active, spec.name
+
+    def test_at_risk_counts_the_amber_and_red_projects_paused_or_not(self, client):
+        projects = client.get("/api/portfolio").json()["projects"]
+
+        at_risk = [p for p in projects if p["traffic_light"] in ("amber", "red")]
+        assert len(at_risk) == 4
+        assert sorted(p["status"] for p in at_risk) == ["amber", "paused", "paused", "red"]
+
+    def test_the_six_started_projects_count_as_active(self, client):
+        projects = client.get("/api/portfolio").json()["projects"]
+
+        assert sum(p["active"] for p in projects) == 6
+        assert all(p["active"] == (p["phase"] >= 1) for p in projects)
+
+    def test_a_paused_project_keeps_its_weeks_frozen(self, client):
+        paused = [p for p in client.get("/api/portfolio").json()["projects"] if p["pause"]]
+
+        assert len(paused) == 2
+        for project in paused:
+            spec = next(s for s in PROJECTS if s.target_phase == project["phase"])
+            assert project["phase_weeks"]["active"] < spec.days_in_phase / 7
 
     def test_a_project_opens_by_code_and_the_team_is_listed(self, client):
         projects = client.get("/api/portfolio").json()["projects"]

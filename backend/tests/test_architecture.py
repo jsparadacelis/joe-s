@@ -1,6 +1,7 @@
 """DDD dependency rule: domain <- application <- api; infrastructure implements ports."""
 
 import ast
+import re
 from pathlib import Path
 
 import pytest
@@ -392,3 +393,60 @@ def test_the_portfolio_and_to_promote_reuse_the_lifecycle_do_not_pursue_rule():
     assert violations == []
     for adapter in adapters:
         assert "backend.app.lifecycle.infrastructure.pursued" in _imports(adapter), adapter.name
+
+
+_SQL_WORDS = re.compile(r"\b(SELECT|INSERT|UPDATE|FROM|JOIN)\b")
+
+
+def _sql_strings(path: Path):
+    """Every string literal (f-string parts included) that looks like SQL."""
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if _SQL_WORDS.search(node.value):
+                yield node.lineno, node.value
+
+
+def test_no_sql_of_lifecycle_portfolio_opportunity_or_to_promote_reads_the_stored_light():
+    """RGB-11 (slice C): the traffic light is calculated by `timing`; the stored column
+    `projects.traffic_light` is not read nor written by any SQL of these four contexts."""
+    violations = [
+        f"{p.relative_to(APP)}:{line} menciona traffic_light"
+        for context in ("lifecycle", "portfolio", "opportunity", "to_promote")
+        for p in sorted((APP / context).rglob("*.py"))
+        for line, sql in _sql_strings(p)
+        if "traffic_light" in sql
+    ]
+
+    assert violations == []
+
+
+def test_timing_owns_the_traffic_light_rule_and_its_sql_fragment():
+    """RGB-11 (slice C): one rule (`timing/domain/traffic_light.py`), moved out of the lifecycle,
+    and one SQL fragment (`timing/infrastructure/phase_clock.py`) reused by the adapters that
+    need the clock, like the do-not-pursue rule is owned by the lifecycle."""
+    rule = (APP / "timing/domain/traffic_light.py").read_text()
+    assert "def consumption_traffic_light(" in rule
+    assert "def phase_consumption(" in rule
+    assert "def clock_day(" in rule
+    assert "class TrafficLight" not in (APP / "lifecycle/domain/project.py").read_text()
+    assert sum("def consumption_traffic_light(" in p.read_text() for p in APP.rglob("*.py")) == 1
+    assert "def phase_clock_joins(" in (APP / "timing/infrastructure/phase_clock.py").read_text()
+
+    adapters = (
+        APP / "portfolio/infrastructure/postgres_projects.py",
+        APP / "opportunity/infrastructure/postgres_project_sheets.py",
+    )
+    for adapter in adapters:
+        assert "backend.app.timing.infrastructure.phase_clock" in _imports(adapter), adapter.name
+
+
+def test_the_traffic_light_rule_is_pure_python():
+    """RGB-11 (slice C): the rule imports only the standard library and the timing domain."""
+    stdlib = {"__future__", "dataclasses", "datetime", "decimal", "enum", "fractions", "typing"}
+    violations = [
+        name
+        for name in _imports(APP / "timing/domain/traffic_light.py")
+        if name.split(".")[0] not in stdlib and not name.startswith("backend.app.timing.domain")
+    ]
+
+    assert violations == []

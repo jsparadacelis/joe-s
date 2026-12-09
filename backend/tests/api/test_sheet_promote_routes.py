@@ -15,7 +15,7 @@ Names fixed here for the Developer:
 import json
 from contextlib import contextmanager
 from dataclasses import asdict, replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from unittest.mock import create_autospec
 
 import pytest
@@ -57,7 +57,6 @@ def a_sheet():
             client="Client (sample)",
             location="Town (sample)",
             project_type=ProjectType.INDUSTRIAL,
-            traffic_light=None,
         ),
         plan=ConfirmedPlan(
             project_code=CODE,
@@ -68,6 +67,7 @@ def a_sheet():
             confirmed_at=datetime(2026, 10, 24, 10, 0, tzinfo=timezone.utc),
         ),
         manual={"sponsor": "Sponsor (sample)"},
+        as_of=date(2026, 10, 24),
     )
     return replace(sheet, phase=2, frozen_version=1, permissions=SheetPermissions(False, False))
 

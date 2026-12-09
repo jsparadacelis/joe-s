@@ -54,7 +54,8 @@ def test_maps_every_column(url):
 
     assert record.current_phase == 3
     assert record.paused is True
-    assert record.traffic_light == "red"
+    # RGB-11 (C): the stored column is no longer read; the light is calculated from `clock`.
+    assert not hasattr(record, "traffic_light")
     assert record.next_milestone == "Review (sample)"
     assert record.responsible_id == "Owner (sample)"
     assert record.updated_at == datetime(2026, 10, 1, 10, 0, tzinfo=timezone.utc)
@@ -269,3 +270,90 @@ def test_maps_the_date_of_the_next_milestone(url):
 
     assert dated.next_milestone_on == date(2026, 10, 30)
     assert undated.next_milestone_on is None
+
+
+# ---- RGB-11 (slice C): the clock of the current phase, in the same single query ----
+
+
+def _start_clock(admin, code, phase, entered_at, study=STUDY_A, weeks=(2, 3, 5, 6, 8, 36, 4)):
+    admin.execute(
+        "INSERT INTO project_plans (study_id, project_id, project_type, scale, weeks, "
+        "confirmed_by) SELECT study_id, id, 'industrial', 'medium', %s, 'user-1' "
+        "FROM projects WHERE code = %s AND study_id = %s",
+        (list(weeks), code, study),
+    )
+    admin.execute(
+        "INSERT INTO promotions (study_id, project_id, action, from_phase, to_phase, user_id, "
+        "outcome, created_at) SELECT study_id, id, 'promote', %s, %s, 'user-1', 'ok', %s "
+        "FROM projects WHERE code = %s AND study_id = %s",
+        (phase - 1, phase, entered_at, code, study),
+    )
+
+
+class _CountingConnection:
+    def __init__(self, conn):
+        self._conn = conn
+        self.statements = []
+
+    def execute(self, query, *args, **kwargs):
+        self.statements.append(query)
+        return self._conn.execute(query, *args, **kwargs)
+
+
+def test_a_project_with_plan_and_entry_carries_its_clock_with_the_pauses_of_the_phase(url):
+    entered = datetime(2026, 10, 2, 9, 0, tzinfo=timezone.utc)
+    with psycopg.connect(url, autocommit=True) as admin:
+        _start_clock(admin, "PRY-2026-002", 3, entered)
+        _open_pause(admin, "client_wait", "2026-10-20")  # opened in phase 3, the current one
+
+    with study_transaction(url, a_context(STUDY_A)) as conn:
+        record = PostgresProjects(conn).find("PRY-2026-002")
+
+    assert record.clock.phase == 3
+    assert record.clock.entered_at == entered
+    assert record.clock.plan_weeks == (2, 3, 5, 6, 8, 36, 4)
+    assert [(p.start, p.end) for p in record.clock.pauses] == [(date(2026, 9, 1), None)]
+
+
+def test_a_project_without_a_plan_or_an_entry_has_no_clock(url):
+    with study_transaction(url, a_context(STUDY_A)) as conn:
+        records = {r.code: r for r in PostgresProjects(conn).list_projects()}
+
+    assert records["PRY-2026-002"].clock is None  # phase 3 but never started through a plan
+    assert records["PRY-2026-001"].clock is None  # an opportunity
+
+
+def test_list_and_find_agree_on_the_clock(url):
+    with psycopg.connect(url, autocommit=True) as admin:
+        _start_clock(admin, "PRY-2026-002", 3, datetime(2026, 10, 2, 9, 0, tzinfo=timezone.utc))
+
+    with study_transaction(url, a_context(STUDY_A)) as conn:
+        reader = PostgresProjects(conn)
+        listed = {r.code: r for r in reader.list_projects()}["PRY-2026-002"]
+        found = reader.find("PRY-2026-002")
+
+    assert listed.clock == found.clock and listed.clock is not None
+
+
+def test_the_whole_portfolio_with_its_clocks_is_one_query(url):
+    with psycopg.connect(url, autocommit=True) as admin:
+        _start_clock(admin, "PRY-2026-002", 3, datetime(2026, 10, 2, 9, 0, tzinfo=timezone.utc))
+        _add_project(admin, "PRY-2026-003", 1)
+        _start_clock(admin, "PRY-2026-003", 1, datetime(2026, 10, 3, 9, 0, tzinfo=timezone.utc))
+
+    with study_transaction(url, a_context(STUDY_A)) as conn:
+        counting = _CountingConnection(conn)
+        records = PostgresProjects(counting).list_projects()
+
+    assert len(records) == 3
+    assert len(counting.statements) == 1
+
+
+def test_another_studio_does_not_see_the_plan_or_the_entry_of_a_project(url):
+    with psycopg.connect(url, autocommit=True) as admin:
+        _start_clock(admin, "PRY-2026-002", 3, datetime(2026, 10, 2, 9, 0, tzinfo=timezone.utc))
+
+    with study_transaction(url, a_context(STUDY_B)) as conn:
+        records = PostgresProjects(conn).list_projects()
+
+    assert [r.clock for r in records] == [None]

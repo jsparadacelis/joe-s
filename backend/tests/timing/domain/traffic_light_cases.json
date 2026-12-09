@@ -1,0 +1,176 @@
+[
+  {
+    "name": "plan 5: 3 activas = 60 %",
+    "active": 3,
+    "plan": 5,
+    "expected": "green"
+  },
+  {
+    "name": "plan 5: 4 activas = 80 % exacto",
+    "active": 4,
+    "plan": 5,
+    "expected": "amber"
+  },
+  {
+    "name": "plan 5: 5 activas = 100 % (igual al plan)",
+    "active": 5,
+    "plan": 5,
+    "expected": "amber"
+  },
+  {
+    "name": "plan 5: 6 activas = 120 %",
+    "active": 6,
+    "plan": 5,
+    "expected": "red"
+  },
+  {
+    "name": "plan 10: 7 activas = 70 %",
+    "active": 7,
+    "plan": 10,
+    "expected": "green"
+  },
+  {
+    "name": "plan 10: 8 activas = 80 % exacto",
+    "active": 8,
+    "plan": 10,
+    "expected": "amber"
+  },
+  {
+    "name": "plan 10: 9 activas = 90 %",
+    "active": 9,
+    "plan": 10,
+    "expected": "amber"
+  },
+  {
+    "name": "plan 10: 10 activas = 100 %",
+    "active": 10,
+    "plan": 10,
+    "expected": "amber"
+  },
+  {
+    "name": "plan 10: 11 activas = 110 %",
+    "active": 11,
+    "plan": 10,
+    "expected": "red"
+  },
+  {
+    "name": "plan 36: 28 activas = 77,8 %",
+    "active": 28,
+    "plan": 36,
+    "expected": "green"
+  },
+  {
+    "name": "plan 36: 29 activas = 80,6 %",
+    "active": 29,
+    "plan": 36,
+    "expected": "amber"
+  },
+  {
+    "name": "plan 36: 35 activas = 97 %",
+    "active": 35,
+    "plan": 36,
+    "expected": "amber"
+  },
+  {
+    "name": "plan 36: 36 activas = 100 %",
+    "active": 36,
+    "plan": 36,
+    "expected": "amber"
+  },
+  {
+    "name": "plan 36: 37 activas = 102,8 %",
+    "active": 37,
+    "plan": 36,
+    "expected": "red"
+  },
+  {
+    "name": "plan 3: 2 activas = 66,7 %",
+    "active": 2,
+    "plan": 3,
+    "expected": "green"
+  },
+  {
+    "name": "plan 2: 1 activa = 50 %",
+    "active": 1,
+    "plan": 2,
+    "expected": "green"
+  },
+  {
+    "name": "plan 2: 2 activas = 100 %",
+    "active": 2,
+    "plan": 2,
+    "expected": "amber"
+  },
+  {
+    "name": "plan 2: 3 activas = 150 %",
+    "active": 3,
+    "plan": 2,
+    "expected": "red"
+  },
+  {
+    "name": "future phase: 0 active with plan",
+    "active": 0,
+    "plan": 6,
+    "expected": "green"
+  },
+  {
+    "name": "plan 0 sin activas",
+    "active": 0,
+    "plan": 0,
+    "expected": "green"
+  },
+  {
+    "name": "plan 0 con activas",
+    "active": 3,
+    "plan": 0,
+    "expected": "green"
+  },
+  {
+    "name": "plan negativo",
+    "active": 2,
+    "plan": -1,
+    "expected": "green"
+  },
+  {
+    "name": "plan 100: 79 activas = 79 %",
+    "active": 79,
+    "plan": 100,
+    "expected": "green"
+  },
+  {
+    "name": "plan 100: 80 activas = 80 %",
+    "active": 80,
+    "plan": 100,
+    "expected": "amber"
+  },
+  {
+    "name": "plan 100: 99 activas = 99 %",
+    "active": 99,
+    "plan": 100,
+    "expected": "amber"
+  },
+  {
+    "name": "plan 100: 100 activas = 100 %",
+    "active": 100,
+    "plan": 100,
+    "expected": "amber"
+  },
+  {
+    "name": "plan 100: 101 activas = 101 %",
+    "active": 101,
+    "plan": 100,
+    "expected": "red"
+  },
+  {
+    "name": "plan 500: 501 activas = 100,2 % (redondea a 100 pero supera el plan)",
+    "active": 501,
+    "plan": 500,
+    "expected": "red"
+  },
+  {
+    "name": "plan 250: 199 activas = 79,6 % (redondea a 80 pero sigue en verde)",
+    "active": 199,
+    "plan": 250,
+    "expected": "green"
+  }
+]

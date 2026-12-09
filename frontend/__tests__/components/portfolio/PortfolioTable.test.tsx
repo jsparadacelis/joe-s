@@ -272,10 +272,32 @@ describe("PortfolioTable phase weeks (RGB-23)", () => {
     expect(classes.match(/\bbg-(ok|warn|bad|off)\b/g)).toEqual([token]);
   });
 
-  it("the colour comes from the consumption, not from the row status chip", () => {
-    // Inconsistent on purpose: the bar must follow consumptionTrafficLight(active, plan).
-    render(<PortfolioTable rows={[makeRow({ status: "green", phaseWeeks: { active: 9, planned: 8 } })]} />);
+  it("the colour is the traffic light the API calculated, not a local rule on the weeks", () => {
+    // RGB-11 (slice C): the front no longer decides. 9 of 8 weeks would be red with the old local
+    // rule; the API says green, so the bar is green.
+    render(<PortfolioTable rows={[makeRow({ status: "green", trafficLight: "green", phaseWeeks: { active: 9, planned: 8 } })]} />);
+    expect(fill(barOf("PRY-EJ-901"))).toHaveClass("bg-ok");
+    expect(fill(barOf("PRY-EJ-901"))).not.toHaveClass("bg-bad");
+  });
+
+  it("1.6 of 2 weeks (80 %) is green when the server's exact days say green", () => {
+    // 11 days of a 2-week plan: shown as 1.6 / 2 and 80 %, but 78.6 % exactly.
+    render(<PortfolioTable rows={[makeRow({ status: "green", trafficLight: "green", phaseWeeks: { active: 1.6, planned: 2 } })]} />);
+    const bar = barOf("PRY-EJ-901");
+    expect(bar).toHaveAttribute("aria-valuenow", "80");
+    expect(fill(bar)).toHaveClass("bg-ok");
+  });
+
+  it("the colour follows the API light even if it disagrees with the status chip", () => {
+    render(<PortfolioTable rows={[makeRow({ status: "green", trafficLight: "red", phaseWeeks: { active: 1, planned: 8 } })]} />);
     expect(fill(barOf("PRY-EJ-901"))).toHaveClass("bg-bad");
+  });
+
+  it("without a traffic light the bar is neutral, never coloured as progress", () => {
+    render(<PortfolioTable rows={[makeRow({ status: "unknown", trafficLight: null, phaseWeeks: { active: 4, planned: 5 } })]} />);
+    const classes = fill(barOf("PRY-EJ-901")).className;
+    expect(classes).toContain("bg-off");
+    expect(classes).not.toMatch(/\bbg-(ok|warn|bad)\b/);
   });
 
   it("the information is also text, not only colour: weeks text and percent in the name", () => {

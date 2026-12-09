@@ -12,7 +12,7 @@ import {
   type PortfolioRow,
   type PortfolioStatus,
 } from "@/lib/portfolio";
-import { TRAFFIC_LIGHT_LABEL, consumptionPercent, consumptionTrafficLight } from "@/lib/timing";
+import { TRAFFIC_LIGHT_LABEL, consumptionPercent } from "@/lib/timing";
 import { SAMPLE_AS_OF, SAMPLE_ROWS, apiProject, requestReturning, toApiPortfolio } from "../helpers/portfolio-sample";
 
 const TODAY = "2026-10-24";
@@ -38,8 +38,12 @@ function row(extra: Partial<PortfolioRow> = {}): PortfolioRow {
     pause: null,
     // RGB-8: whether the project meets the activation criteria; set by the API.
     active: true,
-    // RGB-11 (slice A): the stored light, kept while paused; by default the light of the status.
-    trafficLight: lightOf(extra.status ?? "green"),
+    // RGB-11 (slice A): the light, kept while paused; by default the light of the status.
+    // RGB-11 (slice C): `phaseWeeks` != null => `trafficLight` != null (the API sends them together).
+    trafficLight:
+      ("phaseWeeks" in extra ? extra.phaseWeeks : extra.status === "no-plan" ? null : {}) === null
+        ? null
+        : (lightOf(extra.status ?? "green") ?? "green"),
     ...extra,
   };
 }
@@ -420,11 +424,17 @@ describe("sample fixtures", () => {
   });
 });
 
+// RGB-11 (slice C): the colour is the light the API calculated; the front never decides it again.
 describe("phaseWeeksProgress", () => {
-  const weeks = (active: number, planned: number) => row({ phaseWeeks: { active, planned } });
+  const weeks = (active: number, planned: number, trafficLight: PortfolioRow["trafficLight"] = "green") =>
+    row({ phaseWeeks: { active, planned }, trafficLight });
 
   it("returns null when the row has no phase weeks (opportunity)", () => {
-    expect(phaseWeeksProgress(row({ status: "no-plan", phase: 0 }))).toBeNull();
+    expect(phaseWeeksProgress(row({ status: "no-plan", phase: 0, trafficLight: null }))).toBeNull();
+  });
+
+  it("returns null without a light (the invariant is weeks and light null together)", () => {
+    expect(phaseWeeksProgress(row({ phaseWeeks: { active: 1, planned: 5 }, trafficLight: null }))).toBeNull();
   });
 
   it.each([
@@ -432,33 +442,36 @@ describe("phaseWeeksProgress", () => {
     [3, 5, 60, "green"],
     [4, 5, 80, "amber"],
     [5, 6, 83, "amber"],
-    [5, 5, 100, "amber"],
     [9, 8, 113, "red"],
     [0, 4, 0, "green"],
-  ] as const)("%i of %i weeks -> %i %% and %s", (active, planned, percent, trafficLight) => {
-    expect(phaseWeeksProgress(weeks(active, planned))).toEqual({ percent, trafficLight });
+  ] as const)("%i of %i weeks -> %i %% and the API light %s", (active, planned, percent, trafficLight) => {
+    expect(phaseWeeksProgress(weeks(active, planned, trafficLight))).toEqual({ percent, trafficLight });
   });
 
-  it("is exactly consumptionPercent and consumptionTrafficLight (single source of truth)", () => {
+  it("takes the colour from the API even when the local rule would say another one", () => {
+    // 1.6 of 2 weeks is 80 % (the old local rule: amber) but the server's exact days say green.
+    expect(phaseWeeksProgress(weeks(1.6, 2, "green"))).toEqual({ percent: 80, trafficLight: "green" });
+    // 4 of 5 is amber locally; the API says red and wins.
+    expect(phaseWeeksProgress(weeks(4, 5, "red"))?.trafficLight).toBe("red");
+  });
+
+  it("the percent is still consumptionPercent", () => {
     for (const [active, planned] of [[1, 3], [4, 5], [30, 36], [9, 8], [0, 2]]) {
-      expect(phaseWeeksProgress(weeks(active, planned))).toEqual({
-        percent: consumptionPercent(active, planned),
-        trafficLight: consumptionTrafficLight(active, planned),
-      });
+      expect(phaseWeeksProgress(weeks(active, planned))?.percent).toBe(consumptionPercent(active, planned));
     }
   });
 
-  it("does not depend on the row status: a paused row still reports its frozen weeks", () => {
-    const paused = row({ status: "paused", phaseWeeks: { active: 30, planned: 36 } });
+  it("does not depend on the row status: a paused row still reports its frozen weeks and light", () => {
+    const paused = row({ status: "paused", phaseWeeks: { active: 30, planned: 36 }, trafficLight: "amber" });
     expect(phaseWeeksProgress(paused)).toEqual({ percent: 83, trafficLight: "amber" });
   });
 
   it("the percent is not capped at 100", () => {
-    expect(phaseWeeksProgress(weeks(12, 8))?.percent).toBe(150);
+    expect(phaseWeeksProgress(weeks(12, 8, "red"))?.percent).toBe(150);
   });
 
   it("does not mutate the row", () => {
-    const r = weeks(4, 5);
+    const r = weeks(4, 5, "amber");
     const copy = JSON.parse(JSON.stringify(r));
     phaseWeeksProgress(r);
     expect(r).toEqual(copy);
@@ -508,5 +521,19 @@ describe("«En riesgo» by traffic light (RGB-11 slice A)", () => {
       requestReturning({ as_of: TODAY, projects: [old("amber"), old("paused"), old("no_plan")] }),
     );
     expect(result.rows.map((r) => r.trafficLight)).toEqual(["amber", null, null]);
+  });
+});
+
+// RGB-11 (slice C): the API sends the weeks and the light together, so the fixtures must too.
+describe("fixtures keep the invariant «weeks and light are null together»", () => {
+  it.each([
+    ["SAMPLE_ROWS", SAMPLE_ROWS],
+    ["row() builder", [row(), row({ status: "paused" }), row({ status: "no-plan", phase: 0 }), row({ status: "amber" })]],
+  ] as const)("%s", (_name, rows) => {
+    for (const r of rows) expect(r.phaseWeeks === null).toBe(r.trafficLight === null);
+  });
+
+  it("toApiPortfolio sends phase_weeks and traffic_light together", () => {
+    for (const p of toApiPortfolio(SAMPLE_ROWS).projects) expect(p.phase_weeks === null).toBe(p.traffic_light === null);
   });
 });

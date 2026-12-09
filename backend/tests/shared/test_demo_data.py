@@ -1,10 +1,12 @@
 """The demo data is fictitious by construction: checked without a database."""
 
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from backend.app.external_data.domain.cadastral_reference import validate_cadastral_reference
+from backend.app.opportunity.domain.plan import ProjectType, Scale, make_plan
 from backend.app.opportunity.domain.scoring import validate_ratings
 from backend.app.shared.config import Settings
 from backend.app.shared.demo_data import (
@@ -22,6 +24,8 @@ from backend.app.shared.demo_data import (
 from backend.app.study.domain.context import Qualification, Role
 from backend.app.technical_data.domain.catalog import definition_of
 from backend.app.technical_data.domain.values import normalize_value
+from backend.app.timing.domain.time_tracking import PauseReason, PauseSpan
+from backend.app.timing.domain.traffic_light import PhaseClock, phase_consumption
 
 
 class TestStudy:
@@ -102,6 +106,66 @@ class TestProjects:
 
     def test_every_project_from_phase_two_has_a_cadastral_reference(self):
         assert all(p.cadastral_index is not None for p in PROJECTS if p.target_phase >= 1)
+
+
+# The seed opens the pauses with these (see `_pause` in seed_demo): days since they started.
+PAUSE_STARTED_DAYS_AGO = {"overdue": 40, "active": 5}
+SEED_NOW = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
+
+
+def seeded_light(project):
+    """The light the portfolio will calculate for the project, from the clock the seed sets."""
+    plan = make_plan(ProjectType(project.project_type), Scale(project.scale)).weeks
+    pauses = ()
+    if project.pause is not None:
+        started = SEED_NOW.date() - timedelta(days=PAUSE_STARTED_DAYS_AGO[project.pause])
+        pauses = (PauseSpan(started, None, PauseReason.OTHER),)
+    clock = PhaseClock(
+        project.target_phase, SEED_NOW - timedelta(days=project.days_in_phase), plan, pauses
+    )
+    return phase_consumption(clock, SEED_NOW.date())
+
+
+class TestExpectedTrafficLight:
+    """RGB-11 (C): `traffic_light` is the EXPECTED light; the portfolio calculates the real one
+    from `days_in_phase`, the plan and the pauses, and this checks they agree."""
+
+    def test_phase_zero_projects_have_no_days_in_phase(self):
+        assert all(not p.days_in_phase for p in PROJECTS if p.target_phase == 0)
+
+    def test_every_started_project_says_how_long_it_has_been_in_its_phase(self):
+        assert all(p.days_in_phase and p.days_in_phase > 0 for p in PROJECTS if p.target_phase >= 1)
+
+    @pytest.mark.parametrize(
+        "project", [p for p in PROJECTS if p.target_phase >= 1], ids=lambda p: p.name
+    )
+    def test_the_expected_light_is_what_the_clock_calculates(self, project):
+        consumption = seeded_light(project)
+
+        assert consumption is not None
+        assert consumption.traffic_light.value == project.traffic_light
+
+    @pytest.mark.parametrize(
+        "project", [p for p in PROJECTS if p.pause is not None], ids=lambda p: p.name
+    )
+    def test_a_pause_starts_after_the_project_entered_the_phase(self, project):
+        assert project.days_in_phase > PAUSE_STARTED_DAYS_AGO[project.pause]
+
+    def test_the_mix_is_two_green_one_amber_one_red_and_two_paused(self):
+        started = [p for p in PROJECTS if p.target_phase >= 1]
+
+        assert Counter((p.traffic_light, p.pause is not None) for p in started) == {
+            ("green", False): 2,
+            ("amber", False): 1,
+            ("red", False): 1,
+            ("amber", True): 1,
+            ("red", True): 1,
+        }
+
+    def test_four_projects_are_at_risk_counting_the_paused_ones(self):
+        at_risk = [p for p in PROJECTS if p.traffic_light in ("amber", "red")]
+
+        assert len(at_risk) == 4
 
 
 class TestCadastralReferences:

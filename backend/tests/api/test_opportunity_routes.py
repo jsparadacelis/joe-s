@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from datetime import date
+from decimal import Decimal
 from unittest.mock import create_autospec
 
 import psycopg
@@ -25,6 +26,7 @@ from backend.app.portfolio.application.queries import (
     Portfolio,
     PortfolioEntry,
     PortfolioPause,
+    PortfolioPhaseWeeks,
     PortfolioQueries,
     ProjectSummary,
 )
@@ -166,6 +168,7 @@ class TestPortfolio:
                     days_since_update=0,
                     active=True,
                     traffic_light="green",
+                    phase_weeks=PortfolioPhaseWeeks(active=Decimal("1.4"), planned=5),
                 ),
             ],
         )
@@ -201,13 +204,66 @@ class TestPortfolio:
                     "owner_name": None,
                     "blocker": None,
                     "days_since_update": 0,
-                    "phase_weeks": None,
+                    "phase_weeks": {"active": 1.4, "planned": 5},
                     "active": True,
                     "pause": None,
                     "traffic_light": "green",
                 },
             ],
         }
+
+    def test_phase_weeks_carry_one_decimal_as_a_number_and_the_plan_as_an_integer(
+        self, client, queries
+    ):
+        """RGB-11 (C): `active` is the clock's weeks with one decimal; never text, never capped."""
+        queries.portfolio.return_value = Portfolio(
+            as_of=date(2026, 10, 24),
+            entries=[
+                PortfolioEntry(
+                    code="PRY-2026-002",
+                    name="Other (sample)",
+                    phase=1,
+                    status="red",
+                    next_milestone=None,
+                    owner_id=None,
+                    days_since_update=0,
+                    traffic_light="red",
+                    phase_weeks=PortfolioPhaseWeeks(active=Decimal("12.0"), planned=2),
+                ),
+            ],
+        )
+
+        (entry,) = client.get("/api/portfolio").json()["projects"]
+
+        assert entry["phase_weeks"] == {"active": 12.0, "planned": 2}
+        assert type(entry["phase_weeks"]["active"]) in (int, float)
+        assert type(entry["phase_weeks"]["planned"]) is int
+
+    def test_weeks_and_light_are_null_together(self, client, queries):
+        """RGB-11 (C): an opportunity and a started project without a plan have neither."""
+        no_calculation = {"next_milestone": None, "owner_id": None, "days_since_update": 0}
+        queries.portfolio.return_value = Portfolio(
+            as_of=date(2026, 10, 24),
+            entries=[
+                PortfolioEntry("PRY-2026-001", "A (sample)", 0, "no_plan", **no_calculation),
+                PortfolioEntry("PRY-2026-002", "B (sample)", 2, "unknown", **no_calculation),
+                PortfolioEntry(
+                    "PRY-2026-003",
+                    "C (sample)",
+                    2,
+                    "green",
+                    **no_calculation,
+                    traffic_light="green",
+                    phase_weeks=PortfolioPhaseWeeks(Decimal("0.4"), 3),
+                ),
+            ],
+        )
+
+        projects = client.get("/api/portfolio").json()["projects"]
+
+        assert [(p["phase_weeks"], p["traffic_light"]) for p in projects[:2]] == [(None, None)] * 2
+        assert projects[1]["status"] == "unknown"
+        assert all((p["phase_weeks"] is None) == (p["traffic_light"] is None) for p in projects)
 
     def test_the_next_milestone_carries_its_date(self, client, queries):
         """RGB-11 (B): `date` is the project's `next_milestone_on`, as an ISO date."""
@@ -251,6 +307,7 @@ class TestPortfolio:
                         days_overdue=4,
                     ),
                     traffic_light="red",
+                    phase_weeks=PortfolioPhaseWeeks(active=Decimal("6.3"), planned=5),
                 )
             ],
         )
@@ -259,6 +316,7 @@ class TestPortfolio:
 
         assert project["status"] == "paused"
         assert project["traffic_light"] == "red"
+        assert project["phase_weeks"] == {"active": 6.3, "planned": 5}
         assert project["pause"] == {
             "reason": "authority_wait",
             "expected_resumption": "2026-10-20",

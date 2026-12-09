@@ -2,9 +2,11 @@
 
 Names fixed here for the Developer (backend/app/opportunity/domain/project_sheet.py):
 - SheetProject(id, code, current_phase, name, client, location, project_type: ProjectType,
-  traffic_light: str | None): the project data the sheet is prefilled from.
+  next_milestone=None, next_milestone_on=None, clock: PhaseClock | None = None): the project data
+  the sheet is prefilled from. RGB-11 (C): it no longer carries a stored `traffic_light`; the
+  AUTO field is calculated from the clock of the current phase.
 - build_sheet(*, project: SheetProject, plan: ConfirmedPlan | None, manual: Mapping[str, Any]
-  | None) -> ProjectSheet. `manual` maps a manual field name to its stored value (flat).
+  | None, as_of: date) -> ProjectSheet. `manual` maps a manual field name to its stored value (flat).
 - ProjectSheet(code, phase, completion: Completion(filled, required, percent),
   blocks: tuple[SheetBlock]); SheetBlock(block, filled, required, complete,
   fields: tuple[SheetField]); SheetField(field, required, value, source). All frozen
@@ -18,7 +20,7 @@ Names fixed here for the Developer (backend/app/opportunity/domain/project_sheet
 """
 
 from dataclasses import FrozenInstanceError
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -33,6 +35,8 @@ from backend.app.opportunity.domain.project_sheet import (
     build_sheet,
     completion_percent,
 )
+from backend.app.timing.domain.time_tracking import PauseReason, PauseSpan
+from backend.app.timing.domain.traffic_light import PhaseClock
 
 CODE = "PRY-2026-001"
 WEEKS = (2, 2, 4, 5, 8, 40, 4)
@@ -52,7 +56,16 @@ MANUAL_FIELDS = {
 }
 
 
-def a_project(traffic_light="green", next_milestone=None, next_milestone_on=None):
+AS_OF = date(2026, 10, 24)
+
+
+def a_clock(days_in_phase=3, pauses=(), phase=1, plan=WEEKS):
+    """The clock of a project that entered its phase `days_in_phase` days before AS_OF."""
+    entered = datetime(2026, 10, 24, 9, 0, tzinfo=timezone.utc) - timedelta(days=days_in_phase)
+    return PhaseClock(phase=phase, entered_at=entered, plan_weeks=plan, pauses=tuple(pauses))
+
+
+def a_project(clock=None, next_milestone=None, next_milestone_on=None):
     return SheetProject(
         id="project-1",
         code=CODE,
@@ -61,9 +74,9 @@ def a_project(traffic_light="green", next_milestone=None, next_milestone_on=None
         client="Client (sample)",
         location="Town (sample)",
         project_type=ProjectType.INDUSTRIAL,
-        traffic_light=traffic_light,
         next_milestone=next_milestone,
         next_milestone_on=next_milestone_on,
+        clock=clock,
     )
 
 
@@ -83,11 +96,12 @@ def a_plan():
     )
 
 
-def sheet(manual=None, plan="default", project=None):
+def sheet(manual=None, plan="default", project=None, as_of=AS_OF):
     return build_sheet(
         project=project or a_project(),
         plan=a_plan() if plan == "default" else plan,
         manual=manual,
+        as_of=as_of,
     )
 
 
@@ -202,19 +216,59 @@ class TestPrefilledValues:
         assert field(result, "timing", "confirmed_plan").value is None
         assert block(result, "timing").filled == 0
 
-    def test_traffic_light_comes_from_the_project(self):
-        assert field(sheet(project=a_project("amber")), "status", "traffic_light").value == "amber"
+    def test_the_traffic_light_is_calculated_from_the_clock_of_the_project(self):
+        """RGB-11 (C): 12 days of a 2-week plan is 85.7 %: amber."""
+        result = sheet(project=a_project(a_clock(12)))
 
-    def test_without_traffic_light_the_status_block_is_still_complete(self):
-        # A freshly promoted project always has an empty traffic light (time tracking computes
-        # it later), so requiring it would make the sheet impossible to complete.
+        assert field(result, "status", "traffic_light").value == "amber"
+        assert type(field(result, "status", "traffic_light").value) is str  # JSON-ready
+
+    @pytest.mark.parametrize(
+        ("days", "light"), [(3, "green"), (11, "green"), (12, "amber"), (14, "amber"), (15, "red")]
+    )
+    def test_the_light_is_decided_with_the_exact_days_of_the_phase_plan(self, days, light):
+        result = sheet(project=a_project(a_clock(days)))
+
+        assert field(result, "status", "traffic_light").value == light
+
+    def test_the_light_moves_with_the_reference_date(self):
+        project = a_project(a_clock(3))
+
+        today = sheet(project=project, as_of=AS_OF)
+        later = sheet(project=project, as_of=AS_OF + timedelta(days=12))
+
+        assert field(today, "status", "traffic_light").value == "green"
+        assert field(later, "status", "traffic_light").value == "red"
+
+    def test_a_paused_project_keeps_the_light_of_its_frozen_weeks(self):
+        pause = PauseSpan(AS_OF - timedelta(days=2), None, PauseReason.CLIENT_WAIT)
+
+        result = sheet(project=a_project(a_clock(14, pauses=[pause])))
+
+        assert field(result, "status", "traffic_light").value == "amber"  # 12 active days
+
+    def test_without_a_clock_the_traffic_light_is_empty_and_the_status_block_complete(self):
+        # A project without a plan for its phase has nothing to calculate; requiring the light
+        # would make the sheet impossible to complete.
         result = sheet(project=a_project(None))
 
         assert field(result, "status", "traffic_light").value is None
         assert field(result, "status", "traffic_light").required is False
+        assert field(result, "status", "traffic_light").source == "auto"
         assert block(result, "status").filled == 0
         assert block(result, "status").required == 0
         assert block(result, "status").complete is True
+
+    def test_incoherent_clock_data_leaves_the_light_empty_instead_of_failing(self):
+        result = sheet(project=a_project(a_clock(-5)))  # entered after the reference date
+
+        assert field(result, "status", "traffic_light").value is None
+
+    def test_the_light_never_counts_towards_completion(self):
+        with_light = sheet(MANUAL_FIELDS, project=a_project(a_clock(3)))
+        without = sheet(MANUAL_FIELDS, project=a_project(None))
+
+        assert with_light.completion == without.completion
 
     def test_the_next_milestone_comes_from_the_project(self):
         result = sheet(project=with_milestone())
@@ -239,7 +293,7 @@ class TestPrefilledValues:
         assert block(result, "timing").complete is False
 
     def test_code_is_always_filled(self):
-        result = sheet(plan=None, project=a_project(None))
+        result = sheet(plan=None, project=a_project())
 
         assert field(result, "identification", "code").value == CODE
 
@@ -252,7 +306,10 @@ class TestPrefilledValues:
                     assert f.value == MANUAL_FIELDS[f.field], f.field
 
     def test_manual_values_never_override_prefilled_ones(self):
-        result = sheet({"client": "Other", "code": "X", "traffic_light": "red", "scale": "large"})
+        result = sheet(
+            {"client": "Other", "code": "X", "traffic_light": "red", "scale": "large"},
+            project=a_project(a_clock(3)),
+        )
 
         assert field(result, "identification", "client").value == "Client (sample)"
         assert field(result, "identification", "code").value == CODE

@@ -10,8 +10,8 @@ from backend.app.portfolio.domain.project import (
     is_active,
     last_update,
     status_of,
-    traffic_light_of,
 )
+from backend.app.timing.domain.traffic_light import TrafficLight
 
 NOW = datetime(2026, 10, 24, 15, 0, tzinfo=timezone.utc)
 
@@ -22,7 +22,6 @@ def a_record(**overrides):
         "name": "House (sample)",
         "current_phase": 2,
         "paused": False,
-        "traffic_light": None,
         "next_milestone": None,
         "responsible_id": None,
         "updated_at": NOW,
@@ -32,21 +31,29 @@ def a_record(**overrides):
 
 
 class TestStatus:
+    """RGB-11 (C): the light is the calculated one (a second argument), not a stored column."""
+
     def test_phase_zero_is_no_plan(self):
-        assert status_of(a_record(current_phase=0)) == "no_plan"
+        assert status_of(a_record(current_phase=0), None) == "no_plan"
 
     def test_phase_zero_wins_over_pause_and_traffic_light(self):
-        assert status_of(a_record(current_phase=0, paused=True, traffic_light="red")) == "no_plan"
+        assert status_of(a_record(current_phase=0, paused=True), TrafficLight.RED) == "no_plan"
 
     def test_paused_wins_over_traffic_light(self):
-        assert status_of(a_record(paused=True, traffic_light="green")) == "paused"
+        assert status_of(a_record(paused=True), TrafficLight.GREEN) == "paused"
 
-    @pytest.mark.parametrize("light", ["green", "amber", "red"])
+    @pytest.mark.parametrize("light", list(TrafficLight))
     def test_traffic_light_is_the_status(self, light):
-        assert status_of(a_record(traffic_light=light)) == light
+        assert status_of(a_record(), light) == light.value
 
-    def test_otherwise_unknown(self):
-        assert status_of(a_record()) == "unknown"
+    def test_the_status_is_plain_text(self):
+        assert type(status_of(a_record(), TrafficLight.AMBER)) is str
+
+    def test_a_started_project_without_a_calculated_light_is_unknown(self):
+        assert status_of(a_record(), None) == "unknown"
+
+    def test_a_paused_project_without_a_calculated_light_is_still_paused(self):
+        assert status_of(a_record(paused=True), None) == "paused"
 
 
 class TestIsActive:
@@ -56,8 +63,8 @@ class TestIsActive:
                 current_phase=2,
                 responsible_id="Owner (sample)",
                 next_milestone="Review (sample)",
-                traffic_light="green",
-            )
+            ),
+            TrafficLight.GREEN,
         )
 
     def test_phase_zero_is_an_opportunity_and_never_active(self):
@@ -66,19 +73,19 @@ class TestIsActive:
                 current_phase=0,
                 responsible_id="Owner (sample)",
                 next_milestone="Review (sample)",
-                traffic_light="green",
-            )
+            ),
+            TrafficLight.GREEN,
         )
 
-    @pytest.mark.parametrize("traffic_light", ["green", "amber", "red"])
-    def test_any_stored_traffic_light_counts(self, traffic_light):
+    @pytest.mark.parametrize("light", list(TrafficLight))
+    def test_any_calculated_traffic_light_counts(self, light):
         assert is_active(
             a_record(
                 current_phase=2,
                 responsible_id="Owner (sample)",
                 next_milestone="Review (sample)",
-                traffic_light=traffic_light,
-            )
+            ),
+            light,
         )
 
     def test_a_paused_project_remains_active_with_the_same_data(self):
@@ -88,8 +95,19 @@ class TestIsActive:
                 paused=True,
                 responsible_id="Owner (sample)",
                 next_milestone="Review (sample)",
-                traffic_light="red",
-            )
+            ),
+            TrafficLight.RED,
+        )
+
+    def test_without_a_calculated_traffic_light_it_is_not_active(self):
+        """No plan for the current phase, nothing to calculate: the project is not active."""
+        assert not is_active(
+            a_record(
+                current_phase=2,
+                responsible_id="Owner (sample)",
+                next_milestone="Review (sample)",
+            ),
+            None,
         )
 
     @pytest.mark.parametrize(
@@ -101,19 +119,25 @@ class TestIsActive:
             {"next_milestone": None},
             {"next_milestone": ""},
             {"next_milestone": "   "},
-            {"traffic_light": None},
         ],
     )
-    def test_missing_responsible_milestone_or_traffic_light_is_not_active(self, overrides):
+    def test_missing_responsible_or_milestone_is_not_active(self, overrides):
         data = {
             "current_phase": 2,
             "responsible_id": "Owner (sample)",
             "next_milestone": "Review (sample)",
-            "traffic_light": "green",
         }
         data.update(overrides)
 
-        assert not is_active(a_record(**data))
+        assert not is_active(a_record(**data), TrafficLight.GREEN)
+
+
+class TestRecord:
+    def test_it_has_no_stored_traffic_light_and_carries_the_phase_clock(self):
+        record = a_record()
+
+        assert not hasattr(record, "traffic_light")
+        assert record.clock is None
 
 
 class TestDaysSince:
@@ -150,21 +174,3 @@ class TestLastUpdate:
         updated = datetime(2026, 10, 1, 9, 0, tzinfo=timezone.utc)
 
         assert last_update(a_record(updated_at=updated)) == updated
-
-
-class TestTrafficLight:
-    """RGB-11 (slice A): the light behind «En riesgo», kept while the project is paused."""
-
-    @pytest.mark.parametrize("light", ["green", "amber", "red"])
-    def test_a_started_project_keeps_its_stored_light(self, light):
-        assert traffic_light_of(a_record(traffic_light=light)) == light
-
-    def test_a_paused_project_keeps_its_light(self):
-        assert traffic_light_of(a_record(paused=True, traffic_light="red")) == "red"
-
-    def test_an_opportunity_has_no_light(self):
-        assert traffic_light_of(a_record(current_phase=0, traffic_light="amber")) is None
-
-    @pytest.mark.parametrize("light", [None, "violet"])
-    def test_without_a_known_light_there_is_none(self, light):
-        assert traffic_light_of(a_record(traffic_light=light)) is None
