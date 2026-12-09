@@ -6,6 +6,7 @@ import {
   TRAFFIC_LIGHT_LABEL,
   consumptionPercent,
   consumptionTrafficLight,
+  formatWeeks,
   type PlannedPhase,
   type TrafficLight,
   type PhaseTiming,
@@ -50,9 +51,9 @@ export type TimingTableProps = {
 export function TimingTable({ phases, currentPhase }: TimingTableProps) {
   const columns: TableColumn<PhaseTiming>[] = [
     { key: "phase", header: "Fase", render: (f) => `${f.phase}. ${PHASES[f.phase].name}` },
-    { key: "plan", header: "Plan", render: (f) => f.plannedWeeks },
-    { key: "active", header: "Activas", render: (f) => f.activeWeeks },
-    { key: "pause", header: "Pausa", render: (f) => f.pausedWeeks },
+    { key: "plan", header: "Plan", render: (f) => formatWeeks(f.plannedWeeks) },
+    { key: "active", header: "Activas", render: (f) => formatWeeks(f.activeWeeks) },
+    { key: "pause", header: "Pausa", render: (f) => formatWeeks(f.pausedWeeks) },
     {
       key: "state",
       header: "Estado",

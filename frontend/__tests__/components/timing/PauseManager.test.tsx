@@ -281,6 +281,66 @@ describe("PauseManager · history", () => {
   });
 });
 
+describe("PauseManager · inside the real timing (RGB-23 B)", () => {
+  function render2(props: { showHistory?: boolean; onChanged?: jest.Mock; pauseAction?: jest.Mock; resumeAction?: jest.Mock }, initial: ProjectPauses) {
+    const user = userEvent.setup();
+    const pauseAction = props.pauseAction ?? jest.fn().mockResolvedValue(ACTIVE);
+    const resumeAction = props.resumeAction ?? jest.fn().mockResolvedValue({ ...ACTIVE, resumedOn: TODAY });
+    render(
+      <PauseManager
+        code="PRY-2026-001"
+        initial={initial}
+        today={TODAY}
+        pauseAction={pauseAction}
+        resumeAction={resumeAction}
+        showHistory={props.showHistory}
+        onChanged={props.onChanged}
+      />,
+    );
+    return { user };
+  }
+
+  it("showHistory={false} hides its own history (the page shows the one of the timing)", () => {
+    render2({ showHistory: false }, { active: ACTIVE, history: [CLOSED] });
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByText("Historial de pausas")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pausa activa" })).toBeInTheDocument();
+  });
+
+  it("the history is shown by default", () => {
+    render2({}, { active: null, history: [CLOSED] });
+    expect(screen.getByRole("table", { name: "Historial de pausas del proyecto" })).toBeInTheDocument();
+  });
+
+  it("calls onChanged once after a pause is saved", async () => {
+    const onChanged = jest.fn();
+    const { user } = render2({ onChanged }, NONE);
+    await openAndFill(user);
+    await user.click(saveButton());
+    await screen.findByRole("heading", { name: "Pausa activa" });
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls onChanged once after resuming", async () => {
+    const onChanged = jest.fn();
+    const { user } = render2({ onChanged }, { active: ACTIVE, history: [] });
+    await user.click(screen.getByRole("button", { name: "Reanudar" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar reanudación" }));
+    await screen.findByRole("button", { name: "Pausar proyecto" });
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not call onChanged when the action fails", async () => {
+    const onChanged = jest.fn();
+    const resumeAction = jest.fn().mockRejectedValue(new ApiError(500, "unexpected_error", "Fallo de prueba."));
+    const { user } = render2({ onChanged, resumeAction }, { active: ACTIVE, history: [] });
+    await user.click(screen.getByRole("button", { name: "Reanudar" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar reanudación" }));
+    await screen.findByText("Fallo de prueba.");
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+});
+
 describe("PauseManager · accessibility", () => {
   it.each([
     ["no pause", NONE],

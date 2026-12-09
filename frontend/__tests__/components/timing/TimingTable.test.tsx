@@ -48,6 +48,14 @@ describe("TimingTable", () => {
     });
   });
 
+  it("RGB-23 (B): real decimal weeks (plan, active, pause) are shown with a decimal comma", () => {
+    render(<TimingTable phases={phases([2.1, 3, 1.4, 0, 0, 0, 0], [0, 1, 0.5, 0, 0, 0, 0])} currentPhase={3} />);
+    const cells = (n: number) => within(row(n)).getAllByRole("cell").map((c) => c.textContent?.trim());
+    expect(cells(1).slice(1, 4)).toEqual(["2", "2,1", "0"]);
+    expect(cells(3).slice(1, 4)).toEqual(["5", "1,4", "0,5"]);
+    expect(row(3)).not.toHaveTextContent(/\d\.\d/);
+  });
+
   it("Estado: Hecha before the current one, Actual on the current one, Pendiente after", () => {
     render(<TimingTable phases={phases()} currentPhase={3} />);
     const states = rows().map((f) => within(f).getAllByRole("cell")[4].textContent?.trim());

@@ -1,10 +1,14 @@
 /**
- * RGB-22 timing contract and SAMPLE (fictitious) data layer.
+ * RGB-22 timing contract, SAMPLE (fictitious) data of the `PRY-EJ-*` projects and, since RGB-23 (B),
+ * the client of `GET /api/projects/{code}/timing` for real projects.
  * The timing service (RGB-20/21) calculates active weeks, pause, totals,
  * calendar and deviation; the front end shows them as they are and only derives the
  * consumption percentage and the traffic light (presentation logic).
  */
+import { request as defaultRequest, ApiError, type ApiRequest } from "@/lib/api";
+import { reasonFromApi } from "@/lib/pauses";
 import type { PhaseId } from "@/lib/phases";
+import { isSampleProject } from "@/lib/projects";
 
 export type PlannedPhase = Exclude<PhaseId, 0>;
 export type PauseReason = "client-wait" | "authority-wait" | "internal-decision" | "other";
@@ -173,10 +177,76 @@ const PLANS: readonly TimingPlan[] = [
   },
 ];
 
-// ---- Public function (same signature as the API client) ----
+// ---- API client (RGB-23 B, docs/plans/RGB-23/contract-real-timing.md) ----
 
-/** null: the project has no plan (phase 0) or does not exist. Returns copies. */
-export async function fetchTimingPlan(code: string): Promise<TimingPlan | null> {
+interface ApiPhaseTiming {
+  phase: PlannedPhase;
+  planned_weeks: number;
+  active_weeks: number;
+  paused_weeks: number;
+}
+
+interface ApiTimingPause {
+  from: string;
+  to: string | null;
+  phase: PlannedPhase;
+  reason: string;
+  weeks: number;
+}
+
+interface ApiTimingPlan {
+  code: string;
+  current_phase: PlannedPhase;
+  phases: ApiPhaseTiming[];
+  pauses: ApiTimingPause[];
+  active_pause: { from: string; reason: string; expected_resumption: string } | null;
+  total_active_weeks: number;
+  total_planned_weeks: number;
+  total_paused_weeks: number;
+  calendar_weeks: number;
+  deviation_weeks: number;
+}
+
+function timingFromApi(body: ApiTimingPlan): TimingPlan {
+  return {
+    code: body.code,
+    currentPhase: body.current_phase,
+    phases: body.phases.map((p) => ({
+      phase: p.phase,
+      plannedWeeks: p.planned_weeks,
+      activeWeeks: p.active_weeks,
+      pausedWeeks: p.paused_weeks,
+    })),
+    pauses: body.pauses.map((p) => ({ from: p.from, to: p.to, phase: p.phase, reason: reasonFromApi(p.reason), weeks: p.weeks })),
+    activePause: body.active_pause && {
+      from: body.active_pause.from,
+      reason: reasonFromApi(body.active_pause.reason),
+      expectedResumption: body.active_pause.expected_resumption,
+    },
+    totalActiveWeeks: body.total_active_weeks,
+    totalPlannedWeeks: body.total_planned_weeks,
+    totalPausedWeeks: body.total_paused_weeks,
+    calendarWeeks: body.calendar_weeks,
+    deviationWeeks: body.deviation_weeks,
+  };
+}
+
+// ---- Public function ----
+
+/**
+ * The `PRY-EJ-*` samples answer from the sample data above (null for the ones in phase 0). Any other
+ * project is asked to `GET /api/projects/{code}/timing`: its 404 `timing_not_available` (opportunity or
+ * no confirmed plan) is null; any other failure is thrown as is (an `ApiError`). Returns copies.
+ */
+export async function fetchTimingPlan(code: string, request: ApiRequest = defaultRequest): Promise<TimingPlan | null> {
+  if (!isSampleProject(code)) {
+    try {
+      return timingFromApi(await request<ApiTimingPlan>(`/api/projects/${encodeURIComponent(code)}/timing`));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404 && error.code === "timing_not_available") return null;
+      throw error;
+    }
+  }
   const plan = PLANS.find((p) => p.code === code);
   if (!plan) return null;
   return {
