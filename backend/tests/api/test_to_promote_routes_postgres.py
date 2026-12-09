@@ -230,6 +230,11 @@ def test_phase_one_and_two_projects_are_judged_with_their_sheet_and_brief(url):
             "confirmed_by) SELECT study_id, id, 'single_family_house', 'medium', "
             "ARRAY[2,3,4,5,6,7,8]::smallint[], 'user-1' FROM projects WHERE code = 'P-SHEET'"
         )
+        # RGB-11 (B): the next milestone the sheet requires is project data.
+        admin.execute(
+            "UPDATE projects SET next_milestone = 'Kick-off (sample)', "
+            "next_milestone_on = '2026-12-01' WHERE code = 'P-SHEET'"
+        )
         for code, phase, content in (
             ("P-SHEET", 1, COMPLETE_MANUAL_SHEET),
             ("P-BRIEF", 2, {"brief": COMPLETE_BRIEF}),

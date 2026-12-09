@@ -73,10 +73,19 @@ class TestPortfolio:
 
         assert [e.code for e in queries.portfolio().entries] == ["PRY-2026-001", "PRY-2026-002"]
 
-    def test_next_milestone_is_text_without_date(self, queries, reader):
+    def test_next_milestone_without_date(self, queries, reader):
         reader.list_projects.return_value = [a_record(next_milestone="Kick-off (sample)")]
 
-        assert queries.portfolio().entries[0].next_milestone == "Kick-off (sample)"
+        entry = queries.portfolio().entries[0]
+        assert (entry.next_milestone, entry.next_milestone_on) == ("Kick-off (sample)", None)
+
+    def test_next_milestone_carries_its_date(self, queries, reader):
+        """RGB-11 (B): the date is the project's `next_milestone_on`."""
+        reader.list_projects.return_value = [
+            a_record(next_milestone="Kick-off (sample)", next_milestone_on=date(2026, 10, 30))
+        ]
+
+        assert queries.portfolio().entries[0].next_milestone_on == date(2026, 10, 30)
 
     def test_days_count_from_the_last_audited_event(self, queries, reader):
         reader.list_projects.return_value = [

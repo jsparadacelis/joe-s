@@ -20,6 +20,7 @@ from backend.app.api.cadastre_routes import router as cadastre_routes
 from backend.app.api.capacity_routes import router as capacity_routes
 from backend.app.api.me_routes import router as me_routes
 from backend.app.api.member_routes import router as member_routes
+from backend.app.api.next_milestone_routes import router as next_milestone_routes
 from backend.app.api.opportunity_routes import router as opportunity_routes
 from backend.app.api.pause_routes import router as pause_routes
 from backend.app.api.plan_routes import router as plan_routes
@@ -90,6 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(opportunity_routes)
     app.include_router(brief_routes)
     app.include_router(pause_routes)
+    app.include_router(next_milestone_routes)
     app.include_router(scoring_routes)
     app.include_router(member_routes)
     app.include_router(me_routes)

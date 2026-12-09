@@ -22,7 +22,7 @@ now takes the RequestContext first, because the permissions depend on the role.
 """
 
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from unittest.mock import create_autospec
 
 import pytest
@@ -59,6 +59,8 @@ def a_project(phase=1, traffic_light="green"):
         location="Town (sample)",
         project_type=ProjectType.INDUSTRIAL,
         traffic_light=traffic_light,
+        next_milestone="Kick-off (sample)",
+        next_milestone_on=date(2026, 12, 1),
     )
 
 
@@ -164,7 +166,7 @@ class TestRead:
             build_sheet(project=a_project(), plan=a_plan(), manual={}),
             permissions=SheetPermissions(can_edit=True, can_promote=False),
         )
-        assert result.completion.filled == 7
+        assert result.completion.filled == 9  # RGB-11 (B): + the project milestone
 
     def test_without_a_plan_the_sheet_is_still_built(self, use_case, plans):
         plans.get.return_value = None
@@ -196,8 +198,7 @@ MANUAL_100 = {
         "project_director",
         "technical_lead",
         "contact",
-        "next_milestone",
-        "next_milestone_on",
+        # RGB-11 (B): the next milestone is project data (see the project).
         "main_risk",
         "risk_owner",
         "repository_path",

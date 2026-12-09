@@ -61,8 +61,50 @@ Build real con la API local y la semilla de demostración, más datos ficticios 
 - [slice-a-portfolio-claro.png](screenshots/slice-a-portfolio-claro.png), [slice-a-portfolio-oscuro.png](screenshots/slice-a-portfolio-oscuro.png)
 - [slice-a-paused-blockers-claro.png](screenshots/slice-a-paused-blockers-claro.png), [slice-a-paused-blockers-oscuro.png](screenshots/slice-a-paused-blockers-oscuro.png)
 
-## Slice A · arreglo (2026-12-06)
+## Slice B · Próximo hito como dato del proyecto
 
-Regresión de #104 en producción: PRY-2026-004 (descartado en fase 0 y promovido después a fase 1) desapareció de la cartera y de «Por promover». La regla pasa a ser «descartado = en fase 0 y con `do_not_pursue` correcto» (`discards_project(current_phase, action, outcome)`, `DISCARDABLE_PHASE`, y el fragmento `pursued_project` con la condición de fase). Detalle en [plan-slice-a.md](plan-slice-a.md#slice-a--arreglo-regresión-en-producción). Rama `rgb-11/portfolio-discarded-fix`; sin cambios de interfaz (no hay pantallazos nuevos) ni migración.
+Plan: [plan-slice-b.md](plan-slice-b.md). Rama `rgb-11/next-milestone`, rebasada sobre `main` tras la slice A (#104).
 
-Tests: primero en rojo (dominio y los tres de infraestructura con el proyecto promovido después del descarte); luego `ruff check`/`format --check` limpios y `pytest backend` completo en verde contra Postgres 16 propio.
+### Qué cambia
+
+- **Migración `020_next_milestone_on.sql`:** `projects.next_milestone_on date` (nullable). Trae lo que ya estaba en las fichas de fase 1: un proyecto sin hito toma nombre y fecha de su ficha; uno con el mismo nombre toma la fecha. No toca `updated_at` ni las versiones congeladas. `active_requires_data` y `activation_gaps` sin cambios (siguen pidiendo solo el nombre).
+- **Permiso `edit_next_milestone`** en `access.domain.policy`: socio, director o la persona con la función «Director de proyecto» en ese proyecto, en cualquier fase; la negativa dice quién puede. Un actor de IA nunca.
+- **Caso de uso `NextMilestoneService`** (`lifecycle`): `read` (sin bloqueo; devuelve `can_edit`) y `change` (bloquea la fila; orden: proyecto 404 → permiso 403 → campos 422). Valor `NextMilestone` en el dominio: nombre recortado, obligatorio, máx. 200, almacenable; fecha `AAAA-MM-DD` real. **Fecha pasada admitida** (hito vencido; la cartera no la cuenta). Audita `set_next_milestone` con valores anterior y nuevo, y también los rechazos (`outcome=rejected`). Actualiza `updated_at`.
+- **Rutas:** `GET /api/projects/{code}/next-milestone` → `{name, due_on, can_edit}` y `PUT` con `{name, due_on}`. Se eligió una lectura propia del recurso en vez de ampliar `GET /api/projects/{code}` (contexto `portfolio`, que tocaba la slice A, y sin funciones del proyecto en esa transacción).
+- **Ficha:** «Próximo hito» y «Fecha del próximo hito» pasan a AUTO (desde las columnas del proyecto), siguen siendo obligatorios para el 100 % (también en «Por promover») y `PUT /sheet` los rechaza como campo desconocido. La v1 congelada conserva lo que guardó. En el front, el bloque «Tiempo» pierde «Editar» y enlaza a «Plan y tiempos».
+- **Cartera:** `next_milestone.date = next_milestone_on`. El front ya contaba «Hitos en 7 días» como hoy ≤ fecha ≤ hoy+7 (tests existentes lo cubren). Además, al cambiar el hito se escribe un evento de auditoría, así que cuenta como actividad en «Días sin actualizar» (regla de la slice A).
+- **Front:** `lib/next-milestone.ts` y `components/timing/NextMilestoneEditor.tsx` en «Plan y tiempos» de proyectos reales desde la fase 1: hito y fecha, «Editar próximo hito» → Nombre y Fecha → Guardar / Cancelar; errores por campo con `role="alert"` (mismos textos que la API), foco al primer error y de vuelta al botón; sin permiso, botón deshabilitado con el motivo visible (`aria-describedby`).
+- **Semilla de demostración:** el hito se fija con el caso de uso real (fechas a 3, 6, 12, −2, 21 y 5 días) en vez de escribirlo en la ficha; `seed_tracking` ya no escribe el hito.
+
+### Tests ajustados (con justificación)
+
+El hito dejó de ser campo manual de la ficha, así que los fixtures que construían una ficha completa lo ponen ahora en el proyecto: listas de campos manuales sin los dos del hito, recuentos 13 → 11 faltantes y 7 → 9 rellenos sin contenido, `EDITABLE_FIELDS` sin ellos, y en el front «Tiempo» ya no tiene «Editar» (7 → 6 bloques editables). No se debilitó ninguna comprobación: se añadieron las nuevas (los campos son AUTO, se leen del proyecto, un valor manual guardado se ignora, `PUT /sheet` los rechaza).
+
+### Tests
+
+- Backend: `ruff check backend` y `ruff format --check backend` limpios; `pytest backend` contra Postgres 16 propio (contenedor desechable): 3958 en verde. Nuevos: dominio del hito y política, caso de uso con puertos `create_autospec`, adaptador, servicio extremo a extremo con RLS y migración 020 (aplicada sobre un esquema hasta la 019) contra Postgres real, contrato de rutas y rutas contra Postgres (incluida la fecha en la cartera), semilla.
+- Front: `npm test` 3056 en verde (140 suites), `typecheck` limpio, `lint` sin errores (3 avisos previos en tests ajenos), `build` correcto.
+
+### Pantallazos
+
+Build real con la API local y la semilla de demostración (datos ficticios), 1440 px, claro y oscuro:
+
+- Editor en reposo: [slice-b-editor-claro.png](screenshots/slice-b-editor-claro.png), [slice-b-editor-oscuro.png](screenshots/slice-b-editor-oscuro.png)
+- Editando con error de campo: [slice-b-error-claro.png](screenshots/slice-b-error-claro.png), [slice-b-error-oscuro.png](screenshots/slice-b-error-oscuro.png)
+- Guardado: [slice-b-guardado-claro.png](screenshots/slice-b-guardado-claro.png), [slice-b-guardado-oscuro.png](screenshots/slice-b-guardado-oscuro.png)
+- Cartera con la fecha del hito («Hitos en 7 días» = 4; el vencido no cuenta): [slice-b-cartera-claro.png](screenshots/slice-b-cartera-claro.png), [slice-b-cartera-oscuro.png](screenshots/slice-b-cartera-oscuro.png)
+- Ficha de fase 1 con el hito automático y el enlace a «Plan y tiempos»: [slice-b-ficha-claro.png](screenshots/slice-b-ficha-claro.png), [slice-b-ficha-oscuro.png](screenshots/slice-b-ficha-oscuro.png)
+
+### Seguimientos
+
+- La ficha muestra la fecha del hito en ISO (`2026-12-09`), igual que hoy la fecha de firma del contrato; formatearla es un cambio aparte de `sheetValueText`.
+- El hito se puede editar en cualquier fase por API; la pantalla solo lo ofrece desde la fase 1 (una oportunidad no tiene pestaña de pausas ni plan).
+
+## Slice B · rebase (2026-12-09)
+
+La resolución anterior contra `main` revertía el arreglo de la slice A (#105). Se rehízo la rama desde `origin/main` (con #104, #105 y SEC-1) y se volvió a aplicar solo lo que necesita la slice B.
+
+- Se conserva intacto lo de #105: `discards_project(current_phase, action, outcome)`, `DISCARDABLE_PHASE`, la condición de fase en `pursued_project`, sus tests de regresión (dominio, SQL y «Por promover») y la sección «arreglo» de `plan-slice-a.md`.
+- La migración pasa de `019_next_milestone_on.sql` a **`020_next_milestone_on.sql`**, porque la 019 ya es `019_schema_migrations_rls.sql` (SEC-1, en producción). Actualizados el test de migración (esquema hasta la 019), el plan y este log.
+- En `to_promote` solo cambia lo que el hito necesita: la consulta de fichas lee `next_milestone` y `next_milestone_on`, más su test.
+- Tests: `ruff check` y `ruff format --check` limpios; front 3056 en verde (140 suites), `typecheck`, `lint` (0 errores, 3 avisos previos) y `build` correctos. Backend: `pytest backend` 3972 en verde (Postgres 16 local).

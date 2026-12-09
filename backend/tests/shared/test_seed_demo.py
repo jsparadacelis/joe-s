@@ -2,6 +2,7 @@
 
 import json
 from collections import Counter
+from datetime import date, timedelta
 
 import psycopg
 import pytest
@@ -481,6 +482,20 @@ class TestApi:
         assert client.get(f"/api/projects/{advanced['code']}").status_code == 200
         team = client.get(f"/api/projects/{advanced['code']}/members").json()
         assert len(team["members"]) >= 5
+
+    def test_the_portfolio_shows_the_milestone_dates(self, client):
+        """RGB-11 (B): the seed sets each milestone through the next milestone use case."""
+        projects = client.get("/api/portfolio").json()["projects"]
+        today = date.fromisoformat(client.get("/api/portfolio").json()["as_of"])
+        expected = sorted(
+            (today + timedelta(days=p.milestone_in_days)).isoformat()
+            for p in PROJECTS
+            if p.target_phase >= 1
+        )
+
+        dates = sorted(p["next_milestone"]["date"] for p in projects if p["phase"] >= 1)
+        assert dates == expected
+        assert all(p["next_milestone"] is None for p in projects if p["phase"] == 0)
 
     def test_the_dev_study_sees_none_of_it(self, seeded):
         settings = Settings(_env_file=None, database_url=seeded, dev_study_id=DEV_STUDY_ID)

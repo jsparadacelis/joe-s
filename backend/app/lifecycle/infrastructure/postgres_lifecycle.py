@@ -7,6 +7,7 @@ from psycopg.types.json import Jsonb
 
 from backend.app.lifecycle.domain.deliverable import ExitDeliverable
 from backend.app.lifecycle.domain.frozen_version import FrozenVersion
+from backend.app.lifecycle.domain.next_milestone import NextMilestone
 from backend.app.lifecycle.domain.project import Project, TrafficLight
 from backend.app.lifecycle.domain.promotion import Promotion
 
@@ -15,18 +16,28 @@ class PostgresLifecycle:
     def __init__(self, conn: psycopg.Connection) -> None:
         self._conn = conn
 
-    def get_project(self, code: str) -> Project | None:
+    def get_project(self, code: str, *, lock: bool = True) -> Project | None:
         row = self._conn.execute(
             "SELECT id::text, study_id::text, code, name, current_phase, active, paused, "
-            "responsible_id, next_milestone, traffic_light FROM projects "
-            "WHERE code = %s FOR UPDATE",
+            "responsible_id, next_milestone, traffic_light, next_milestone_on FROM projects "
+            "WHERE code = %s" + (" FOR UPDATE" if lock else ""),
             (code,),
         ).fetchone()
         if row is None:
             return None
-        id_, study_id, code, name, phase, active, paused, responsible, milestone, traffic_light = (
-            row
-        )
+        (
+            id_,
+            study_id,
+            code,
+            name,
+            phase,
+            active,
+            paused,
+            responsible,
+            milestone,
+            traffic_light,
+            milestone_on,
+        ) = row
         return Project(
             id=id_,
             study_id=study_id,
@@ -38,6 +49,7 @@ class PostgresLifecycle:
             responsible_id=responsible,
             next_milestone=milestone,
             traffic_light=TrafficLight(traffic_light) if traffic_light else None,
+            next_milestone_on=milestone_on,
         )
 
     def get_deliverable(self, project_id: str, phase: int) -> ExitDeliverable | None:
@@ -97,4 +109,11 @@ class PostgresLifecycle:
             "SELECT study_id, id, %s FROM projects WHERE id = %s::uuid "
             "ON CONFLICT (project_id, phase) DO NOTHING",
             (phase, project_id),
+        )
+
+    def set_next_milestone(self, project_id: str, milestone: NextMilestone) -> None:
+        self._conn.execute(
+            "UPDATE projects SET next_milestone = %s, next_milestone_on = %s, updated_at = now() "
+            "WHERE id = %s::uuid",
+            (milestone.name, milestone.due_on, project_id),
         )

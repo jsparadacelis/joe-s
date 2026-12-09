@@ -33,6 +33,7 @@ from backend.app.audit.infrastructure.postgres_audit_log import PostgresAuditLog
 from backend.app.briefing.application.promote_brief import PromoteBrief
 from backend.app.briefing.application.update_brief import UpdateBrief
 from backend.app.briefing.infrastructure.postgres_briefs import PostgresBriefs
+from backend.app.lifecycle.application.next_milestone_service import NextMilestoneService
 from backend.app.lifecycle.application.promotion_service import PromotionService
 from backend.app.lifecycle.application.validators import VALIDATORS_BY_PHASE
 from backend.app.lifecycle.infrastructure.postgres_lifecycle import PostgresLifecycle
@@ -159,6 +160,7 @@ class _Services:
         self.create = CreateOpportunity(PostgresOpportunities(conn), self.audit_log)
         self.score = ScoringService(scorings, PostgresScoringSettings(conn), self.audit_log)
         self.start = StartProject(plans, scorings, self.promotion, self.audit_log)
+        self.milestone = NextMilestoneService(PostgresLifecycle(conn), self.audit_log, roles)
         self.update_sheet = UpdateProjectSheet(sheets, plans, self.audit_log)
         self.promote_sheet = PromoteProjectSheet(sheets, plans, self.promotion, self.audit_log)
         briefs = PostgresBriefs(conn)
@@ -255,8 +257,6 @@ def _sheet_fields(spec: ProjectSpec, today: date) -> dict[str, str]:
         "project_director": "Carla Prueba",
         "technical_lead": "Daniel Simulado",
         "contact": f"Persona de contacto de {spec.client}, contacto@example.com",
-        "next_milestone": spec.next_milestone or "Reunión de seguimiento",
-        "next_milestone_on": _iso(today + timedelta(days=14)),
         "main_risk": "Retraso en la respuesta del cliente (ejemplo ficticio).",
         "risk_owner": "Carla Prueba",
         "repository_path": f"demo://repositorio/{spec.cadastral_index:02d}",
@@ -375,6 +375,10 @@ def _advance_project(
         started = services.start.execute(context, code, spec.scale, weeks)
         if not started.transition.ok:
             raise _fail(f"starting {code}", started.transition.error)
+        due_on = _iso(today + timedelta(days=spec.milestone_in_days))
+        changed = services.milestone.change(context, code, spec.next_milestone, due_on)
+        if changed.error is not None:
+            raise _fail(f"setting the next milestone of {code}", changed.error)
     if phase >= 2:
         fields = _sheet_fields(spec, today)
         edited = services.update_sheet.execute(context, code, fields, None)
@@ -408,19 +412,19 @@ def _advance_project(
 
 
 def _track(services: _Services, spec: ProjectSpec, project_id: str, code: str) -> None:
-    """Responsible, next milestone and traffic light: no use case writes them yet."""
+    """Responsible and traffic light: no use case writes them yet (the milestone has one)."""
     if spec.target_phase == 0:
         return
     services.conn.execute(
-        "UPDATE projects SET responsible_id = %s, next_milestone = %s, traffic_light = %s, "
-        "active = true WHERE id = %s::uuid",
-        (spec.owner, spec.next_milestone, spec.traffic_light, project_id),
+        "UPDATE projects SET responsible_id = %s, traffic_light = %s, active = true "
+        "WHERE id = %s::uuid",
+        (spec.owner, spec.traffic_light, project_id),
     )
     services.note(
         "project",
         code,
         "seed_tracking",
-        {"traffic_light": spec.traffic_light, "next_milestone": spec.next_milestone},
+        {"traffic_light": spec.traffic_light, "responsible_id": spec.owner},
     )
 
 
