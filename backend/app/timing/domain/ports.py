@@ -1,4 +1,4 @@
-"""Ports of the pause use cases."""
+"""Ports of the timing use cases: pauses and the project's timing."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from datetime import date
 from typing import Protocol
 
 from backend.app.timing.domain.pause import NewPause, PausableProject, Pause
+from backend.app.timing.domain.project_timing import TimingRecord
 
 
 class PauseRepository(Protocol):
@@ -25,4 +26,10 @@ class PauseRepository(Protocol):
 
     def list_pauses(self, project_id: str) -> list[Pause]:
         """Newest first: the open pause (if any) and then the closed ones."""
+        ...
+
+
+class ProjectTimingReader(Protocol):
+    def find(self, code: str) -> TimingRecord | None:
+        """The project of the study with its plan, phase entries and pauses; None if unknown."""
         ...

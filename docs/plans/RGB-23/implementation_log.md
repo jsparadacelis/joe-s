@@ -36,3 +36,28 @@ Aprobado a la primera, sin bloqueantes. Comprobó a mano que la cartera no contr
 ## Pantallazos
 
 En [screenshots/](screenshots/) (datos ficticios, claro y oscuro): cartera completa, filtrada por «En pausa» y «Sin plan», detalle de la columna, 1024 y 800 px con scroll interno, foco de teclado, zoom 200 % y «Plan y tiempos» de PRY-EJ-001 y PRY-EJ-005 para ver la coincidencia.
+
+# RGB-23 (B) · «Plan y tiempos» con el reloj real
+
+Plan: [plan-real-timing.md](plan-real-timing.md). Contrato: [contract-real-timing.md](contract-real-timing.md) (sin cambios).
+
+## Back
+
+`GET /api/projects/{code}/timing` en el contexto `timing`, en TDD (tests en rojo por módulos inexistentes → verde → pasada de Tester).
+
+- **Dominio** (`timing/domain/project_timing.py`): `project_timing(record, as_of)` sobre `phase_spans_from_entries` y `summarize_time`. El día de entrada en cada fase es `clock_day` de su promoción correcta, como en la cartera. Cada pausa cuenta solo dentro del tramo de la fase en que se abrió: la cartera solo lee las pausas de la fase actual, así que la fase actual coincide siempre con `phase_weeks`. El historial va de la más reciente a la más antigua, con las semanas que cuenta cada pausa (hasta hoy si está abierta). `TimingNotAvailable` (`timing_not_available`) en fase 0, sin plan confirmado, sin entrada en la fase actual o con fechas incoherentes (entrada o pausa abierta en el futuro, pausas solapadas): los mismos casos en que la cartera no da semanas.
+- **Aplicación** (`timing/application/get_project_timing.py`): `GetProjectTiming` con el puerto `ProjectTimingReader` (`timing/domain/ports.py`) y reloj inyectado; solo lectura, sin auditoría (como `GET /pauses`). Un código con NUL o surrogados (no almacenable en Postgres) es `project_not_found` sin consultar: la pasada de Tester encontró un 500 con `%00`.
+- **Infraestructura** (`timing/infrastructure/postgres_project_timing.py`): proyecto y plan, `max(created_at)` de las promociones `promote`/`ok` por fase (mismas fuentes que `phase_clock`) y todas las pausas, bajo la RLS de la transacción. `postgres_pauses.py` expone `PAUSE_COLUMNS` y `pause_from_row` para reutilizarlos.
+- **API** (`api/timing_routes.py`, `timing_unit_of_work` en `dependencies.py`): mismo acceso que `GET /pauses` (cualquier miembro del estudio), 404 con `{"detail": {"code", "message"}}` en español para `project_not_found` y `timing_not_available`. Semanas como número JSON con un decimal.
+- Sin migración.
+
+### Tests
+
+- Unitarios: dominio (fases, pausas, totales, no disponible y paridad con `phase_consumption`), caso de uso con `create_autospec`, ruta con el ejemplo exacto del contrato.
+- Postgres real: lector con RLS (mismo código en dos estudios, `hold` y `rejected` no son entradas), ruta de punta a punta (normal, en pausa, pausas cerradas, fase 7, oportunidad, sin plan, pausa que cruza de fase, código desconocido, proyecto de otro estudio, pausar y reanudar por la API, códigos raros, ninguna escritura en auditoría).
+- **Invariante:** para cada proyecto de la cartera, la fase actual de `/timing` coincide con `phase_weeks` (y sin semanas ⇒ 404 `timing_not_available`), con los casos a mano y con la semilla demo real (`seed_demo`).
+
+### Decisiones
+
+- Pausa que cruza de fase (datos incoherentes: la promoción se bloquea en pausa): cuenta solo en su fase, recortada a su tramo; sigue en el historial.
+- Datos incoherentes ⇒ `timing_not_available` en vez de un 500, igual que la cartera deja la fila sin semanas.
