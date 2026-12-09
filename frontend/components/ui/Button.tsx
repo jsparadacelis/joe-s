@@ -12,19 +12,20 @@ export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type"> 
 };
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  default: "bg-surface text-ink border-hair hover:border-line",
-  primary: "bg-ink text-bg border-ink hover:bg-ink-2",
-  point: "bg-point text-on-point border-point hover:opacity-90",
+  default: "bg-surface text-ink border-control font-bold hover:bg-surface-2",
+  primary: "bg-point text-on-point border-point font-extrabold hover:opacity-90",
+  /** Alias of `primary`, kept for existing call sites. */
+  point: "bg-point text-on-point border-point font-extrabold hover:opacity-90",
 };
 
 const SIZES: Record<ButtonSize, string> = {
-  md: "px-3 py-[7px] text-s",
-  sm: "px-[9px] py-1 text-xs",
+  md: "min-h-control px-4 text-m",
+  sm: "min-h-8 px-3 text-s",
 };
 
 /** Classes of a button; shared with `ButtonLink` so a link that looks like a button uses the same tokens. */
 export function buttonClassName(variant: ButtonVariant = "default", size: ButtonSize = "md", className = ""): string {
-  return `inline-flex items-center gap-2 rounded-base border font-medium disabled:cursor-not-allowed disabled:opacity-45 ${VARIANTS[variant]} ${SIZES[size]} ${className}`;
+  return `inline-flex items-center justify-center gap-2 rounded-base border leading-tight disabled:cursor-not-allowed disabled:border-hair disabled:bg-surface-2 disabled:text-muted disabled:opacity-100 ${VARIANTS[variant]} ${SIZES[size]} ${className}`;
 }
 
 export function Button({
