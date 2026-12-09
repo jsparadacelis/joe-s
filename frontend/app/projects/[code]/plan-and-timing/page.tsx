@@ -36,7 +36,7 @@ function TimingPanels({ plan, showPauseNotice }: { plan: TimingPlan; showPauseNo
     <>
       <TimingSummary plan={plan} showPauseNotice={showPauseNotice} />
       <Panel title="Consumo por fase" description="Semanas activas frente al plan de cada fase.">
-        <TimingTable phases={plan.phases} currentPhase={plan.currentPhase} />
+        <TimingTable phases={plan.phases} currentPhase={plan.currentPhase} paused={plan.activePause !== null} />
       </Panel>
     </>
   );

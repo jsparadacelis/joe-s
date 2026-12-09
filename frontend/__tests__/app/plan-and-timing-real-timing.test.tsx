@@ -176,8 +176,14 @@ describe("«Plan y tiempos» with the real timing (RGB-23 B)", () => {
       const stub = paused();
       restore = stub.restore;
       render(await page("PRY-2026-005"));
-      expect(screen.getByText("Reloj parado")).toBeInTheDocument();
+      // Once in the summary card and once in the current-phase row of the table.
+      expect(screen.getAllByText("Reloj parado")).toHaveLength(2);
       expect(text()).toMatch(/no avanzan/);
+      // Nor in the per-phase table: the frozen current phase has no traffic light.
+      const table = screen.getByRole("table", { name: "Plan, semanas activas, pausa y consumo por fase" });
+      const current = within(table).getAllByRole("row")[3];
+      expect(within(current).getByText("Reloj parado")).toBeInTheDocument();
+      expect(within(current).queryByText("En plazo")).not.toBeInTheDocument();
     });
 
     it("the ongoing pause is in the history as «en curso» with its weeks", async () => {

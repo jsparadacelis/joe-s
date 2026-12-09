@@ -36,3 +36,45 @@ Aprobado a la primera, sin bloqueantes. Comprobó a mano que la cartera no contr
 ## Pantallazos
 
 En [screenshots/](screenshots/) (datos ficticios, claro y oscuro): cartera completa, filtrada por «En pausa» y «Sin plan», detalle de la columna, 1024 y 800 px con scroll interno, foco de teclado, zoom 200 % y «Plan y tiempos» de PRY-EJ-001 y PRY-EJ-005 para ver la coincidencia.
+
+---
+
+# RGB-23 (B) · «Plan y tiempos» con el reloj real
+
+## Front
+
+Estado a 2026-12-09: **front hecho contra el contrato** ([contract-real-timing.md](contract-real-timing.md)), en paralelo al endpoint del back. Sin cambios en el contrato.
+
+### Qué se hizo
+
+- `frontend/lib/timing.ts`: `fetchTimingPlan(code, request?)` pide `GET /api/projects/{code}/timing` para los proyectos reales y traduce snake_case y motivos (`client_wait` → `client-wait`, etc.; uno desconocido se ve como «Otra», con `reasonFromApi` de `lib/pauses.ts`). 404 `timing_not_available` → `null` (sin plan); cualquier otro error (incluido 404 `project_not_found`) se lanza como `ApiError`. Los `PRY-EJ-*` siguen con los datos de ejemplo y no tocan la red.
+- Página `plan-and-timing`: proyecto real con plan → resumen, «Consumo por fase», «Próximo hito», gestor de pausas e «Historial de pausas» con datos reales. Las tres cargas (reloj, pausas, hito) van en paralelo y cada fallo es un `Notice` con `role="alert"` sin romper la página ni disfrazarse de «sin plan». Fase 0: «Sin plan hasta promover» sin llamar al reloj. Sin plan tras la fase 0: el aviso de siempre con el gestor de pausas completo.
+- En pausa: el resumen dice «Reloj parado» (texto, chip neutro) y «Las semanas activas no avanzan desde el dd/mm/aaaa», sin semáforo en la fase actual. La tabla por fase hace lo mismo en la fila de la fase actual (barra `bg-off` y «Reloj parado»), como la cartera. Esto también se aplica a la muestra PRY-EJ-003.
+- Semanas con coma decimal (`formatWeeks`) en el resumen, la tabla y el historial: el reloj real trae decimales (6,5; 1,4).
+
+### Pausas sin duplicar
+
+Antes, con plan, el resumen tenía un aviso de pausa y el gestor de pausas su bloque «Pausa activa» y su propio historial. Ahora cada dato sale una vez:
+
+- **Pausa activa** (motivo, desde, reanudación prevista, vencida y «Reanudar»): solo el gestor de pausas. El aviso del resumen se oculta (`showPauseNotice={false}`), salvo si las pausas no se pudieron cargar, para no perder la información.
+- **Historial**: solo el del reloj (`PauseHistory`), que incluye la pausa en curso y las semanas de cada pausa. El gestor oculta el suyo (`showHistory={false}`).
+- **«Reloj parado»**: en el resumen y en la fila de la fase actual, como estado del reloj, no como descripción de la pausa.
+- Como el historial y el resumen vienen del servidor, `RefreshingPauseManager` (envoltorio cliente) llama a `router.refresh()` tras pausar o reanudar, para que «Reloj parado» y el historial no se queden desfasados.
+
+### Tests (TDD)
+
+Primero en rojo (38 tests y una suite sin módulo), luego en verde. Nuevos: `__tests__/lib/timing-api.test.ts`, `__tests__/app/plan-and-timing-real-timing.test.tsx`, `__tests__/components/timing/RefreshingPauseManager.test.tsx`; ampliados `TimingSummary`, `TimingTable`, `PauseHistory` y `PauseManager`. Dos tests existentes ajustados con justificación: en `timing.test.ts`, «código inexistente → null» ahora pasa por la API (con cliente inyectado que responde 404 `timing_not_available`), y el stub de `plan-and-timing-real.test.tsx` responde ese 404 a `/timing` (antes devolvía el proyecto a cualquier ruta desconocida). Suite completa: 143 suites, 3167 tests en verde; lint (solo los 2 avisos previos de `auth.test.ts`), typecheck y build en verde.
+
+Probado como Tester: error 500, 403, red caída y 404 `project_not_found` del reloj; fallo de pausas con plan (el resumen recupera el aviso); fallo del hito; historial vacío; pausa en curso con `to: null`; fase 7; motivo desconocido; código con caracteres a codificar; axe con y sin pausa.
+
+### Pantallazos
+
+Build de producción contra un **stub local** (servidor Python en `127.0.0.1`) que devuelve el JSON de ejemplo del contrato; el endpoint real aún no existía. Datos ficticios; no se tocó producción.
+
+- [real-timing-normal-light.png](screenshots/real-timing-normal-light.png), [real-timing-normal-dark.png](screenshots/real-timing-normal-dark.png): PRY-2026-005 con el ejemplo del contrato.
+- [real-timing-paused-light.png](screenshots/real-timing-paused-light.png), [real-timing-paused-dark.png](screenshots/real-timing-paused-dark.png): el mismo plan en pausa desde el 30/11/2026 (pausa en curso en el historial).
+
+### Pendiente de verificar
+
+- Contra el endpoint real del back (y la invariante con `phase_weeks` de la cartera): solo probado contra el ejemplo del contrato.
+- El `router.refresh()` tras pausar o reanudar está probado con un router simulado, no en el navegador.

@@ -56,6 +56,23 @@ describe("TimingTable", () => {
     expect(row(3)).not.toHaveTextContent(/\d\.\d/);
   });
 
+  it("RGB-23 (B): paused, the current phase says «Reloj parado» with a neutral bar instead of a traffic light", () => {
+    render(<TimingTable phases={phases([2, 3, 1, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0])} currentPhase={3} paused />);
+    expect(within(row(3)).getByText("Reloj parado")).toBeInTheDocument();
+    expect(within(row(3)).queryByText("En plazo")).not.toBeInTheDocument();
+    const bar = within(row(3)).getByRole("progressbar");
+    expect(bar).toHaveAttribute("aria-valuenow", "20");
+    expect(bar.firstElementChild).toHaveClass("bg-off");
+    // The closed phases keep their traffic light.
+    expect(within(row(2)).getByText("Atención")).toBeInTheDocument();
+  });
+
+  it("RGB-23 (B): not paused, the current phase keeps its traffic light", () => {
+    render(<TimingTable phases={phases([2, 3, 1, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0])} currentPhase={3} />);
+    expect(within(row(3)).getByText("En plazo")).toBeInTheDocument();
+    expect(screen.queryByText("Reloj parado")).not.toBeInTheDocument();
+  });
+
   it("Estado: Hecha before the current one, Actual on the current one, Pendiente after", () => {
     render(<TimingTable phases={phases()} currentPhase={3} />);
     const states = rows().map((f) => within(f).getAllByRole("cell")[4].textContent?.trim());
