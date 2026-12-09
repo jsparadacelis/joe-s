@@ -186,3 +186,14 @@ axe-core (`wcag2a`, `wcag2aa`, `wcag21aa`, `best-practice`) sobre `/portfolio`, 
 - «Sin calcular» y casos límite (base local con datos ficticios añadidos): [claro](screenshots/slice-c-sin-calcular-claro.png), [oscuro](screenshots/slice-c-sin-calcular-oscuro.png)
 - Ficha de fase 1 (Semáforo AUTO): [claro](screenshots/slice-c-ficha-claro.png), [oscuro](screenshots/slice-c-ficha-oscuro.png)
 - Corrección del Tester (F1): las semanas activas de la cartera se escriben con coma decimal («4,3 / 5 sem.», enteros sin decimales) con `formatWeeks` de `lib/timing.ts`, también en el `aria-label` de la barra; test rojo primero en `PortfolioTable.test.tsx` y `timing.test.ts`.
+
+## Slice C · Juez (2026-12-09): APROBADO
+
+Sobre `04eac52`. `ruff` limpio; `pytest` de timing, portfolio, lifecycle, opportunity, to_promote, shared, api y arquitectura: 2499 passed (con Postgres); front 3105 passed, `typecheck` limpio, `lint` sin errores. Ningún test debilitado: cada aserción quitada tiene su equivalente con el semáforo calculado. Arquitectura: dominio de `timing` puro, fragmento SQL dueño de `timing` y construido con los enumerados, una sola consulta bajo RLS, ningún SQL de los cuatro contextos lee `traffic_light`. La 021 solo relaja un CHECK. Los 6 pantallazos existen, son ficticios y corresponden al cambio (coma decimal incluida).
+
+Seguimientos (no bloquean):
+- F2: registrar un aviso cuando datos incoherentes dejan un proyecto «Sin calcular» (en el borde de aplicación/infraestructura, sin ensuciar el dominio).
+- F3 (decisión de diseño del dueño): en una fila en pausa, el chip y la barra son grises, así que su ámbar/rojo no se ve aunque cuenta en «En riesgo».
+- `to_promote/application/missing.py` usa `datetime.now(timezone.utc)` sin reloj inyectable (sin efecto hoy).
+- `promotions.created_at` sale ahora del reloj del servidor y `audit_events.created_at` de `now()` de la base (milisegundos de diferencia).
+- Índice de `promotions`, paso a Europe/Madrid y borrar `projects.traffic_light` (ya listados en el plan).
