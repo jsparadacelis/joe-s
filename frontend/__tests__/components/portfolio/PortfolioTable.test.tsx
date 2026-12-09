@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { PortfolioTable } from "@/components/portfolio/PortfolioTable";
 import { ROWS, makeRow } from "../../helpers/portfolio-rows";
+import { formatWeeks } from "@/lib/timing";
 
 /** The <tr> that holds the project link whose name contains `code`. */
 function rowOf(code: string): HTMLElement {
@@ -226,6 +227,14 @@ describe("PortfolioTable phase weeks (RGB-23)", () => {
     expect(within(rowOf("PRY-EJ-901")).getByText("4 / 5 sem.")).toBeInTheDocument();
   });
 
+  it("writes the active weeks with a decimal comma, and no decimals when they are whole", () => {
+    const { unmount } = render(<PortfolioTable rows={[makeRow({ phaseWeeks: { active: 4.3, planned: 5 }, status: "amber" })]} />);
+    expect(within(rowOf("PRY-EJ-901")).getByText("4,3 / 5 sem.")).toBeInTheDocument();
+    unmount();
+    render(<PortfolioTable rows={[makeRow({ phaseWeeks: { active: 12.0, planned: 2 }, status: "red" })]} />);
+    expect(within(rowOf("PRY-EJ-901")).getByText("12 / 2 sem.")).toBeInTheDocument();
+  });
+
   it("the cell sits between «Fase» and «Semáforo»", () => {
     render(<PortfolioTable rows={[makeRow({ phase: 3, phaseWeeks: { active: 4, planned: 5 }, status: "amber" })]} />);
     const cells = within(rowOf("PRY-EJ-901")).getAllByRole("cell");
@@ -304,7 +313,7 @@ describe("PortfolioTable phase weeks (RGB-23)", () => {
     render(<PortfolioTable rows={ROWS.filter((r) => r.phaseWeeks)} />);
     for (const r of ROWS.filter((x) => x.phaseWeeks)) {
       const row = within(rowOf(r.code));
-      expect(row.getByText(`${r.phaseWeeks!.active} / ${r.phaseWeeks!.planned} sem.`)).toBeInTheDocument();
+      expect(row.getByText(`${formatWeeks(r.phaseWeeks!.active)} / ${r.phaseWeeks!.planned} sem.`)).toBeInTheDocument();
       expect(row.getByRole("progressbar").getAttribute("aria-valuetext")).toMatch(/^\d+ % del plan$/);
     }
   });

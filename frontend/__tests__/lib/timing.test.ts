@@ -8,6 +8,7 @@ import {
   fetchTimingPlan,
   consumptionPercent,
   consumptionTrafficLight,
+  formatWeeks,
   type PauseReason,
   type TrafficLight,
 } from "@/lib/timing";
@@ -47,6 +48,19 @@ describe("consumptionPercent", () => {
 
   it("does not cap at 100 %", () => {
     expect(consumptionPercent(10, 2)).toBe(500);
+  });
+});
+
+describe("formatWeeks", () => {
+  it.each([
+    [4.3, "4,3"],
+    [0.4, "0,4"],
+    [5, "5"],
+    [12.0, "12"],
+    [0, "0"],
+    [1.25, "1,3"],
+  ])("%s -> %s", (weeks, text) => {
+    expect(formatWeeks(weeks)).toBe(text);
   });
 });
 

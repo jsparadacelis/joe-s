@@ -185,3 +185,4 @@ axe-core (`wcag2a`, `wcag2aa`, `wcag21aa`, `best-practice`) sobre `/portfolio`, 
 - Cartera con semilla: [claro](screenshots/slice-c-portfolio-claro.png), [oscuro](screenshots/slice-c-portfolio-oscuro.png)
 - «Sin calcular» y casos límite (base local con datos ficticios añadidos): [claro](screenshots/slice-c-sin-calcular-claro.png), [oscuro](screenshots/slice-c-sin-calcular-oscuro.png)
 - Ficha de fase 1 (Semáforo AUTO): [claro](screenshots/slice-c-ficha-claro.png), [oscuro](screenshots/slice-c-ficha-oscuro.png)
+- Corrección del Tester (F1): las semanas activas de la cartera se escriben con coma decimal («4,3 / 5 sem.», enteros sin decimales) con `formatWeeks` de `lib/timing.ts`, también en el `aria-label` de la barra; test rojo primero en `PortfolioTable.test.tsx` y `timing.test.ts`.

@@ -62,6 +62,11 @@ export const TRAFFIC_LIGHT_LABEL: Record<TrafficLight, string> = {
   red: "Plan superado",
 };
 
+/** Weeks as shown in the Spanish UI: one decimal at most, decimal comma, no trailing «,0». */
+export function formatWeeks(weeks: number): string {
+  return weeks.toFixed(1).replace(/\.0$/, "").replace(".", ",");
+}
+
 /** Whole consumption percentage (no upper limit). Plan <= 0 returns 0. */
 export function consumptionPercent(active: number, plan: number): number {
   if (plan <= 0) return 0;

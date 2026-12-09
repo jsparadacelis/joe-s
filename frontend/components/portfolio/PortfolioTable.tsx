@@ -4,7 +4,7 @@ import { Table, type TableColumn } from "@/components/ui/Table";
 import { PHASES } from "@/lib/phases";
 import { STATUS_LABEL, isStale, phaseWeeksProgress, type PortfolioRow, type PortfolioStatus } from "@/lib/portfolio";
 import { overdueText, type PauseSummary } from "@/lib/pauses";
-import { consumptionPercent, formatDate, type TrafficLight } from "@/lib/timing";
+import { consumptionPercent, formatDate, formatWeeks, type TrafficLight } from "@/lib/timing";
 
 export type PortfolioTableProps = {
   rows: readonly PortfolioRow[];
@@ -39,10 +39,10 @@ function PhaseWeeksCell({ row }: { row: PortfolioRow }) {
   const barColor = paused || !progress ? "bg-off" : BAR_COLOR[progress.trafficLight];
   return (
     <div className="flex flex-col gap-1">
-      <span className="tabular-nums">{`${active} / ${planned} sem.`}</span>
+      <span className="tabular-nums">{`${formatWeeks(active)} / ${planned} sem.`}</span>
       <div
         role="progressbar"
-        aria-label={`${active} de ${planned} semanas activas, ${paused ? "reloj parado" : `${percent} % del plan`}`}
+        aria-label={`${formatWeeks(active)} de ${planned} semanas activas, ${paused ? "reloj parado" : `${percent} % del plan`}`}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.min(percent, 100)}

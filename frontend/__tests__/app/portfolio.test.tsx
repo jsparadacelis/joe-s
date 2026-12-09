@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { axe } from "jest-axe";
 import { phaseWeeksProgress } from "@/lib/portfolio";
-import { TRAFFIC_LIGHT_LABEL } from "@/lib/timing";
+import { TRAFFIC_LIGHT_LABEL, formatWeeks } from "@/lib/timing";
 import PortfolioPage, { metadata } from "@/app/portfolio/page";
 import { SAMPLE_ROWS, apiProject, toApiPortfolio } from "../helpers/portfolio-sample";
 
@@ -148,7 +148,7 @@ describe("/portfolio phase weeks (RGB-23)", () => {
         continue;
       }
       withPlan += 1;
-      expect(view.getByText(`${r.phaseWeeks.active} / ${r.phaseWeeks.planned} sem.`)).toBeInTheDocument();
+      expect(view.getByText(`${formatWeeks(r.phaseWeeks.active)} / ${r.phaseWeeks.planned} sem.`)).toBeInTheDocument();
       const bar = view.getByRole("progressbar");
       expect(bar).toHaveAttribute("aria-valuetext", `${progress.percent} % del plan`);
       if (r.status === "paused") {
