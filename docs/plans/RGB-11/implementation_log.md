@@ -134,3 +134,54 @@ Desarrollador. Los tests del Escritor de tests (37dc0b8) eran la especificación
 - Backend: `ruff check` y `ruff format --check` limpios; `pytest backend` **4168 en verde** (Postgres 16 local, 3181 sin integración + 987 de integración).
 - Front: `npm test` **3098 en verde** (140 suites), `typecheck` limpio, `lint` 0 errores (3 avisos previos en tests ajenos), `build` correcto.
 - Pendiente para el Tester: pantallazos claro y oscuro con el build real y la semilla (`docs/plans/RGB-11/screenshots/slice-c-*`).
+
+## Slice C · pruebas del Tester (2026-12-09)
+
+Build real: Postgres 16 local con una base nueva (migraciones 001-021 y semilla de demostración), API FastAPI (`AUTH_MODE=dev`) y `next build` + `next start` (producción). Datos ficticios solo en la base local. Playwright (Chromium) a 1440 px, claro y oscuro.
+
+### Criterios de aceptación
+
+- Regla en `timing/domain/traffic_light.py` y casos compartidos: **pasa** (`pytest backend/tests/timing` 176 en verde; `timing.test.ts` 102 en verde).
+- `GET /api/portfolio`: **pasa**. `phase_weeks {active (1 decimal), planned}` y `traffic_light` con plan; `null` en fase 0 y sin plan; invariante «`phase_weeks` es null si y solo si `traffic_light` es null» comprobada en las 21 filas.
+- En pausa: **pasa**. PRY-2026-004 (ámbar, 4,3/5) y PRY-2026-006 (rojo, 2,9/2) con `status = "paused"`, semanas congeladas, «Reloj parado»; «En riesgo» = 4 con la semilla (ámbar 005, rojo 007 y los dos pausados).
+- Fase ≥ 1 sin plan: **pasa**. PRY-X-001 (fase 2 sin plan) y PRY-X-008 (plan sin promoción): `status = "unknown"`, ambos campos `null`, `active = false`, «Sin calcular».
+- Una consulta y RLS: **pasa** por comportamiento. `PRY-OTHER-1` (otro estudio, fase 4, con plan y promociones) no sale en la cartera y `GET /api/projects/PRY-OTHER-1` da 404.
+- Promover un activo sin `traffic_light` guardado: **pasa**. PRY-X-005 (activo, `traffic_light` NULL) promovido 1→2 con `POST /promote` (entregable aprobado): `frozen_version: 1`, sigue activo y verde.
+- 021: **pasa** (aplicada; activos con `traffic_light` NULL aceptados; la columna sigue).
+- Ficha de fase 1: **pasa**. «Semáforo · En plazo · automático» (`source: auto`).
+- v1 congelada: **pasa**. PRY-2026-004/005/006 (fase ≥ 2) muestran el semáforo de la foto del día de la promoción (verde, verde, ámbar), no el calculado hoy (ámbar, ámbar, rojo).
+- Semilla: **pasa**. Verde 2, ámbar 2 y rojo 2 en la API (cuentan los pausados; sin pausar: verde 2, ámbar 1, rojo 1), «En riesgo» = 4.
+- Front sin cálculo propio: **pasa** (el color viene de `traffic_light`; las barras de las filas pausadas van en gris).
+
+### Intentos de romperlo (datos ficticios en la base local)
+
+| Caso | Resultado |
+| --- | --- |
+| Fase 2 sin plan (X-001) | «Sin calcular», no activo |
+| Plan sin ninguna promoción a la fase (X-008) | «Sin calcular» |
+| Promoción fechada en el futuro (X-002) | «Sin calcular» |
+| Dos pausas cerradas solapadas en la fase actual (X-003) | «Sin calcular» (ver F2) |
+| Pausa de la fase anterior (X-003) y pausa anterior a la entrada (X-004) | no restan; 5 días = 0,7 sem. |
+| Entrada hoy (X-005) | 0 / 3 sem., verde |
+| Plan 3 sem. (21 d): 16 d, 17 d, 21 d, 22 d | verde, ámbar, ámbar (3 / 3), rojo |
+| Fase 0 con plan (X-009) | «Sin plan hasta promover», `null` |
+| Otro estudio | invisible (RLS) |
+
+### Hallazgos
+
+- **F1 (baja, UX).** Las semanas se muestran con punto decimal («4.3 / 5 sem.»); la interfaz es en español y el plan habla de «1,6 / 2». Reproducir: cartera con la semilla, fila PRY-2026-004.
+- **F2 (baja, robustez).** Datos incoherentes (pausas solapadas, promoción futura) se degradan a «Sin calcular» sin aviso ni registro. Es el comportamiento del plan; sin tests de la API, un dato corrupto no deja rastro operativo. Reproducir: X-003 y X-002 de la tabla.
+- **F3 (info, UX).** Una fila en pausa muestra el chip gris «En pausa» y la barra gris; el color calculado que cuenta en «En riesgo» no se ve en la cartera, así que 4 «en riesgo» no se pueden reconstruir mirando la tabla (solo 2 filas son ámbar/rojo visibles). El filtro «Semáforo» y el contador deberían explicarlo o mostrar el color en el chip.
+- **F4 (info).** La ficha de un proyecto insertado por SQL sin oportunidad devuelve 404 (`project_not_found`); no es un fallo de la slice (la ficha exige la oportunidad de origen).
+
+Sin hallazgos bloqueantes.
+
+### Accesibilidad
+
+axe-core (`wcag2a`, `wcag2aa`, `wcag21aa`, `best-practice`) sobre `/portfolio`, claro y oscuro, con la semilla y con 21 filas (todos los estados): **0 violaciones, 0 «incompletos»** (incluye contraste de chips y barras). Probado con el `axe.min.js` de `jest-axe`.
+
+### Pantallazos (1440 px, datos ficticios)
+
+- Cartera con semilla: [claro](screenshots/slice-c-portfolio-claro.png), [oscuro](screenshots/slice-c-portfolio-oscuro.png)
+- «Sin calcular» y casos límite (base local con datos ficticios añadidos): [claro](screenshots/slice-c-sin-calcular-claro.png), [oscuro](screenshots/slice-c-sin-calcular-oscuro.png)
+- Ficha de fase 1 (Semáforo AUTO): [claro](screenshots/slice-c-ficha-claro.png), [oscuro](screenshots/slice-c-ficha-oscuro.png)
