@@ -169,7 +169,7 @@ Build real: Postgres 16 local con una base nueva (migraciones 001-021 y semilla 
 
 ### Hallazgos
 
-- **F1 (baja, UX).** Las semanas se muestran con punto decimal («4.3 / 5 sem.»); la interfaz es en español y el plan habla de «1,6 / 2». Reproducir: cartera con la semilla, fila PRY-2026-004.
+- **F1 (baja, UX) · resuelto en 9a5d999, verificado.** Los pantallazos de la cartera se regeneraron y muestran «4,3 / 5 sem.», «11,4 / 10 sem.». Original: las semanas se muestran con punto decimal («4.3 / 5 sem.»); la interfaz es en español y el plan habla de «1,6 / 2». Reproducir: cartera con la semilla, fila PRY-2026-004.
 - **F2 (baja, robustez).** Datos incoherentes (pausas solapadas, promoción futura) se degradan a «Sin calcular» sin aviso ni registro. Es el comportamiento del plan; sin tests de la API, un dato corrupto no deja rastro operativo. Reproducir: X-003 y X-002 de la tabla.
 - **F3 (info, UX).** Una fila en pausa muestra el chip gris «En pausa» y la barra gris; el color calculado que cuenta en «En riesgo» no se ve en la cartera, así que 4 «en riesgo» no se pueden reconstruir mirando la tabla (solo 2 filas son ámbar/rojo visibles). El filtro «Semáforo» y el contador deberían explicarlo o mostrar el color en el chip.
 - **F4 (info).** La ficha de un proyecto insertado por SQL sin oportunidad devuelve 404 (`project_not_found`); no es un fallo de la slice (la ficha exige la oportunidad de origen).
