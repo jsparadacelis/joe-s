@@ -127,6 +127,61 @@ describe("TimingSummary", () => {
     expect(screen.getByRole("status")).not.toHaveTextContent(reason.includes("-") ? reason : "__nada__");
   });
 
+  // ---- RGB-23 (B): real timing (decimal weeks) and the stopped clock ----
+
+  it("real weeks with decimals are shown with a decimal comma", () => {
+    render(
+      <TimingSummary
+        plan={plan({ totalActiveWeeks: 6.5, totalPlannedWeeks: 73, totalPausedWeeks: 1.5, calendarWeeks: 8, deviationWeeks: 0.4 })}
+      />,
+    );
+    expect(screen.getByText(/6,5\s*\/\s*73\s*sem/)).toBeInTheDocument();
+    expect(screen.getByText(/1,5\s*sem en pausa/)).toBeInTheDocument();
+    expect(screen.getByText(/(^|\s)8\s*sem de calendario/)).toBeInTheDocument();
+    expect(screen.getByText(/\+0,4\s*sem de desviación/)).toBeInTheDocument();
+    expect(text()).not.toMatch(/\d\.\d/);
+  });
+
+  it("negative decimal deviation keeps the minus sign and the comma", () => {
+    render(<TimingSummary plan={plan({ deviationWeeks: -1.2 })} />);
+    expect(screen.getByText(/[-−]1,2\s*sem de desviación/)).toBeInTheDocument();
+  });
+
+  it("without an active pause the clock is not stopped", () => {
+    render(<TimingSummary plan={plan()} />);
+    expect(screen.queryByText(/Reloj parado/)).not.toBeInTheDocument();
+  });
+
+  describe("with an active pause", () => {
+    const paused = () =>
+      plan({ activePause: { from: "2026-11-30", reason: "authority-wait", expectedResumption: "2026-12-21" } });
+
+    it("says «Reloj parado» as text in the summary (not only colour)", () => {
+      render(<TimingSummary plan={paused()} />);
+      expect(screen.getByText("Reloj parado")).toBeInTheDocument();
+    });
+
+    it("the active weeks of the current phase are not presented as progressing: no traffic light, frozen since the pause", () => {
+      render(<TimingSummary plan={paused()} showPauseNotice={false} />);
+      expect(screen.queryByText("Atención")).not.toBeInTheDocument();
+      expect(screen.queryByText("En plazo")).not.toBeInTheDocument();
+      expect(screen.queryByText("Plan superado")).not.toBeInTheDocument();
+      expect(text()).toMatch(/no avanzan/);
+      expect(text()).toMatch(/30\/11\/2026/);
+    });
+
+    it("showPauseNotice={false} drops the notice (another block owns the pause) but keeps «Reloj parado»", () => {
+      render(<TimingSummary plan={paused()} showPauseNotice={false} />);
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(screen.getByText("Reloj parado")).toBeInTheDocument();
+    });
+
+    it("no accessibility violations without the notice", async () => {
+      const { container } = render(<TimingSummary plan={paused()} showPauseNotice={false} />);
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
+
   it.each([
     ["sin pausa", null],
     ["con pausa activa", { from: "2026-09-01", reason: "authority-wait", expectedResumption: "2026-12-14" }],

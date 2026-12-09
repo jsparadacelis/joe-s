@@ -9,13 +9,13 @@ import psycopg
 from backend.app.timing.domain.pause import NewPause, PausableProject, Pause
 from backend.app.timing.domain.time_tracking import PauseReason
 
-_COLUMNS = (
+PAUSE_COLUMNS = (
     "id::text, project_id::text, phase, reason, started_on, expected_resumption, opened_by, "
     "resumed_on, closed_by"
 )
 
 
-def _pause(row) -> Pause:
+def pause_from_row(row) -> Pause:
     id_, project_id, phase, reason, started_on, expected, opened_by, resumed_on, closed_by = row
     return Pause(
         id=id_,
@@ -44,16 +44,17 @@ class PostgresPauses:
 
     def get_open_pause(self, project_id: str) -> Pause | None:
         row = self._conn.execute(
-            f"SELECT {_COLUMNS} FROM pauses WHERE project_id = %s::uuid AND resumed_on IS NULL",
+            f"SELECT {PAUSE_COLUMNS} FROM pauses "
+            "WHERE project_id = %s::uuid AND resumed_on IS NULL",
             (project_id,),
         ).fetchone()
-        return None if row is None else _pause(row)
+        return None if row is None else pause_from_row(row)
 
     def add(self, new: NewPause) -> Pause:
         row = self._conn.execute(
             "INSERT INTO pauses (study_id, project_id, phase, reason, started_on, "
             "expected_resumption, opened_by) VALUES (%s::uuid, %s::uuid, %s, %s, %s, %s, %s) "
-            f"RETURNING {_COLUMNS}",
+            f"RETURNING {PAUSE_COLUMNS}",
             (
                 new.study_id,
                 new.project_id,
@@ -64,15 +65,15 @@ class PostgresPauses:
                 new.opened_by,
             ),
         ).fetchone()
-        return _pause(row)
+        return pause_from_row(row)
 
     def close(self, pause_id: str, resumed_on: date, closed_by: str) -> Pause:
         row = self._conn.execute(
             "UPDATE pauses SET resumed_on = %s, closed_by = %s WHERE id = %s::uuid "
-            f"RETURNING {_COLUMNS}",
+            f"RETURNING {PAUSE_COLUMNS}",
             (resumed_on, closed_by, pause_id),
         ).fetchone()
-        return _pause(row)
+        return pause_from_row(row)
 
     def set_paused(self, project_id: str, paused: bool) -> None:
         self._conn.execute(
@@ -82,8 +83,8 @@ class PostgresPauses:
 
     def list_pauses(self, project_id: str) -> list[Pause]:
         rows = self._conn.execute(
-            f"SELECT {_COLUMNS} FROM pauses WHERE project_id = %s::uuid "
+            f"SELECT {PAUSE_COLUMNS} FROM pauses WHERE project_id = %s::uuid "
             "ORDER BY started_on DESC, created_at DESC, id",
             (project_id,),
         ).fetchall()
-        return [_pause(row) for row in rows]
+        return [pause_from_row(row) for row in rows]

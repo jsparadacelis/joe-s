@@ -6,6 +6,7 @@ import {
   TRAFFIC_LIGHT_LABEL,
   consumptionPercent,
   consumptionTrafficLight,
+  formatWeeks,
   type PlannedPhase,
   type TrafficLight,
   type PhaseTiming,
@@ -14,7 +15,8 @@ import {
 const STATE_LABEL: Record<PhaseState, string> = { done: "Hecha", current: "Actual", upcoming: "Pendiente" };
 const BAR_COLOR: Record<TrafficLight, string> = { green: "bg-ok", amber: "bg-warn", red: "bg-bad" };
 
-function ConsumptionBar({ phase }: { phase: PhaseTiming }) {
+/** `frozen`: the current phase of a paused project; its weeks do not advance, so it gets no traffic light. */
+function ConsumptionBar({ phase, frozen }: { phase: PhaseTiming; frozen: boolean }) {
   const percent = consumptionPercent(phase.activeWeeks, phase.plannedWeeks);
   const trafficLight = consumptionTrafficLight(phase.activeWeeks, phase.plannedWeeks);
   return (
@@ -28,12 +30,14 @@ function ConsumptionBar({ phase }: { phase: PhaseTiming }) {
         className="h-2 w-28 flex-none overflow-hidden rounded-full bg-surface-2"
       >
         <div
-          className={`h-full rounded-full ${BAR_COLOR[trafficLight]}`}
+          className={`h-full rounded-full ${frozen ? "bg-off" : BAR_COLOR[trafficLight]}`}
           style={{ width: `${Math.min(percent, 100)}%` }}
         />
       </div>
       <span className="w-12 flex-none text-right text-s tabular-nums">{percent} %</span>
-      {phase.activeWeeks > 0 ? (
+      {frozen ? (
+        <StatusChip tone="off">Reloj parado</StatusChip>
+      ) : phase.activeWeeks > 0 ? (
         <StatusChip tone={TRAFFIC_LIGHT_TONE[trafficLight]} variant="traffic-light">
           {TRAFFIC_LIGHT_LABEL[trafficLight]}
         </StatusChip>
@@ -45,14 +49,16 @@ function ConsumptionBar({ phase }: { phase: PhaseTiming }) {
 export type TimingTableProps = {
   phases: readonly PhaseTiming[];
   currentPhase: PlannedPhase;
+  /** The project is paused: the current phase shows «Reloj parado» instead of a traffic light (RGB-23 B). */
+  paused?: boolean;
 };
 
-export function TimingTable({ phases, currentPhase }: TimingTableProps) {
+export function TimingTable({ phases, currentPhase, paused = false }: TimingTableProps) {
   const columns: TableColumn<PhaseTiming>[] = [
     { key: "phase", header: "Fase", render: (f) => `${f.phase}. ${PHASES[f.phase].name}` },
-    { key: "plan", header: "Plan", render: (f) => f.plannedWeeks },
-    { key: "active", header: "Activas", render: (f) => f.activeWeeks },
-    { key: "pause", header: "Pausa", render: (f) => f.pausedWeeks },
+    { key: "plan", header: "Plan", render: (f) => formatWeeks(f.plannedWeeks) },
+    { key: "active", header: "Activas", render: (f) => formatWeeks(f.activeWeeks) },
+    { key: "pause", header: "Pausa", render: (f) => formatWeeks(f.pausedWeeks) },
     {
       key: "state",
       header: "Estado",
@@ -65,7 +71,7 @@ export function TimingTable({ phases, currentPhase }: TimingTableProps) {
         );
       },
     },
-    { key: "consumption", header: "Consumo", render: (f) => <ConsumptionBar phase={f} /> },
+    { key: "consumption", header: "Consumo", render: (f) => <ConsumptionBar phase={f} frozen={paused && f.phase === currentPhase} /> },
   ];
   return (
     <Table

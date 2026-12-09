@@ -55,6 +55,15 @@ function stubApi({
           ),
       };
     }
+    // RGB-23 (B): these projects have no confirmed plan, so the timing endpoint answers «no plan».
+    if (String(url).endsWith("/timing")) {
+      return {
+        ok: false,
+        status: 404,
+        text: async () =>
+          JSON.stringify({ detail: { code: "timing_not_available", message: "El proyecto no tiene plan confirmado." } }),
+      };
+    }
     if (String(url).endsWith("/pauses")) {
       return {
         ok: pausesStatus === 200,

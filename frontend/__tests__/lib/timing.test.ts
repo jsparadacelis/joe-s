@@ -1,6 +1,7 @@
 import { readFileSync } from "fs";
 import path from "path";
 
+import { ApiError } from "@/lib/api";
 import { PHASES } from "@/lib/phases";
 import {
   REASON_LABEL,
@@ -207,8 +208,11 @@ describe("fetchTimingPlan", () => {
     expect(p.activePause!.expectedResumption > p.activePause!.from).toBe(true);
   });
 
-  it.each(["PRY-NO-EXISTE", "", "pry-ej-001"])("nonexistent code %j returns null", async (c) => {
-    expect(await fetchTimingPlan(c)).toBeNull();
+  // RGB-23 (B): a code that is not a PRY-EJ sample is asked to the API now, and «no plan» is its
+  // 404 timing_not_available. The client is injected so this test stays offline.
+  it.each(["PRY-NO-EXISTE", "", "pry-ej-001"])("non-sample code %j without a plan in the API returns null", async (c) => {
+    const request = jest.fn().mockRejectedValue(new ApiError(404, "timing_not_available", "Sin plan."));
+    expect(await fetchTimingPlan(c, request)).toBeNull();
   });
 
   it("returns copies: mutating the result does not alter the next query", async () => {
