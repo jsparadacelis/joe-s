@@ -1,6 +1,6 @@
 import { Table, type TableColumn } from "@/components/ui/Table";
 import { PHASES } from "@/lib/phases";
-import { REASON_LABEL, formatDate, type Pause } from "@/lib/timing";
+import { REASON_LABEL, formatDate, formatWeeks, type Pause } from "@/lib/timing";
 
 const COLUMNS: TableColumn<Pause>[] = [
   {
@@ -10,7 +10,7 @@ const COLUMNS: TableColumn<Pause>[] = [
   },
   { key: "phase", header: "Fase", render: (p) => PHASES[p.phase].name },
   { key: "reason", header: "Motivo", render: (p) => REASON_LABEL[p.reason] },
-  { key: "weeks", header: "Semanas", render: (p) => p.weeks },
+  { key: "weeks", header: "Semanas", render: (p) => formatWeeks(p.weeks) },
 ];
 
 export type PauseHistoryProps = { pauses: readonly Pause[] };
