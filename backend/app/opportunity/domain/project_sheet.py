@@ -18,6 +18,7 @@ from backend.app.opportunity.domain.errors import (
 from backend.app.opportunity.domain.plan import ProjectType, validate_project_type
 from backend.app.opportunity.domain.project_plan import ConfirmedPlan, ProposedPlan
 from backend.app.opportunity.domain.text import is_storable
+from backend.app.timing.domain.traffic_light import PhaseClock, phase_consumption
 
 AUTO = "auto"
 SCORING = "scoring"
@@ -155,10 +156,11 @@ class SheetProject:
     client: str
     location: str
     project_type: ProjectType
-    traffic_light: str | None
     # The project's next milestone (RGB-11): project data the sheet shows read-only.
     next_milestone: str | None = None
     next_milestone_on: date | None = None
+    # The clock of the current phase (RGB-11 slice C): the AUTO traffic light is calculated from it.
+    clock: PhaseClock | None = None
 
 
 @dataclass(frozen=True)
@@ -210,8 +212,13 @@ def _clean(value: Any) -> Any:
     return value
 
 
+def _calculated_light(project: SheetProject, as_of: date) -> str | None:
+    consumption = phase_consumption(project.clock, as_of)
+    return None if consumption is None else consumption.traffic_light.value
+
+
 def _prefilled(
-    project: SheetProject, plan: ConfirmedPlan | None, saved: Mapping[str, Any] | None
+    project: SheetProject, plan: ConfirmedPlan | None, saved: Mapping[str, Any] | None, as_of: date
 ) -> dict[str, Any]:
     """The saved (recalculated) plan wins over the baseline one."""
     project_type = project.project_type.value
@@ -238,7 +245,7 @@ def _prefilled(
         "project_type": project_type,
         "scale": scale,
         "confirmed_plan": confirmed,
-        "traffic_light": project.traffic_light,
+        "traffic_light": _calculated_light(project, as_of),
         "next_milestone": project.next_milestone,
         "next_milestone_on": (
             None if project.next_milestone_on is None else project.next_milestone_on.isoformat()
@@ -258,14 +265,16 @@ def build_sheet(
     project: SheetProject,
     plan: ConfirmedPlan | None,
     manual: Mapping[str, Any] | None,
+    as_of: date,
 ) -> ProjectSheet:
     """Prefilled values win over manual ones; only required fields count towards completion.
 
-    The traffic light is optional and automatic: a freshly promoted project has none yet (time
-    tracking computes it later), so requiring it would make the sheet impossible to complete.
+    The traffic light is optional and automatic: calculated by `timing` from the clock of the
+    current phase on `as_of`; a project without a plan for its phase has none, so requiring it
+    would make the sheet impossible to complete.
     """
     stored = manual or {}
-    prefilled = _prefilled(project, plan, stored.get(PLAN_KEY))
+    prefilled = _prefilled(project, plan, stored.get(PLAN_KEY), as_of)
     blocks = []
     for block, layout in _LAYOUT:
         fields = tuple(

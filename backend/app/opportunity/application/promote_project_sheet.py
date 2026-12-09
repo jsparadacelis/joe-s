@@ -6,7 +6,9 @@ Only this explicit act changes the phase; the sheet use cases never write it the
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 from typing import Any
 
 from backend.app.access.application.actors import decide
@@ -34,6 +36,11 @@ from backend.app.opportunity.domain.project_sheet import (
     sheet_content,
 )
 from backend.app.study.domain.context import RequestContext
+from backend.app.timing.domain.traffic_light import clock_day
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 @dataclass(frozen=True)
@@ -50,11 +57,13 @@ class PromoteProjectSheet:
         plans: ProjectPlans,
         promotion: PromotionService,
         audit_log: AuditLog,
+        clock: Callable[[], datetime] = _utc_now,
     ) -> None:
         self._sheets = sheets
         self._plans = plans
         self._promotion = promotion
         self._audit_log = audit_log
+        self._clock = clock
 
     def execute(self, context: RequestContext, code: str) -> PromoteSheetResult:
         """Business rejections are returned (and audited); an unknown project is raised.
@@ -74,7 +83,12 @@ class PromoteProjectSheet:
             return self._reject(context, project, error)
 
         stored = self._sheets.get_content(project.id) or {}
-        sheet = build_sheet(project=project, plan=self._plans.get(project.id), manual=stored)
+        sheet = build_sheet(
+            project=project,
+            plan=self._plans.get(project.id),
+            manual=stored,
+            as_of=clock_day(self._clock()),
+        )
         if missing := missing_required_labels(sheet):
             return self._reject(context, project, IncompleteSheet(missing))
 

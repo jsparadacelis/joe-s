@@ -5,7 +5,9 @@ Never changes the phase of the project and never touches the baseline plan.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 from typing import Any
 
 from backend.app.access.application.actors import decide
@@ -35,6 +37,7 @@ from backend.app.opportunity.domain.project_sheet import (
     validate_sheet_update,
 )
 from backend.app.study.domain.context import RequestContext
+from backend.app.timing.domain.traffic_light import clock_day
 
 EDITABLE_PHASE = 1
 _INPUT_ERRORS = (
@@ -58,11 +61,22 @@ def _baseline_content(baseline: ConfirmedPlan | None) -> dict[str, Any] | None:
     return plan_content(ProposedPlan(baseline.project_type, baseline.scale, baseline.weeks))
 
 
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
 class UpdateProjectSheet:
-    def __init__(self, sheets: ProjectSheets, plans: ProjectPlans, audit_log: AuditLog) -> None:
+    def __init__(
+        self,
+        sheets: ProjectSheets,
+        plans: ProjectPlans,
+        audit_log: AuditLog,
+        clock: Callable[[], datetime] = _utc_now,
+    ) -> None:
         self._sheets = sheets
         self._plans = plans
         self._audit_log = audit_log
+        self._clock = clock
 
     def execute(
         self, context: RequestContext, code: str, fields: Any, plan: Any
@@ -110,7 +124,9 @@ class UpdateProjectSheet:
 
         merged = {**stored, **patch}
         merged = {name: value for name, value in merged.items() if value is not None}
-        sheet = build_sheet(project=project, plan=baseline, manual=merged)
+        sheet = build_sheet(
+            project=project, plan=baseline, manual=merged, as_of=clock_day(self._clock())
+        )
         # The editor passed the authority check and the project is in phase 1.
         can_promote = sheet.completion.percent == 100
         permissions = SheetPermissions(can_edit=True, can_promote=can_promote)

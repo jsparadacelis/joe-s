@@ -183,7 +183,8 @@ describe("/portfolio calculated traffic light (RGB-11 slice C)", () => {
     await screen.findByRole("table", { name: "Proyectos de la cartera" });
     const bar = screen.getByRole("progressbar");
     expect(bar.firstElementChild).toHaveClass(bars[light]);
-    expect(screen.getByText(TRAFFIC_LIGHT_LABEL[light])).toBeInTheDocument();
+    // Scoped to the table: the status filter's <option> repeats the label, so a global query found two.
+    expect(within(screen.getByRole("table")).getByText(TRAFFIC_LIGHT_LABEL[light])).toBeInTheDocument();
   });
 
   it("a started project without a calculated plan is «Sin calcular» with no bar", async () => {

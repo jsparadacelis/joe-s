@@ -40,7 +40,7 @@ _PROJECTS = (
 
 _SHEETS = (
     "SELECT p.id::text, p.code, p.current_phase, p.name, o.client, o.location, o.project_type, "
-    "p.traffic_light, pl.project_type, pl.scale, pl.weeks, pl.confirmed_by, pl.confirmed_at, "
+    "pl.project_type, pl.scale, pl.weeks, pl.confirmed_by, pl.confirmed_at, "
     "p.next_milestone, p.next_milestone_on "
     "FROM projects p "
     "JOIN opportunities o ON o.project_id = p.id AND o.study_id = p.study_id "
@@ -77,19 +77,18 @@ class PostgresCandidates:
             project = SheetProject(
                 *row[:6],
                 ProjectType(row[6]),
-                row[7],
-                next_milestone=row[13],
-                next_milestone_on=row[14],
+                next_milestone=row[12],
+                next_milestone_on=row[13],
             )
             plan = None
-            if row[8] is not None:
+            if row[7] is not None:
                 plan = ConfirmedPlan(
                     project_code=row[1],
-                    project_type=ProjectType(row[8]),
-                    scale=Scale(row[9]),
-                    weeks=tuple(row[10]),
-                    confirmed_by=row[11],
-                    confirmed_at=row[12],
+                    project_type=ProjectType(row[7]),
+                    scale=Scale(row[8]),
+                    weeks=tuple(row[9]),
+                    confirmed_by=row[10],
+                    confirmed_at=row[11],
                 )
             sheets[row[0]] = (project, plan)
         return sheets

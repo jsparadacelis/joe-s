@@ -96,6 +96,13 @@ def _pause_json(pause: Any) -> dict[str, Any] | None:
     }
 
 
+def _phase_weeks_json(weeks: Any) -> dict[str, Any] | None:
+    if weeks is None:
+        return None
+    # A JSON number with one decimal (the clock's weeks), never text.
+    return {"active": float(weeks.active), "planned": weeks.planned}
+
+
 @router.post("/opportunities", status_code=201)
 def create_opportunity(body: OpportunityInput, context: Context, open_unit: CreateUnit) -> dict:
     try:
@@ -143,7 +150,7 @@ def get_portfolio(context: Context, open_unit: ReadUnit) -> dict:
                 "owner_name": None,
                 "blocker": None,
                 "days_since_update": entry.days_since_update,
-                "phase_weeks": None,
+                "phase_weeks": _phase_weeks_json(entry.phase_weeks),
                 "active": entry.active,
                 "pause": _pause_json(entry.pause),
                 "traffic_light": entry.traffic_light,

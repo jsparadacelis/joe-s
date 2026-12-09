@@ -9,6 +9,11 @@ from psycopg.types.json import Jsonb
 
 from backend.app.opportunity.domain.plan import ProjectType
 from backend.app.opportunity.domain.project_sheet import SheetProject
+from backend.app.timing.infrastructure.phase_clock import (
+    PHASE_CLOCK_COLUMNS,
+    phase_clock_from_row,
+    phase_clock_joins,
+)
 
 
 class PostgresProjectSheets:
@@ -18,9 +23,11 @@ class PostgresProjectSheets:
     def get_project(self, code: str, *, lock: bool = False) -> SheetProject | None:
         row = self._conn.execute(
             "SELECT p.id::text, p.code, p.current_phase, p.name, o.client, o.location, "
-            "o.project_type, p.traffic_light, p.next_milestone, p.next_milestone_on "
+            "o.project_type, p.next_milestone, p.next_milestone_on, "
+            f"{PHASE_CLOCK_COLUMNS} "
             "FROM projects p "
             "JOIN opportunities o ON o.project_id = p.id AND o.study_id = p.study_id "
+            f"{phase_clock_joins('p')} "
             "WHERE p.code = %s" + (" FOR UPDATE OF p" if lock else ""),
             (code,),
         ).fetchone()
@@ -29,9 +36,9 @@ class PostgresProjectSheets:
         return SheetProject(
             *row[:6],
             ProjectType(row[6]),
-            row[7],
-            next_milestone=row[8],
-            next_milestone_on=row[9],
+            next_milestone=row[7],
+            next_milestone_on=row[8],
+            clock=phase_clock_from_row(row[2], row[9:]),
         )
 
     def get_content(self, project_id: str) -> dict[str, Any] | None:

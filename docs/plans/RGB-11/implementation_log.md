@@ -108,3 +108,29 @@ La resolución anterior contra `main` revertía el arreglo de la slice A (#105).
 - La migración pasa de `019_next_milestone_on.sql` a **`020_next_milestone_on.sql`**, porque la 019 ya es `019_schema_migrations_rls.sql` (SEC-1, en producción). Actualizados el test de migración (esquema hasta la 019), el plan y este log.
 - En `to_promote` solo cambia lo que el hito necesita: la consulta de fichas lee `next_milestone` y `next_milestone_on`, más su test.
 - Tests: `ruff check` y `ruff format --check` limpios; front 3056 en verde (140 suites), `typecheck`, `lint` (0 errores, 3 avisos previos) y `build` correctos. Backend: `pytest backend` 3972 en verde (Postgres 16 local).
+
+## Slice C · implementación (2026-12-09)
+
+Desarrollador. Los tests del Escritor de tests (37dc0b8) eran la especificación; se implementó hasta ponerlos en verde, siguiendo `plan-slice-c.md`.
+
+### Qué se hizo
+
+- **Dominio `timing`:** nuevo `timing/domain/traffic_light.py` (Python puro): `TrafficLight` (movido desde `lifecycle`), `consumption_traffic_light`, `clock_day` (UTC), `PhaseClock`, `PhaseConsumption` y `phase_consumption` (datos incoherentes o fase 0 → `None`, sin tumbar la cartera). Reutiliza `summarize_time`; el semáforo se decide con `Fraction(active_days, 7)`.
+- **SQL de `timing`:** `timing/infrastructure/phase_clock.py` con `phase_clock_joins(alias)`, `PHASE_CLOCK_COLUMNS` y `phase_clock_from_row`. Plan (`project_plans`, único por proyecto), última promoción `promote`/`ok` a la fase actual (`LEFT JOIN LATERAL` con `max`) y pausas de la fase actual (`array_agg` paralelos). Construido con `Action.PROMOTE.value` y `PromotionOutcome.OK.value`. Una sola consulta bajo RLS.
+- **`portfolio`:** `ProjectRecord` pierde `traffic_light` y gana `clock`; `status_of(record, light)` e `is_active(record, light)`; `traffic_light_of` desaparece; `PortfolioPhaseWeeks(active, planned)` y `PortfolioEntry.phase_weeks`. La API serializa `active` como número JSON con un decimal y `phase_weeks`/`traffic_light` son `null` a la vez.
+- **`lifecycle`:** `activation_data_gaps` y `activation_gaps(..., traffic_light)` con el semáforo calculado; `Project` sin `traffic_light`; `postgres_lifecycle` ya no lo lee; `Promotion.recorded_at` (por defecto `None` → `now()` en BD) y `PromotionService(clock=...)`.
+- **Ficha y «Por promover»:** `SheetProject.clock`; `build_sheet(..., as_of)` calcula el AUTO `traffic_light`; `GetProjectSheet`, `UpdateProjectSheet` y `PromoteProjectSheet` reciben `clock=`; `postgres_project_sheets` usa el fragmento de `timing`; `postgres_candidates` ya no lee `p.traffic_light`.
+- **Migración `021_calculated_traffic_light.sql`:** el CHECK `active_requires_data` deja de exigir `traffic_light`; `COMMENT ON COLUMN`; la columna no se borra.
+- **Semilla:** `ProjectSpec.days_in_phase` (7, 35, 36, 60, 80, 60); las promociones se sellan con `now - días` (entrada a cada fase anterior 7 días antes que la siguiente); `_track` ya no escribe el semáforo. Resultado: verde 2, ámbar 1, rojo 1, pausados 2 (ámbar y rojo), «En riesgo» = 4.
+- **Front:** `phaseWeeksProgress(row)` toma el color de `row.trafficLight` (`null` sin semanas o sin semáforo) y `lib/portfolio.ts` ya no importa `consumptionTrafficLight`; `PhaseWeeksCell` apaga la barra en pausa o sin semáforo; `lib/timing.ts` conserva la función solo para los ejemplos `PRY-EJ-*` (comentado).
+
+### Tests corregidos
+
+- `frontend/__tests__/app/portfolio.test.tsx` («painted with that light»): `screen.getByText("En plazo")` encontraba dos elementos (el chip y el `<option>` del filtro de estado). Se acota a la tabla con `within(screen.getByRole("table"))`; la aserción no se debilita (sigue exigiendo la etiqueta en la tabla).
+- Ningún test del backend se modificó.
+
+### Verificación
+
+- Backend: `ruff check` y `ruff format --check` limpios; `pytest backend` **4168 en verde** (Postgres 16 local, 3181 sin integración + 987 de integración).
+- Front: `npm test` **3098 en verde** (140 suites), `typecheck` limpio, `lint` 0 errores (3 avisos previos en tests ajenos), `build` correcto.
+- Pendiente para el Tester: pantallazos claro y oscuro con el build real y la semilla (`docs/plans/RGB-11/screenshots/slice-c-*`).

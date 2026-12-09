@@ -6,19 +6,34 @@ import psycopg
 
 from backend.app.lifecycle.infrastructure.pursued import pursued_project
 from backend.app.portfolio.domain.project import ProjectRecord
+from backend.app.timing.infrastructure.phase_clock import (
+    PHASE_CLOCK_COLUMNS,
+    phase_clock_from_row,
+    phase_clock_joins,
+)
 
 # The partial unique index guarantees at most one open pause per project: no duplicated rows.
 # The last activity of each project is one aggregate over the study's audit log (RLS keeps it to
 # the study), joined by code, so the whole portfolio is still one query.
 _SELECT = (
-    "SELECT p.code, p.name, p.current_phase, p.paused, p.traffic_light, p.next_milestone, "
+    "SELECT p.code, p.name, p.current_phase, p.paused, p.next_milestone, "
     "p.responsible_id, p.updated_at, o.reason, o.expected_resumption, op.project_type, "
-    "a.last_audited_at, p.next_milestone_on "
+    f"a.last_audited_at, p.next_milestone_on, {PHASE_CLOCK_COLUMNS} "
     "FROM projects p LEFT JOIN pauses o ON o.project_id = p.id AND o.resumed_on IS NULL "
     "LEFT JOIN opportunities op ON op.project_id = p.id "
+    f"{phase_clock_joins('p')} "
     "LEFT JOIN (SELECT entity_id, max(created_at) AS last_audited_at FROM audit_events "
     "WHERE outcome = 'ok' GROUP BY entity_id) a ON a.entity_id = p.code"
 )
+
+_RECORD_COLUMNS = 12
+
+
+def _record(row) -> ProjectRecord:
+    """The first twelve columns are the record; the rest are the clock's (`PHASE_CLOCK_COLUMNS`)."""
+    return ProjectRecord(
+        *row[:_RECORD_COLUMNS], clock=phase_clock_from_row(row[2], row[_RECORD_COLUMNS:])
+    )
 
 
 class PostgresProjects:
@@ -30,9 +45,9 @@ class PostgresProjects:
         rows = self._conn.execute(
             f"{_SELECT} WHERE {pursued_project('p')} ORDER BY p.code"
         ).fetchall()
-        return [ProjectRecord(*row) for row in rows]
+        return [_record(row) for row in rows]
 
     def find(self, code: str) -> ProjectRecord | None:
         """A project by code, discarded or not: its page can still be opened."""
         row = self._conn.execute(f"{_SELECT} WHERE p.code = %s", (code,)).fetchone()
-        return None if row is None else ProjectRecord(*row)
+        return None if row is None else _record(row)

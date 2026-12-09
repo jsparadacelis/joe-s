@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
+from decimal import Decimal
 
 from backend.app.portfolio.domain.errors import ProjectNotFound
 from backend.app.portfolio.domain.ports import ProjectReader
@@ -14,9 +15,9 @@ from backend.app.portfolio.domain.project import (
     is_active,
     last_update,
     status_of,
-    traffic_light_of,
 )
 from backend.app.timing.domain.pause import days_past
+from backend.app.timing.domain.traffic_light import clock_day, phase_consumption
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,14 @@ class PortfolioPause:
     expected_resumption: date
     overdue: bool
     days_overdue: int
+
+
+@dataclass(frozen=True)
+class PortfolioPhaseWeeks:
+    """Active weeks spent in the current phase (one decimal) against the weeks planned for it."""
+
+    active: Decimal
+    planned: int
 
 
 @dataclass(frozen=True)
@@ -38,9 +47,11 @@ class PortfolioEntry:
     days_since_update: int
     active: bool = False
     pause: PortfolioPause | None = None
-    # The light behind «En riesgo»: kept while paused, `None` for an opportunity.
+    # The calculated light behind «En riesgo»: kept while paused. `None` (together with
+    # `phase_weeks`) for an opportunity and for a started project without a plan.
     traffic_light: str | None = None
     next_milestone_on: date | None = None
+    phase_weeks: PortfolioPhaseWeeks | None = None
 
 
 @dataclass(frozen=True)
@@ -75,24 +86,36 @@ class PortfolioQueries:
 
     def portfolio(self) -> Portfolio:
         now = self._clock()
-        today = now.astimezone(timezone.utc).date()
-        entries = [
-            PortfolioEntry(
-                code=record.code,
-                name=record.name,
-                phase=record.current_phase,
-                status=status_of(record),
-                next_milestone=record.next_milestone,
-                next_milestone_on=record.next_milestone_on,
-                owner_id=record.responsible_id,
-                days_since_update=days_since(last_update(record), now),
-                active=is_active(record),
-                pause=_pause_of(record, today),
-                traffic_light=traffic_light_of(record),
-            )
-            for record in sorted(self._reader.list_projects(), key=lambda r: r.code)
-        ]
+        today = clock_day(now)
+        entries = [self._entry(record, now, today) for record in self._sorted_projects()]
         return Portfolio(as_of=today, entries=entries)
+
+    def _sorted_projects(self) -> list[ProjectRecord]:
+        return sorted(self._reader.list_projects(), key=lambda r: r.code)
+
+    @staticmethod
+    def _entry(record: ProjectRecord, now: datetime, today: date) -> PortfolioEntry:
+        consumption = phase_consumption(record.clock, today)
+        light = None if consumption is None else consumption.traffic_light
+        weeks = (
+            None
+            if consumption is None
+            else PortfolioPhaseWeeks(consumption.active_weeks, consumption.plan_weeks)
+        )
+        return PortfolioEntry(
+            code=record.code,
+            name=record.name,
+            phase=record.current_phase,
+            status=status_of(record, light),
+            next_milestone=record.next_milestone,
+            next_milestone_on=record.next_milestone_on,
+            owner_id=record.responsible_id,
+            days_since_update=days_since(last_update(record), now),
+            active=is_active(record, light),
+            pause=_pause_of(record, today),
+            traffic_light=None if light is None else light.value,
+            phase_weeks=weeks,
+        )
 
     def project(self, code: str) -> ProjectSummary:
         record = self._reader.find(code)
