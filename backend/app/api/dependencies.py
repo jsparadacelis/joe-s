@@ -105,8 +105,10 @@ from backend.app.technical_data.infrastructure.postgres_technical_data import (
 from backend.app.technical_data.infrastructure.postgres_technical_projects import (
     PostgresTechnicalProjects,
 )
+from backend.app.timing.application.get_project_timing import GetProjectTiming
 from backend.app.timing.application.pause_service import PauseService
 from backend.app.timing.infrastructure.postgres_pauses import PostgresPauses
+from backend.app.timing.infrastructure.postgres_project_timing import PostgresProjectTiming
 from backend.app.to_promote.application.queue import ToPromoteQueue
 from backend.app.to_promote.domain.ports import RoleDirectory
 from backend.app.to_promote.infrastructure.dev_role_directory import DevRoleDirectory
@@ -435,6 +437,20 @@ def pause_unit_of_work(settings: Annotated[Settings, Depends(get_settings)]) -> 
                 PostgresAuditLog(conn),
                 project_roles(conn, settings, context),
             )
+
+    return open_unit
+
+
+TimingUnitOfWork = Callable[[RequestContext], AbstractContextManager[GetProjectTiming]]
+
+
+def timing_unit_of_work(settings: Annotated[Settings, Depends(get_settings)]) -> TimingUnitOfWork:
+    """Composition root for a project's timing: one RLS-scoped, read-only transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[GetProjectTiming]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield GetProjectTiming(PostgresProjectTiming(conn))
 
     return open_unit
 
