@@ -8,7 +8,7 @@ import { Panel } from "@/components/ui/Panel";
 import { ApiError } from "@/lib/api";
 import { isSampleProject } from "@/lib/projects";
 import { reliefFetcherFor } from "@/lib/relief-api";
-import { isValidCadastralReference } from "@/lib/technical-data";
+import { validateCadastralReference } from "@/lib/cadastral-reference";
 import { type Exaggeration, type MaxSide, type Margin, type Relief, type ReliefOptions } from "@/lib/relief";
 import { readSceneColors } from "@/lib/relief-colors";
 import type { ReliefScene } from "@/lib/relief-scene";
@@ -31,7 +31,6 @@ type ViewerState = "idle" | "loading" | "ready" | "no-webgl" | "error";
 const RURAL_REFERENCE = "08187A005001230000OK";
 const RESIDENTIAL_REFERENCE = "9876543DF3897N0001XY";
 const REFERENCE_ERROR_ID = "relief-reference-error";
-const REFERENCE_LENGTH_ERROR = "La referencia catastral debe tener 20 caracteres.";
 const GENERIC_ERROR = "No se pudo obtener el relieve. Inténtalo de nuevo.";
 const KEYBOARD_HINT = "Usa las flechas para girar; los botones + y − acercan y alejan";
 
@@ -121,12 +120,13 @@ export function ReliefViewer({ projectCode, initialReference, fetcher: injectedF
   const viewRelief = () => {
     const trimmed = reference.trim();
     setReference(trimmed);
-    if (!isValidCadastralReference(trimmed)) {
-      setReferenceError(REFERENCE_LENGTH_ERROR);
+    const validated = validateCadastralReference(trimmed);
+    if (!validated.valid) {
+      setReferenceError(validated.message);
       setServiceError(null);
       return;
     }
-    void query({ reference: trimmed, margin, maxSide });
+    void query({ reference: validated.value, margin, maxSide });
   };
 
   // With a relief shown, changing the margin or the side asks the service again.

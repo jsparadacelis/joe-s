@@ -71,9 +71,18 @@ describe("<SheetBlock> edit form", () => {
     for (const label of ["Promotor", "Dirección del proyecto", "Responsable técnico", "Equipo", "Colaboradores externos"]) {
       expect(screen.getByLabelText(label)).toBeInTheDocument();
     }
-    expect(screen.queryByText("Obligatorio · falta")).not.toBeInTheDocument();
+    // RGB-17 review: the required mark stays visible while the block is being edited.
+    expect(screen.getAllByText("Obligatorio · falta")).toHaveLength(3);
     expect(screen.getByRole("button", { name: "Guardar" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Cancelar" })).toBeEnabled();
+  });
+
+  it("keeps the required mark only on empty required fields while editing", async () => {
+    const { user } = setup("governance");
+    await user.click(editButton("Gobierno"));
+    expect(screen.getAllByText("Obligatorio · falta")).toHaveLength(3);
+    await user.type(screen.getByLabelText("Promotor"), "Promotora de prueba");
+    expect(screen.getAllByText("Obligatorio · falta")).toHaveLength(2);
   });
 
   it("prefills the current values", async () => {
@@ -134,6 +143,27 @@ describe("<SheetBlock> edit form", () => {
     await user.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(save).toHaveBeenCalled());
     expect(save).toHaveBeenCalledWith({ fields: { contract_signed_on: "2026-11-03", scope_excluded: "" } });
+  });
+
+  it("does not save an invalid cadastral reference and explains the format by the field", async () => {
+    const { user, save } = setup("identification");
+    await user.click(editButton("Identificación"));
+    await user.type(screen.getByLabelText("Referencia catastral"), "ABC");
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    const field = screen.getByLabelText("Referencia catastral");
+    expect(save).not.toHaveBeenCalled();
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveFocus();
+    expect(await screen.findByText(/20 caracteres \(14 de la parcela y 6 del inmueble\)/)).toBeInTheDocument();
+  });
+
+  it("sends the cadastral reference normalized in upper case and without spaces", async () => {
+    const { user, save } = setup("identification");
+    await user.click(editButton("Identificación"));
+    await user.type(screen.getByLabelText("Referencia catastral"), " 9872023vh5797s0001wx ");
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save).toHaveBeenCalledWith({ fields: { cadastral_reference: "9872023VH5797S0001WX" } });
   });
 
   it("saving without touching anything sends nothing and returns to the view", async () => {

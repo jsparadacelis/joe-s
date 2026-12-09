@@ -31,7 +31,7 @@ import { axe } from "jest-axe";
 import { PromotePanel } from "@/components/project/sheet/PromotePanel";
 import { ApiError } from "@/lib/api";
 import type { ProjectSheet as ProjectSheetModel } from "@/lib/sheet";
-import { API_SHEET, API_SHEET_COMPLETE, API_SHEET_EDITABLE, API_SHEET_FROZEN } from "../../../helpers/sheet-fixtures";
+import { API_SHEET_COMPLETE, API_SHEET_EDITABLE, API_SHEET_FROZEN } from "../../../helpers/sheet-fixtures";
 
 beforeEach(() => mockRefresh.mockClear());
 
@@ -204,6 +204,7 @@ describe("<PromotePanel> outcome", () => {
 
   it.each([
     [403, "no_authority", "Solo un socio o un director puede promover la ficha."],
+    [422, "project_paused", "El proyecto está en pausa: no se puede promover hasta reanudarlo."],
     [404, "project_not_found", "No existe el proyecto PRY-2026-001."],
   ])("%i %s: focused alert with the server text, confirmation stays, can retry", async (status, code, message) => {
     const promote = jest.fn().mockRejectedValueOnce(new ApiError(status, code, message)).mockResolvedValueOnce(RESULT);

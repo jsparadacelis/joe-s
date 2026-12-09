@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 import { PlanRecalculation } from "@/components/project/sheet/PlanRecalculation";
 import { Button } from "@/components/ui/Button";
 import { ApiError } from "@/lib/api";
+import { validateCadastralReference } from "@/lib/cadastral-reference";
 import { PROJECT_TYPES, PROJECT_TYPE_LABELS, SCALES, SCALE_LABELS, type ProjectType, type Scale } from "@/lib/plan-settings";
 import {
   fieldInputKind,
@@ -32,6 +33,7 @@ const ALERT_TARGET = "\u0000alert";
 const INCOMPLETE_DATE = "Fecha incompleta";
 const CONTROL = "w-full rounded-base border bg-surface px-3 py-2 text-m text-ink";
 const ALERT = "rounded-base bg-bad-soft px-3 py-2.5 text-s text-bad focus-visible:outline-2 focus-visible:outline-point";
+const MISSING_MARK = "rounded-base bg-bad-soft px-2 py-0.5 text-xs font-medium text-bad";
 
 const errorMessage = (error: unknown) => (error instanceof ApiError ? error.message : UNEXPECTED_MESSAGE);
 const toNumber = (draft: string) => (draft.trim() === "" ? NaN : Number(draft));
@@ -141,6 +143,17 @@ export function SheetBlockForm({ block, code, save, loadPlan, onCancel, onSaved 
       return;
     }
     const touched = Object.fromEntries(Object.entries(drafts).filter(([id, value]) => value !== initial[id]));
+    // The cadastral reference has a shared format: reject it here (same rules and messages as the
+    // server) and send the normalized value. Blank keeps meaning "delete".
+    if (typeof touched.cadastral_reference === "string" && touched.cadastral_reference.trim() !== "") {
+      const reference = validateCadastralReference(touched.cadastral_reference);
+      if (!reference.valid) {
+        setFieldErrors({ cadastral_reference: reference.message });
+        controlRefs.current.cadastral_reference?.focus();
+        return;
+      }
+      touched.cadastral_reference = reference.value;
+    }
     const update: SheetUpdate = {};
     if (Object.keys(touched).length > 0) update.fields = touched;
     if (planChanged) {
@@ -225,7 +238,7 @@ export function SheetBlockForm({ block, code, save, loadPlan, onCancel, onSaved 
           </div>
         ) : null}
 
-        {editable.map(({ field }) => {
+        {editable.map(({ field, required }) => {
           const kind = fieldInputKind(field);
           const id = `${idPrefix}-${field}`;
           const error = fieldErrors[field];
@@ -239,9 +252,14 @@ export function SheetBlockForm({ block, code, save, loadPlan, onCancel, onSaved 
           };
           return (
             <div key={field} className="flex flex-col gap-1.5">
-              <label htmlFor={id} className="text-s font-medium">
-                {fieldLabel(field)}
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor={id} className="text-s font-medium">
+                  {fieldLabel(field)}
+                </label>
+                {required && drafts[field].trim() === "" ? (
+                  <span className={MISSING_MARK}>Obligatorio · falta</span>
+                ) : null}
+              </div>
               {kind === "textarea" ? (
                 <textarea {...common} ref={(el) => void (controlRefs.current[field] = el)} rows={3} />
               ) : (

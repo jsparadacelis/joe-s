@@ -136,23 +136,25 @@ export function PromotePanel({ sheet, promote, onPromoted }: PromotePanelProps) 
 
   return (
     <section aria-label="Promoción a Briefing" className="flex flex-col gap-3 rounded-base border border-hair p-3.5">
-      <p className="text-m">
-        <strong className="font-semibold">{percent} %</strong> completa · {filled} de {required} campos obligatorios rellenos
-      </p>
-      {missingByBlock.length > 0 ? (
-        <div className="text-s text-muted">
-          <p>Faltan por rellenar:</p>
-          <ul className="mt-1 flex flex-col gap-0.5">
-            {missingByBlock.map((g) => (
-              <li key={g.block}>
-                <strong className="font-medium text-ink">{blockLabel(g.block)}</strong>
-                {": "}
-                {g.fields.map((f) => fieldLabel(f.field)).join(", ")}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      <div role="status" aria-live="polite" className="flex flex-col gap-1.5">
+        <p className="text-m">
+          <strong className="font-semibold">{percent} %</strong> completa · {filled} de {required} campos obligatorios rellenos
+        </p>
+        {missingByBlock.length > 0 ? (
+          <div className="text-s text-muted">
+            <p>Faltan por rellenar:</p>
+            <ul className="mt-1 flex flex-col gap-0.5">
+              {missingByBlock.map((g) => (
+                <li key={g.block}>
+                  <strong className="font-medium text-ink">{blockLabel(g.block)}</strong>
+                  {": "}
+                  {g.fields.map((f) => fieldLabel(f.field)).join(", ")}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </div>
       <p className="text-s text-muted">Promover es una decisión de la persona; solo un socio o un director pueden tomarla.</p>
       <div className="flex flex-wrap items-center gap-3">
         <Button

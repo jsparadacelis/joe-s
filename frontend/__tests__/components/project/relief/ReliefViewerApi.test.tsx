@@ -111,7 +111,7 @@ describe("ReliefViewer · real project calls the API", () => {
     render(<ReliefViewer projectCode={REAL} initialReference="" />);
     await user.type(screen.getByLabelText("Referencia catastral"), "ABC");
     await user.click(viewButton());
-    expect(await screen.findByText("La referencia catastral debe tener 20 caracteres.")).toBeInTheDocument();
+    expect(await screen.findByText("La referencia catastral tiene 20 caracteres (14 de la parcela y 6 del inmueble) y has escrito 3.")).toBeInTheDocument();
     expect(api).not.toHaveBeenCalled();
   });
 });

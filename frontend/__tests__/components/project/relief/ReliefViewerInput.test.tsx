@@ -33,7 +33,21 @@ describe("ReliefViewer · reference input", () => {
     await waitFor(() => expect(mountScene).toHaveBeenCalledTimes(1));
     expect(obtain).toHaveBeenCalledWith({ reference: REF, margin: 25, maxSide: 200 });
     expect(field).toHaveValue(REF);
-    expect(screen.queryByText("La referencia catastral debe tener 20 caracteres.")).not.toBeInTheDocument();
+    expect(screen.queryByText("La referencia catastral tiene 20 caracteres (14 de la parcela y 6 del inmueble) y has escrito 3.")).not.toBeInTheDocument();
+  });
+
+  it("a plot reference (14 characters) is explained as 14 + 6, like the rest of the app", async () => {
+    const user = userEvent.setup();
+    render(<ReliefViewer projectCode="PRY-EJ-001" initialReference="" fetcher={fetcher()} />);
+    const field = screen.getByLabelText("Referencia catastral");
+    await user.type(field, REF.slice(0, 14));
+    await user.click(screen.getByRole("button", { name: "Ver relieve" }));
+    expect(
+      await screen.findByText(
+        "Has escrito 14 caracteres: es la referencia de la parcela. La referencia catastral completa tiene 20 (14 de la parcela y 6 del inmueble); añade los 6 que faltan.",
+      ),
+    ).toBeInTheDocument();
+    expect(field).toHaveAttribute("aria-invalid", "true");
   });
 
   it("marks the field aria-invalid with an invalid reference and clears it after a valid one", async () => {
@@ -43,9 +57,9 @@ describe("ReliefViewer · reference input", () => {
     expect(field).toHaveAttribute("aria-invalid", "false");
     await user.type(field, "ABC");
     await user.click(screen.getByRole("button", { name: "Ver relieve" }));
-    expect(await screen.findByText("La referencia catastral debe tener 20 caracteres.")).toBeInTheDocument();
+    expect(await screen.findByText("La referencia catastral tiene 20 caracteres (14 de la parcela y 6 del inmueble) y has escrito 3.")).toBeInTheDocument();
     expect(field).toHaveAttribute("aria-invalid", "true");
-    expect(field).toHaveAccessibleDescription("La referencia catastral debe tener 20 caracteres.");
+    expect(field).toHaveAccessibleDescription("La referencia catastral tiene 20 caracteres (14 de la parcela y 6 del inmueble) y has escrito 3.");
     await user.clear(field);
     await user.type(field, REF);
     await user.click(screen.getByRole("button", { name: "Ver relieve" }));

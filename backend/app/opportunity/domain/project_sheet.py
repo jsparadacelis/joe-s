@@ -18,6 +18,10 @@ from backend.app.opportunity.domain.errors import (
 from backend.app.opportunity.domain.plan import ProjectType, validate_project_type
 from backend.app.opportunity.domain.project_plan import ConfirmedPlan, ProposedPlan
 from backend.app.opportunity.domain.text import is_storable
+from backend.app.shared.domain.cadastral_reference import (
+    InvalidCadastralReference,
+    validate_cadastral_reference,
+)
 from backend.app.timing.domain.traffic_light import PhaseClock, phase_consumption
 
 AUTO = "auto"
@@ -98,6 +102,11 @@ def _validate_value(field: str, value: Any) -> str | None:
     text = value.strip()
     if not text:
         return None
+    if field == "cadastral_reference":
+        try:
+            return validate_cadastral_reference(text)
+        except InvalidCadastralReference as error:
+            raise InvalidSheetField(field, error.message.rstrip(".")) from None
     if not is_storable(text):
         raise InvalidSheetField(field, "contiene caracteres no permitidos")
     limit = _LONG_LIMIT if field in _LONG_FIELDS else _SHORT_LIMIT

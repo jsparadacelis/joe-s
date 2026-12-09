@@ -173,11 +173,12 @@ describe("<SheetBlock>", () => {
     expect(within(item("Cliente")).getByText("Obligatorio · falta")).toBeInTheDocument();
   });
 
-  it("an empty optional traffic light is not marked as missing", () => {
+  it("an empty optional traffic light is not marked as missing and the block is not called complete", () => {
     const b = { ...block("status"), fields: [{ field: "traffic_light", required: false, value: null, source: "auto" }] } as unknown as SheetBlockData;
     render(<SheetBlock block={b} />);
     expect(screen.queryByText(/obligatorio/i)).not.toBeInTheDocument();
-    expect(screen.getByText("Completo")).toBeInTheDocument();
+    expect(screen.queryByText("Completo")).not.toBeInTheDocument();
+    expect(screen.getByText("Opcional")).toBeInTheDocument();
   });
 
   it("the «del scoring» label of the plan sits next to the total, before the breakdown", () => {

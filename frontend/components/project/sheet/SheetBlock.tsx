@@ -55,6 +55,9 @@ export interface SheetBlockProps extends Partial<Pick<SheetFormProps, "save" | "
 
 export function SheetBlock({ block, code = "", editable = false, save, loadPlan, onSaved }: SheetBlockProps) {
   const missing = block.required - block.filled;
+  // A block whose fields are all optional (Estado) is not "Completo" when it is empty: that said
+  // nothing about the project. It is shown as optional instead.
+  const emptyOptional = block.required === 0 && block.fields.every((f) => f.value === null);
   const headingId = `sheet-block-${block.block}`;
   const label = blockLabel(block.block);
   const [editing, setEditing] = useState(false);
@@ -84,7 +87,9 @@ export function SheetBlock({ block, code = "", editable = false, save, loadPlan,
           {label}
         </h3>
         <div className="flex items-center gap-2">
-          {block.complete ? (
+          {emptyOptional ? (
+            <span className="rounded-base bg-surface-2 px-2 py-0.5 text-xs font-medium text-muted">Opcional</span>
+          ) : block.complete ? (
             <span className="rounded-base bg-ok-soft px-2 py-0.5 text-xs font-medium text-ok">Completo</span>
           ) : (
             <span className="rounded-base bg-warn-soft px-2 py-0.5 text-xs font-medium text-warn">
