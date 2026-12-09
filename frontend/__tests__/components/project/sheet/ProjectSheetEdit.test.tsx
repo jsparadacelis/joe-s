@@ -73,7 +73,7 @@ describe("<ProjectSheet> editing (RGB-17b)", () => {
     expect(summary).toHaveTextContent("45 %");
     expect(summary).toHaveTextContent("9 de 20 campos obligatorios");
     expect(within(summary).queryByText("Promotor")).not.toBeInTheDocument();
-    expect(within(summary).getByText("Dirección del proyecto")).toBeInTheDocument();
+    expect(summary).toHaveTextContent("Dirección del proyecto");
     expect(within(region("Gobierno")).getByText("Promotora de prueba")).toBeInTheDocument();
     expect(screen.queryByLabelText("Promotor")).not.toBeInTheDocument();
   });

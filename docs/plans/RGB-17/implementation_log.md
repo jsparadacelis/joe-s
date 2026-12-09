@@ -229,3 +229,16 @@ Seguimientos (ninguno bloqueante):
 3. Hallazgo 7: el aviso «Fecha incompleta» no se muestra porque el navegador bloquea el envío; hoy `<form>` ya lleva `noValidate` en el código, reverificar con el build real.
 4. De 17a: timeout de carga de la ficha, `dl`/`dt`/`dd`, desbordamiento de la cabecera, ejemplo del plan (16 vs 20 obligatorios) y «Guardar» del entregable que convive con los de bloque.
 5. Añadir `.mcp.json` a `.gitignore`.
+
+---
+
+## Revisión E3 (2026-12-09)
+
+Correcciones de la auditoría en vivo de las tres tareas de E3, en la rama `e3/review-fixes`. TDD: tests en rojo primero, después el código.
+
+- **Obligatorios en edición.** `SheetBlockForm` vuelve a mostrar «Obligatorio · falta» junto a cada campo obligatorio vacío mientras se edita, y la marca desaparece en cuanto se escribe un valor. El test de `SheetBlockEdit` que fijaba lo contrario se corrige justificado por la auditoría (el criterio de RGB-17a pide que el vacío obligatorio esté marcado; esconderlo al editar era una regresión de 17b).
+- **Resumen una sola vez.** `ProjectSheet` deja de pintar el resumen de porcentaje y faltantes; el único resumen es el de `PromotePanel` (el que exige RGB-19), ahora dentro de un `div role="status" aria-live="polite"` para seguir anunciando los cambios tras guardar. Los tests de `ProjectSheet`, `ProjectSheetEdit` y `ProjectSheetPromote` se ajustan a ese único resumen.
+- **Bloque opcional vacío.** Un bloque sin campos obligatorios y con todos los valores vacíos (hoy «Estado» sin semáforo) muestra «Opcional» en vez de «Completo»: no decir nada del proyecto no es tenerlo completo. Con el semáforo calculado se sigue mostrando «Completo».
+- **Hito en la cartera.** Comprobado que `GET /api/portfolio` ya devuelve `next_milestone` con fecha (RGB-11 B) y que la ficha lo muestra en solo lectura, editable en «Plan y tiempos»; no requería cambios.
+- Pantallazos nuevos con el build real, API real y datos ficticios (`screenshots/`): `review-edit-required-*` (marca «Obligatorio · falta» en edición) y `review-summary-once-*` (resumen único), claro y oscuro.
+- Suites: back **4175** tests y front **3109** en verde; `lint` y `typecheck` limpios. Un aviso de lint preexistente (`API_SHEET` sin usar en `PromotePanel.test.tsx`) se elimina de paso.

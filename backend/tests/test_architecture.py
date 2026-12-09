@@ -112,6 +112,20 @@ def test_project_sheet_domain_is_pure_and_the_adapter_is_wired_by_the_compositio
     assert wiring_violations == []
 
 
+def test_the_sheet_reuses_the_cadastral_reference_rules_from_the_shared_kernel():
+    """RGB-18 review: the reference format is shared, so the opportunity domain imports the
+    shared kernel instead of reaching into another bounded context (external_data)."""
+    shared = APP / "shared" / "domain" / "cadastral_reference.py"
+    assert shared.exists()
+    # The external_data name stays as the public entry point of that context (a re-export).
+    assert "backend.app.shared.domain.cadastral_reference" in _imports(
+        APP / "external_data" / "domain" / "cadastral_reference.py"
+    )
+    sheet_imports = _imports(APP / "opportunity" / "domain" / "project_sheet.py")
+    assert "backend.app.shared.domain.cadastral_reference" in sheet_imports
+    assert not [name for name in sheet_imports if "external_data" in name]
+
+
 def test_the_sheet_promotion_depends_on_the_lifecycle_only_through_its_service():
     """RGB-19: only the promotion service changes a project's phase; the sheet use cases never
     write the phase themselves (no lifecycle repository, no infrastructure)."""

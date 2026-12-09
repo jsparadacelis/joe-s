@@ -2,7 +2,7 @@
  * RGB-19 contract of `@/components/project/sheet/ProjectSheet` (extended):
  *   <ProjectSheet sheet save? loadPlan? promote? />    (the `editable` prop is removed)
  *   - «Editar» buttons depend on `sheet.permissions.can_edit`, not on the phase.
- *   - Not frozen: renders <PromotePanel sheet promote> after the summary (the summary stays the first role="status").
+ *   - Not frozen: renders <PromotePanel sheet promote> (the only completion summary, so it is not repeated).
  *   - `sheet.frozen_version` !== null: the notice «Ficha v1 congelada · solo lectura» (text `Ficha v{n} congelada · solo lectura`),
  *     no «Editar», no «Promover…» button, description «Solo lectura…».
  *   - On a successful promotion it takes `result.sheet` as its state: read-only with the frozen notice, and the PromotePanel
@@ -30,11 +30,11 @@ describe("<ProjectSheet> permissions (RGB-19)", () => {
     expect(screen.queryByRole("button", { name: /Editar/ })).not.toBeInTheDocument();
   });
 
-  it("not frozen: the promote panel is present (disabled when it cannot promote) and the summary is the first status", () => {
+  it("not frozen: the promote panel is present (disabled when it cannot promote) and carries the summary", () => {
     render(<ProjectSheet sheet={asSheet(API_SHEET_EDITABLE)} />);
-    expect(screen.getByRole("region", { name: "Promoción a Briefing" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: PROMOTE })).toBeDisabled();
-    expect(screen.getAllByRole("status")[0]).toHaveTextContent("35 %");
+    const panel = within(screen.getByRole("region", { name: "Promoción a Briefing" }));
+    expect(panel.getByRole("button", { name: PROMOTE })).toBeDisabled();
+    expect(panel.getByText(/35 %/)).toBeInTheDocument();
     expect(screen.queryByText(FROZEN_NOTICE)).not.toBeInTheDocument();
   });
 

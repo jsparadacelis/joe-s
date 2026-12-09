@@ -46,7 +46,10 @@ AS_OF = date(2026, 10, 24)
 PLAN = {"project_type": "rehabilitation", "scale": "large", "weeks": [3, 4, 6, 8, 9, 40, 5]}
 DATE_FIELDS = ["contract_signed_on"]
 LONG_FIELDS = ["scope_included", "scope_excluded", "main_risk"]
-SHORT_FIELDS = sorted(set(EDITABLE_FIELDS) - set(LONG_FIELDS) - set(DATE_FIELDS))
+SHORT_FIELDS = sorted(
+    set(EDITABLE_FIELDS) - set(LONG_FIELDS) - set(DATE_FIELDS) - {"cadastral_reference"}
+)
+CADASTRAL_REFERENCE = "9872023VH5797S0001WX"
 
 
 def test_the_milestone_is_not_editable_in_the_sheet():
@@ -167,6 +170,48 @@ class TestFields:
             validate_sheet_update({"contract_signed_on": "x"}, None)
 
         assert "fecha de firma" in error.value.message.lower()
+
+
+class TestCadastralReference:
+    """RGB-18 review: the sheet reuses the shared rules instead of accepting free text."""
+
+    def test_a_valid_reference_is_normalized(self):
+        result = validate_sheet_update(
+            {"cadastral_reference": f"  {CADASTRAL_REFERENCE.lower()}  "}, None
+        )
+
+        assert result.fields == {"cadastral_reference": CADASTRAL_REFERENCE}
+
+    def test_a_blank_value_still_deletes_the_field(self):
+        assert validate_sheet_update({"cadastral_reference": "   "}, None).fields == {
+            "cadastral_reference": None
+        }
+
+    def test_a_short_reference_explains_the_format(self):
+        with pytest.raises(InvalidSheetField) as error:
+            validate_sheet_update({"cadastral_reference": "ABC"}, None)
+
+        assert error.value.field == "cadastral_reference"
+        assert "20 caracteres" in error.value.message
+        assert "14 de la parcela y 6 del inmueble" in error.value.message
+
+    def test_a_plot_reference_is_named_as_such(self):
+        with pytest.raises(InvalidSheetField) as error:
+            validate_sheet_update({"cadastral_reference": CADASTRAL_REFERENCE[:14]}, None)
+
+        assert "referencia de la parcela" in error.value.message
+
+    def test_symbols_are_rejected(self):
+        with pytest.raises(InvalidSheetField) as error:
+            validate_sheet_update({"cadastral_reference": "9872023VH5797S0001W-"}, None)
+
+        assert "letras y números" in error.value.message
+
+    def test_the_message_names_the_field(self):
+        with pytest.raises(InvalidSheetField) as error:
+            validate_sheet_update({"cadastral_reference": "ABC"}, None)
+
+        assert "referencia catastral" in error.value.message.lower()
 
 
 class TestPlan:

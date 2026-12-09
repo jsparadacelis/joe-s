@@ -236,6 +236,32 @@ class TestErrors:
         writer.execute.assert_not_called()
 
 
+def test_an_invalid_cadastral_reference_answers_422_with_the_format_message():
+    """RGB-18 review: the sheet no longer stores «ABC» as a cadastral reference."""
+    sheets = create_autospec(ProjectSheets, spec_set=True, instance=True)
+    sheets.get_project.return_value = a_sheet_project()
+    plans = create_autospec(ProjectPlans, spec_set=True, instance=True)
+    audit_log = create_autospec(AuditLog, spec_set=True, instance=True)
+    app = create_app(Settings(_env_file=None))
+    app.dependency_overrides[get_settings] = lambda: Settings(_env_file=None)
+
+    @contextmanager
+    def unit(context):
+        yield UpdateProjectSheet(sheets, plans, audit_log)
+
+    app.dependency_overrides[update_project_sheet_unit_of_work] = lambda: unit
+
+    response = TestClient(app).put(URL, json={"fields": {"cadastral_reference": "ABC"}})
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert (detail["code"], detail["field"]) == ("invalid_field", "cadastral_reference")
+    assert "20 caracteres" in detail["message"]
+    assert "14 de la parcela y 6 del inmueble" in detail["message"]
+    sheets.save_content.assert_not_called()
+    audit_log.record.assert_called_once()
+
+
 def test_unstorable_characters_answer_422_invalid_field_with_the_real_use_case():
     """The real use case over simulated ports: a NUL JSON escape must be rejected, not saved."""
     sheets = create_autospec(ProjectSheets, spec_set=True, instance=True)

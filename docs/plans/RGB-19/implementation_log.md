@@ -108,3 +108,9 @@ Panel con `role="status"`/`role="alert"`, foco gestionado, Escape ignorado mient
 3. Quitar `API_SHEET` sin usar en `PromotePanel.test.tsx` (aviso de lint).
 4. No verificado: roles reales (RGB-2/4), despliegue en Cloud Run/Supabase, lector de pantalla real.
 5. Seguimientos heredados de 17a/17b (sin cambios por esta tarea): campos semanales sobre la ficha (RGB-45+) y control de concurrencia del editor más allá del bloqueo de fila.
+
+## Revisión E3 (2026-12-09)
+
+La auditoría en vivo de RGB-19 solo encontró un fallo: promover un proyecto en pausa. Ya estaba corregido en RGB-9 (`PromotionService._promotion_blocker` devuelve `ProjectPaused` antes de promover, la API responde 422 `project_paused` y la ficha muestra el mensaje del servidor sin congelarse). En esta rama se añade la comprobación que faltaba en el front: `PromotePanel.test.tsx` cubre el 422 `project_paused` (además de 403 y 404) con el texto «El proyecto está en pausa: no se puede promover hasta reanudarlo.», el foco en el aviso y la posibilidad de reintentar; la confirmación no se queda bloqueada.
+
+Además, el resumen de completitud duplicado (hallazgo 5 de la segunda ronda) queda resuelto: `ProjectSheet` ya no repite «Faltan por rellenar» y el único resumen vive en `PromotePanel`, que conserva `role="status"`/`aria-live="polite"` para anunciar los cambios tras guardar. Sin cambios de interfaz que requieran pantallazos nuevos de promoción.

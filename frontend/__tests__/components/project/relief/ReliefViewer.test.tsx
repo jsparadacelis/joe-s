@@ -137,7 +137,7 @@ describe("ReliefViewer · validation and query", () => {
     render(<ReliefViewer projectCode="PRY-EJ-001" initialReference="" fetcher={fetcher} />);
     await user.type(screen.getByLabelText("Referencia catastral"), "ABC");
     await user.click(screen.getByRole("button", { name: "Ver relieve" }));
-    const notice = await screen.findByText("La referencia catastral debe tener 20 caracteres.");
+    const notice = await screen.findByText("La referencia catastral tiene 20 caracteres (14 de la parcela y 6 del inmueble) y has escrito 3.");
     expect(inLiveRegion(notice)).toBe(true);
     expect(fetcher).not.toHaveBeenCalled();
     expect(mount).not.toHaveBeenCalled();
