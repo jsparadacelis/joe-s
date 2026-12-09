@@ -1,3 +1,6 @@
+import { readFileSync } from "fs";
+import path from "path";
+
 import { PHASES } from "@/lib/phases";
 import {
   REASON_LABEL,
@@ -5,6 +8,7 @@ import {
   fetchTimingPlan,
   consumptionPercent,
   consumptionTrafficLight,
+  formatWeeks,
   type PauseReason,
   type TrafficLight,
 } from "@/lib/timing";
@@ -44,6 +48,19 @@ describe("consumptionPercent", () => {
 
   it("does not cap at 100 %", () => {
     expect(consumptionPercent(10, 2)).toBe(500);
+  });
+});
+
+describe("formatWeeks", () => {
+  it.each([
+    [4.3, "4,3"],
+    [0.4, "0,4"],
+    [5, "5"],
+    [12.0, "12"],
+    [0, "0"],
+    [1.25, "1,3"],
+  ])("%s -> %s", (weeks, text) => {
+    expect(formatWeeks(weeks)).toBe(text);
   });
 });
 
@@ -93,6 +110,28 @@ describe("consumptionTrafficLight: boundaries", () => {
     // 199/250 = 79.6 %
     expect(consumptionPercent(199, 250)).toBe(80);
     expect(consumptionTrafficLight(199, 250)).toBe("green");
+  });
+});
+
+interface SharedLightCase {
+  name: string;
+  active: number;
+  plan: number;
+  expected: TrafficLight;
+}
+// Same file the backend reads (test_traffic_light_front_parity.py): the server is the reference.
+const sharedLightCases: SharedLightCase[] = JSON.parse(
+  readFileSync(path.join(__dirname, "../../../backend/tests/timing/domain/traffic_light_cases.json"), "utf8"),
+);
+
+describe("consumptionTrafficLight parity with the server (RGB-11 slice C)", () => {
+  it("reads the shared cases and they cover the three lights", () => {
+    expect(sharedLightCases.length).toBeGreaterThanOrEqual(29);
+    expect(new Set(sharedLightCases.map((c) => c.expected))).toEqual(new Set(["green", "amber", "red"]));
+  });
+
+  it.each(sharedLightCases.map((c) => [c.name, c] as const))("%s", (_name, c) => {
+    expect(consumptionTrafficLight(c.active, c.plan)).toBe(c.expected);
   });
 });
 

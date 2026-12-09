@@ -17,7 +17,7 @@ RGB-19 extension of the contract (docs/plans/RGB-19/plan.md): the body also carr
 import json
 from contextlib import contextmanager
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from unittest.mock import create_autospec
 
 import pytest
@@ -61,7 +61,6 @@ def a_sheet_project():
         client="Client (sample)",
         location="Town (sample)",
         project_type=ProjectType.INDUSTRIAL,
-        traffic_light=None,
     )
 
 
@@ -77,6 +76,7 @@ def a_sheet():
             confirmed_at=datetime(2026, 10, 24, 10, 0, tzinfo=timezone.utc),
         ),
         manual={"sponsor": "Sponsor (sample)"},
+        as_of=date(2026, 10, 24),
     )
 
 

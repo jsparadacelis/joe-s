@@ -3,12 +3,13 @@
 Names fixed here for the Developer:
 - backend.app.opportunity.infrastructure.postgres_project_sheets.PostgresProjectSheets(conn)
   implementing ProjectSheets: get_project(code) -> SheetProject | None (no lock; joins
-  opportunities for client, location, project_type; name and traffic_light from projects);
+  opportunities for client, location, project_type; name from projects; RGB-11 (C): the clock of the
+  current phase through `phase_clock_joins`, never the stored `traffic_light` column);
   get_content(project_id) -> dict | None (content of the phase 1 exit deliverable).
 - No migration: the sheet lives in exit_deliverables (phase 1, content jsonb).
 """
 
-from datetime import date
+from datetime import date, datetime, timezone
 
 import psycopg
 import pytest
@@ -40,6 +41,7 @@ def url(schema_url):
             "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)'), (%s, 'B (sample)')",
             (STUDY_A, STUDY_B),
         )
+        # The stored light is kept on purpose: since RGB-11 (C) nothing may read it.
         admin.execute(
             "INSERT INTO projects (study_id, code, name, current_phase, traffic_light) VALUES "
             "(%s, %s, 'Warehouse (sample)', 1, 'amber')",
@@ -79,7 +81,7 @@ class TestGetProject:
             client="Client (sample)",
             location="Town (sample)",
             project_type=ProjectType.INDUSTRIAL,
-            traffic_light="amber",
+            clock=None,
         )
 
     def test_reads_the_next_milestone_of_the_project(self, url):
@@ -98,12 +100,42 @@ class TestGetProject:
             date(2026, 12, 10),
         )
 
-    def test_a_project_without_traffic_light_has_none(self, url):
+    def test_the_stored_traffic_light_is_not_read(self, url):
+        with study_transaction(url, a_context()) as conn:
+            project = PostgresProjectSheets(conn).get_project(CODE)
+
+        assert not hasattr(project, "traffic_light")
+        assert project.clock is None  # no plan and no entry into the phase yet
+
+    def test_carries_the_clock_of_the_current_phase(self, url):
+        entered = datetime(2026, 10, 20, 9, 0, tzinfo=timezone.utc)
         with psycopg.connect(url, autocommit=True) as admin:
-            admin.execute("UPDATE projects SET traffic_light = NULL")
+            admin.execute(
+                "INSERT INTO project_plans (study_id, project_id, project_type, scale, weeks, "
+                "confirmed_by) SELECT study_id, id, 'industrial', 'medium', %s, 'user-1' "
+                "FROM projects",
+                ([2, 2, 4, 5, 8, 40, 4],),
+            )
+            admin.execute(
+                "INSERT INTO promotions (study_id, project_id, action, from_phase, to_phase, "
+                "user_id, outcome, created_at) SELECT study_id, id, 'promote', 0, 1, 'user-1', "
+                "'ok', %s FROM projects",
+                (entered,),
+            )
+            admin.execute(
+                "INSERT INTO pauses (study_id, project_id, phase, reason, started_on, "
+                "expected_resumption, opened_by) SELECT study_id, id, 1, 'other', '2026-10-22', "
+                "'2026-11-30', 'user-1' FROM projects"
+            )
 
         with study_transaction(url, a_context()) as conn:
-            assert PostgresProjectSheets(conn).get_project(CODE).traffic_light is None
+            sheets = PostgresProjectSheets(conn)
+            plain, locked = sheets.get_project(CODE), sheets.get_project(CODE, lock=True)
+
+        assert plain.clock == locked.clock
+        assert (plain.clock.phase, plain.clock.entered_at) == (1, entered)
+        assert plain.clock.plan_weeks == (2, 2, 4, 5, 8, 40, 4)
+        assert [(p.start, p.end) for p in plain.clock.pauses] == [(date(2026, 10, 22), None)]
 
     def test_an_unknown_code_is_none(self, url):
         with study_transaction(url, a_context()) as conn:

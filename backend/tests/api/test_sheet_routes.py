@@ -13,7 +13,7 @@ read(context, code) and the body gains `frozen_version` and `permissions` (the o
 
 from contextlib import contextmanager
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from unittest.mock import create_autospec
 
 import pytest
@@ -31,6 +31,7 @@ from backend.app.opportunity.domain.project_sheet import (
     build_sheet,
 )
 from backend.app.shared.config import Settings
+from backend.app.timing.domain.traffic_light import PhaseClock
 
 CODE = "PRY-2026-001"
 
@@ -45,7 +46,7 @@ def a_sheet():
             client="Client (sample)",
             location="Town (sample)",
             project_type=ProjectType.INDUSTRIAL,
-            traffic_light="green",
+            clock=PhaseClock(1, datetime(2026, 10, 21, 9, 0, tzinfo=timezone.utc), (2,) * 7, ()),
         ),
         plan=ConfirmedPlan(
             project_code=CODE,
@@ -56,6 +57,7 @@ def a_sheet():
             confirmed_at=datetime(2026, 10, 24, 10, 0, tzinfo=timezone.utc),
         ),
         manual={"sponsor": "Sponsor (sample)", "team": "Team (sample)"},
+        as_of=date(2026, 10, 24),
     )
 
 
@@ -116,6 +118,15 @@ class TestPermissionsAndVersion:
 
 
 class TestGetSheet:
+    def test_the_calculated_traffic_light_is_an_auto_field_of_the_status_block(self, client):
+        """RGB-11 (C): 3 days of a 2-week plan is green; it travels as plain JSON text."""
+        body = client.get(f"/api/projects/{CODE}/sheet").json()
+
+        status = next(b for b in body["blocks"] if b["block"] == "status")
+        assert status["fields"] == [
+            {"field": "traffic_light", "required": False, "value": "green", "source": "auto"}
+        ]
+
     def test_returns_the_contract(self, client, reader):
         response = client.get(f"/api/projects/{CODE}/sheet")
 

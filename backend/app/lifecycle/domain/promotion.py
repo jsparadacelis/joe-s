@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
 
 from backend.app.lifecycle.domain.phases import LAST_PHASE, validate_phase
@@ -32,6 +33,8 @@ class Promotion:
     user_id: str
     reason: str | None = None
     outcome: PromotionOutcome = PromotionOutcome.OK
+    # When the decision happened; None leaves it to the database clock (`now()`).
+    recorded_at: datetime | None = None
 
     def __post_init__(self) -> None:
         validate_phase(self.from_phase)

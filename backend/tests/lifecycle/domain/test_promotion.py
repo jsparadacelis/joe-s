@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 import pytest
 
 from backend.app.lifecycle.domain.promotion import (
@@ -98,3 +100,15 @@ class TestDiscardsProject:
     @pytest.mark.parametrize("outcome", list(PromotionOutcome))
     def test_promotions_and_holds_never_do(self, action, outcome):
         assert not discards_project(0, action, outcome)
+
+
+class TestRecordedAt:
+    """RGB-11 (C): the instant a decision happened; None leaves it to the database clock."""
+
+    def test_defaults_to_none(self):
+        assert a_promotion().recorded_at is None
+
+    def test_carries_the_instant_it_is_given(self):
+        moment = datetime(2026, 10, 24, 15, 0, tzinfo=timezone.utc)
+
+        assert a_promotion(recorded_at=moment).recorded_at == moment

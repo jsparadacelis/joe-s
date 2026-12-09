@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from unittest.mock import create_autospec
 
 import pytest
@@ -24,6 +25,7 @@ from backend.app.lifecycle.domain.promotion import Action, Promotion
 from backend.app.study.domain.context import RequestContext, Role
 
 CODE = "PRY-EJ-001"
+NOW = datetime(2026, 10, 24, 15, 0, tzinfo=timezone.utc)
 
 
 def a_project(phase, paused=False):
@@ -85,7 +87,7 @@ def project_roles():
 
 @pytest.fixture
 def service(repo, audit, validators, project_roles):
-    return PromotionService(repo, audit, validators, project_roles)
+    return PromotionService(repo, audit, validators, project_roles, clock=lambda: NOW)
 
 
 def audited(audit):
@@ -291,6 +293,36 @@ class TestPromoteRejected:
         service.promote(a_context(Role.ARCHITECT), CODE)
 
         repo.record_promotion.assert_not_called()
+
+
+class TestRecordedAt:
+    """RGB-11 (C): every recorded decision carries the instant the service's clock gives."""
+
+    def test_the_promotion_records_when_it_happened(self, service, repo):
+        service.promote(a_context(), CODE)
+
+        assert repo.record_promotion.call_args.args[0].recorded_at == NOW
+
+    def test_the_hold_records_when_it_happened(self, service, repo):
+        service.hold(a_context(), CODE, "Missing topographic survey")
+
+        assert repo.record_promotion.call_args.args[0].recorded_at == NOW
+
+    def test_the_do_not_pursue_decision_records_when_it_happened(self, service, repo):
+        repo.get_project.return_value = a_project(phase=0)
+
+        service.do_not_pursue(a_context(Role.PARTNER), CODE, "Below threshold")
+
+        assert repo.record_promotion.call_args.args[0].recorded_at == NOW
+
+    def test_the_default_clock_is_utc_now(self, repo, audit, validators, project_roles):
+        service = PromotionService(repo, audit, validators, project_roles)
+
+        service.promote(a_context(), CODE)
+
+        recorded_at = repo.record_promotion.call_args.args[0].recorded_at
+        assert recorded_at.tzinfo is not None
+        assert recorded_at.utcoffset().total_seconds() == 0
 
 
 class TestHold:

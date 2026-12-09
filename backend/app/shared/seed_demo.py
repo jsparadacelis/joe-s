@@ -16,7 +16,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
@@ -143,6 +143,9 @@ class _Services:
 
     conn: psycopg.Connection
     context: RequestContext
+    # The instant the next promotion is stamped with: the seed moves it back so each project
+    # entered its phases in the past and the portfolio's clock has something to calculate.
+    moment: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     def __post_init__(self) -> None:
         conn = self.conn
@@ -155,14 +158,20 @@ class _Services:
         sheets, plans = PostgresProjectSheets(conn), PostgresProjectPlans(conn)
         scorings = PostgresScorings(conn)
         self.promotion = PromotionService(
-            PostgresLifecycle(conn), self.audit_log, VALIDATORS_BY_PHASE, roles
+            PostgresLifecycle(conn),
+            self.audit_log,
+            VALIDATORS_BY_PHASE,
+            roles,
+            clock=lambda: self.moment,
         )
         self.create = CreateOpportunity(PostgresOpportunities(conn), self.audit_log)
         self.score = ScoringService(scorings, PostgresScoringSettings(conn), self.audit_log)
         self.start = StartProject(plans, scorings, self.promotion, self.audit_log)
         self.milestone = NextMilestoneService(PostgresLifecycle(conn), self.audit_log, roles)
         self.update_sheet = UpdateProjectSheet(sheets, plans, self.audit_log)
-        self.promote_sheet = PromoteProjectSheet(sheets, plans, self.promotion, self.audit_log)
+        self.promote_sheet = PromoteProjectSheet(
+            sheets, plans, self.promotion, self.audit_log, clock=lambda: self.moment
+        )
         briefs = PostgresBriefs(conn)
         self.update_brief = UpdateBrief(briefs, self.technical, roles, self.audit_log)
         self.promote_brief = PromoteBrief(
@@ -339,6 +348,13 @@ _LATE_DELIVERABLES: dict[int, dict[str, Any]] = {
 }
 
 
+def _enter_phase_at(services: _Services, spec: ProjectSpec, now: datetime, phase: int) -> None:
+    """Stamp the next promotion into `phase`: the current phase was entered `days_in_phase` days
+    ago and each earlier one a week before the next, so the dates are strictly increasing."""
+    days = spec.days_in_phase + (spec.target_phase - phase) * 7
+    services.moment = now - timedelta(days=days)
+
+
 def _promote(services: _Services, code: str, phase: int) -> None:
     transition = services.promotion.promote(services.context, code)
     if not transition.ok:
@@ -372,6 +388,7 @@ def _advance_project(
 
     if phase >= 1:
         weeks = list(make_plan(ProjectType(spec.project_type), Scale(spec.scale)).weeks)
+        _enter_phase_at(services, spec, now, 1)
         started = services.start.execute(context, code, spec.scale, weeks)
         if not started.transition.ok:
             raise _fail(f"starting {code}", started.transition.error)
@@ -384,6 +401,7 @@ def _advance_project(
         edited = services.update_sheet.execute(context, code, fields, None)
         if edited.error is not None:
             raise _fail(f"completing the sheet of {code}", edited.error)
+        _enter_phase_at(services, spec, now, 2)
         promoted = services.promote_sheet.execute(context, code)
         if promoted.error is not None:
             raise _fail(f"promoting the sheet of {code}", promoted.error)
@@ -397,12 +415,14 @@ def _advance_project(
         if edited.error is not None:
             raise _fail(f"writing the brief of {code}", edited.error)
     if phase >= 3:
+        _enter_phase_at(services, spec, now, 3)
         promoted = services.promote_brief.execute(context, code)
         if promoted.error is not None:
             raise _fail(f"promoting the brief of {code}", promoted.error)
     for late in (3, 4, 5):
         if phase > late:
             _finalize_deliverable(services, project.id, code, late, _LATE_DELIVERABLES[late])
+            _enter_phase_at(services, spec, now, late + 1)
             _promote(services, code, late)
 
     _track(services, spec, project.id, code)
@@ -412,19 +432,20 @@ def _advance_project(
 
 
 def _track(services: _Services, spec: ProjectSpec, project_id: str, code: str) -> None:
-    """Responsible and traffic light: no use case writes them yet (the milestone has one)."""
+    """Responsible and activation: no use case writes them yet (the milestone has one).
+
+    The traffic light is not stored: the portfolio calculates it from the clock (RGB-11 C)."""
     if spec.target_phase == 0:
         return
     services.conn.execute(
-        "UPDATE projects SET responsible_id = %s, traffic_light = %s, active = true "
-        "WHERE id = %s::uuid",
-        (spec.owner, spec.traffic_light, project_id),
+        "UPDATE projects SET responsible_id = %s, active = true WHERE id = %s::uuid",
+        (spec.owner, project_id),
     )
     services.note(
         "project",
         code,
         "seed_tracking",
-        {"traffic_light": spec.traffic_light, "responsible_id": spec.owner},
+        {"responsible_id": spec.owner},
     )
 
 

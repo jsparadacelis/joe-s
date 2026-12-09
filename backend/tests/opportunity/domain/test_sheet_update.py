@@ -42,6 +42,7 @@ from backend.app.opportunity.domain.project_sheet import (
 )
 
 CODE = "PRY-2026-001"
+AS_OF = date(2026, 10, 24)
 PLAN = {"project_type": "rehabilitation", "scale": "large", "weeks": [3, 4, 6, 8, 9, 40, 5]}
 DATE_FIELDS = ["contract_signed_on"]
 LONG_FIELDS = ["scope_included", "scope_excluded", "main_risk"]
@@ -256,7 +257,6 @@ def a_project():
         client="Client (sample)",
         location="Town (sample)",
         project_type=ProjectType.INDUSTRIAL,
-        traffic_light=None,
         next_milestone="Kick-off (sample)",
         next_milestone_on=date(2026, 12, 1),
     )
@@ -286,7 +286,9 @@ class TestSavedPlanOverTheBaseline:
     }
 
     def test_the_saved_plan_wins_over_the_baseline(self):
-        sheet = build_sheet(project=a_project(), plan=a_baseline(), manual={"plan": self.SAVED})
+        sheet = build_sheet(
+            project=a_project(), plan=a_baseline(), manual={"plan": self.SAVED}, as_of=AS_OF
+        )
 
         found = values(sheet)
         assert found["project_type"] == "rehabilitation"
@@ -297,21 +299,27 @@ class TestSavedPlanOverTheBaseline:
         }
 
     def test_without_a_saved_plan_the_baseline_shows(self):
-        sheet = build_sheet(project=a_project(), plan=a_baseline(), manual={"sponsor": "x"})
+        sheet = build_sheet(
+            project=a_project(), plan=a_baseline(), manual={"sponsor": "x"}, as_of=AS_OF
+        )
 
         found = values(sheet)
         assert (found["project_type"], found["scale"]) == ("industrial", "medium")
         assert found["confirmed_plan"]["total"] == 65
 
     def test_the_saved_plan_applies_even_without_a_baseline(self):
-        sheet = build_sheet(project=a_project(), plan=None, manual={"plan": self.SAVED})
+        sheet = build_sheet(
+            project=a_project(), plan=None, manual={"plan": self.SAVED}, as_of=AS_OF
+        )
 
         assert values(sheet)["confirmed_plan"]["total"] == 75
         assert values(sheet)["scale"] == "large"
 
     def test_the_plan_key_is_not_a_field_and_counts_for_nothing_else(self):
-        with_plan = build_sheet(project=a_project(), plan=a_baseline(), manual={"plan": self.SAVED})
-        without = build_sheet(project=a_project(), plan=a_baseline(), manual={})
+        with_plan = build_sheet(
+            project=a_project(), plan=a_baseline(), manual={"plan": self.SAVED}, as_of=AS_OF
+        )
+        without = build_sheet(project=a_project(), plan=a_baseline(), manual={}, as_of=AS_OF)
 
         assert with_plan.completion == without.completion
         assert [f.field for b in with_plan.blocks for f in b.fields] == [

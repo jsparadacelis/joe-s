@@ -48,7 +48,6 @@ def a_sheet_inputs(stored=None, with_plan=True):
         client="Client (sample)",
         location="Valencia",
         project_type=ProjectType.SINGLE_FAMILY_HOUSE,
-        traffic_light=None,
         next_milestone="Kick-off (sample)",
         next_milestone_on=date(2026, 12, 1),
     )

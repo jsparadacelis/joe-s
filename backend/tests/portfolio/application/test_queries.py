@@ -1,6 +1,7 @@
 """Portfolio queries with a simulated reader."""
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from unittest.mock import create_autospec
 
 import pytest
@@ -9,8 +10,21 @@ from backend.app.portfolio.application.queries import PortfolioQueries
 from backend.app.portfolio.domain.errors import ProjectNotFound
 from backend.app.portfolio.domain.ports import ProjectReader
 from backend.app.portfolio.domain.project import ProjectRecord
+from backend.app.timing.domain.time_tracking import PauseReason, PauseSpan
+from backend.app.timing.domain.traffic_light import PhaseClock
 
 NOW = datetime(2026, 10, 24, 15, 0, tzinfo=timezone.utc)
+PLAN = (2, 3, 5, 6, 8, 36, 4)
+
+
+def a_clock(phase=3, days_ago=10, pauses=(), plan=PLAN):
+    """The clock of a project that entered its phase `days_ago` days before NOW (UTC)."""
+    return PhaseClock(
+        phase=phase,
+        entered_at=NOW - timedelta(days=days_ago),
+        plan_weeks=plan,
+        pauses=tuple(pauses),
+    )
 
 
 def a_record(code="PRY-2026-001", **overrides):
@@ -19,7 +33,6 @@ def a_record(code="PRY-2026-001", **overrides):
         "name": "House (sample)",
         "current_phase": 0,
         "paused": False,
-        "traffic_light": None,
         "next_milestone": None,
         "responsible_id": "Owner (sample)",
         "updated_at": NOW,
@@ -59,8 +72,8 @@ class TestPortfolio:
 
     def test_entries_carry_whether_the_project_is_active(self, queries, reader):
         reader.list_projects.return_value = [
-            a_record("PRY-2026-001", current_phase=0, next_milestone="M", traffic_light="green"),
-            a_record("PRY-2026-002", current_phase=2, next_milestone="M", traffic_light="green"),
+            a_record("PRY-2026-001", current_phase=0, next_milestone="M"),
+            a_record("PRY-2026-002", current_phase=2, next_milestone="M", clock=a_clock(2)),
             a_record("PRY-2026-003", current_phase=2, next_milestone="M"),
         ]
 
@@ -105,10 +118,19 @@ class TestPortfolio:
         assert queries.portfolio().entries[0].days_since_update == 10
 
     def test_entries_carry_the_traffic_light_even_when_paused(self, queries, reader):
+        """RGB-11 (C): the light is calculated from the clock; a paused project keeps it."""
         reader.list_projects.return_value = [
-            a_record("PRY-2026-001", current_phase=2, paused=True, traffic_light="amber"),
-            a_record("PRY-2026-002", current_phase=2, traffic_light="red"),
-            a_record("PRY-2026-003", current_phase=0, traffic_light=None),
+            a_record(
+                "PRY-2026-001",
+                current_phase=3,
+                paused=True,
+                # 30 active days of 35 (the plan is 5 weeks) before the pause opened: amber.
+                clock=a_clock(
+                    3, days_ago=60, pauses=[PauseSpan(date(2026, 9, 24), None, PauseReason.OTHER)]
+                ),
+            ),
+            a_record("PRY-2026-002", current_phase=3, clock=a_clock(3, days_ago=40)),
+            a_record("PRY-2026-003", current_phase=0),
         ]
 
         entries = queries.portfolio().entries
@@ -118,6 +140,111 @@ class TestPortfolio:
             ("red", "red"),
             ("no_plan", None),
         ]
+
+
+class TestCalculatedTrafficLight:
+    """RGB-11 (slice C): weeks and light come from the clock, with `today` in UTC."""
+
+    def test_the_entry_carries_the_active_weeks_and_the_plan_of_the_phase(self, queries, reader):
+        reader.list_projects.return_value = [a_record(current_phase=3, clock=a_clock(3, 10))]
+
+        entry = queries.portfolio().entries[0]
+
+        assert (entry.phase_weeks.active, entry.phase_weeks.planned) == (Decimal("1.4"), 5)
+        assert (entry.status, entry.traffic_light) == ("green", "green")
+
+    @pytest.mark.parametrize(
+        ("days_ago", "light"), [(27, "green"), (28, "amber"), (35, "amber"), (36, "red")]
+    )
+    def test_the_light_is_decided_with_the_exact_days(self, queries, reader, days_ago, light):
+        reader.list_projects.return_value = [a_record(current_phase=3, clock=a_clock(3, days_ago))]
+
+        entry = queries.portfolio().entries[0]
+
+        assert (entry.status, entry.traffic_light) == (light, light)
+
+    def test_the_status_is_plain_text(self, queries, reader):
+        reader.list_projects.return_value = [a_record(current_phase=3, clock=a_clock(3, 30))]
+
+        entry = queries.portfolio().entries[0]
+
+        assert type(entry.status) is str and type(entry.traffic_light) is str
+
+    def test_a_paused_project_keeps_the_frozen_weeks_and_its_light(self, queries, reader):
+        pause = PauseSpan(NOW.date() - timedelta(days=4), None, PauseReason.CLIENT_WAIT)
+        reader.list_projects.return_value = [
+            a_record(current_phase=3, paused=True, clock=a_clock(3, 30, pauses=[pause]))
+        ]
+
+        entry = queries.portfolio().entries[0]
+
+        assert entry.status == "paused"
+        assert (entry.phase_weeks.active, entry.phase_weeks.planned) == (Decimal("3.7"), 5)
+        assert entry.traffic_light == "green"
+
+    def test_an_opportunity_has_neither_weeks_nor_light(self, queries, reader):
+        reader.list_projects.return_value = [a_record(current_phase=0)]
+
+        entry = queries.portfolio().entries[0]
+
+        assert (entry.status, entry.phase_weeks, entry.traffic_light) == ("no_plan", None, None)
+
+    def test_a_started_project_without_a_plan_is_unknown_and_not_active(self, queries, reader):
+        reader.list_projects.return_value = [
+            a_record(current_phase=2, next_milestone="Review (sample)", clock=None)
+        ]
+
+        entry = queries.portfolio().entries[0]
+
+        assert (entry.status, entry.phase_weeks, entry.traffic_light) == ("unknown", None, None)
+        assert entry.active is False
+
+    def test_incoherent_data_is_unknown_instead_of_breaking_the_portfolio(self, queries, reader):
+        reader.list_projects.return_value = [
+            a_record("PRY-2026-001", current_phase=3, clock=a_clock(3, days_ago=-5)),
+            a_record("PRY-2026-002", current_phase=3, clock=a_clock(3, days_ago=10)),
+        ]
+
+        first, second = queries.portfolio().entries
+
+        assert (first.status, first.phase_weeks, first.traffic_light) == ("unknown", None, None)
+        assert second.status == "green"
+
+    def test_weeks_and_light_are_null_together(self, queries, reader):
+        reader.list_projects.return_value = [
+            a_record("PRY-2026-001", current_phase=0),
+            a_record("PRY-2026-002", current_phase=2),
+            a_record("PRY-2026-003", current_phase=2, clock=a_clock(2, 3)),
+        ]
+
+        for entry in queries.portfolio().entries:
+            assert (entry.phase_weeks is None) == (entry.traffic_light is None)
+
+    def test_today_for_the_clock_is_the_utc_day_like_as_of(self, reader):
+        """23:00 UTC on the 23rd is 01:00 on the 24th in Madrid: the clock still says the 23rd."""
+        late = datetime(2026, 10, 23, 23, 0, tzinfo=timezone.utc)
+        entered = PhaseClock(3, datetime(2026, 10, 23, 12, 0, tzinfo=timezone.utc), PLAN, ())
+        reader.list_projects.return_value = [a_record(current_phase=3, clock=entered)]
+
+        portfolio = PortfolioQueries(reader, clock=lambda: late).portfolio()
+
+        assert portfolio.as_of == date(2026, 10, 23)
+        assert portfolio.entries[0].phase_weeks.active == Decimal("0.0")
+
+    def test_active_uses_the_calculated_light(self, queries, reader):
+        reader.list_projects.return_value = [
+            a_record(current_phase=3, next_milestone="Review (sample)", clock=a_clock(3, 30))
+        ]
+
+        assert queries.portfolio().entries[0].active is True
+
+    def test_reads_every_project_with_a_single_call_to_the_port(self, queries, reader):
+        reader.list_projects.return_value = [a_record(code=f"PRY-2026-00{i}") for i in range(1, 4)]
+
+        queries.portfolio()
+
+        reader.list_projects.assert_called_once_with()
+        reader.find.assert_not_called()
 
 
 class TestPause:

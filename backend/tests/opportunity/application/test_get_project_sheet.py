@@ -22,7 +22,7 @@ now takes the RequestContext first, because the permissions depend on the role.
 """
 
 from dataclasses import replace
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import create_autospec
 
 import pytest
@@ -40,16 +40,24 @@ from backend.app.opportunity.domain.project_sheet import (
     sheet_content,
 )
 from backend.app.study.domain.context import RequestContext, Role
+from backend.app.timing.domain.traffic_light import PhaseClock
 
 CODE = "PRY-2026-001"
 WEEKS = (2, 2, 4, 5, 8, 40, 4)
+NOW = datetime(2026, 10, 24, 15, 0, tzinfo=timezone.utc)
+TODAY = date(2026, 10, 24)
 
 
 def a_context(role=Role.PARTNER):
     return RequestContext(study_id="demo-study", user_id="demo-user", role=role)
 
 
-def a_project(phase=1, traffic_light="green"):
+def a_clock(days_in_phase=3, phase=1):
+    """Entered the current phase `days_in_phase` days before NOW; phase 1 plans 2 weeks."""
+    return PhaseClock(phase, NOW - timedelta(days=days_in_phase), WEEKS, ())
+
+
+def a_project(phase=1, clock="default"):
     return SheetProject(
         id="project-1",
         code=CODE,
@@ -58,9 +66,9 @@ def a_project(phase=1, traffic_light="green"):
         client="Client (sample)",
         location="Town (sample)",
         project_type=ProjectType.INDUSTRIAL,
-        traffic_light=traffic_light,
         next_milestone="Kick-off (sample)",
         next_milestone_on=date(2026, 12, 1),
+        clock=a_clock() if clock == "default" else clock,
     )
 
 
@@ -76,7 +84,9 @@ def a_plan():
 
 
 def frozen_content():
-    sheet = build_sheet(project=a_project(), plan=a_plan(), manual={"sponsor": "Frozen sponsor"})
+    sheet = build_sheet(
+        project=a_project(), plan=a_plan(), manual={"sponsor": "Frozen sponsor"}, as_of=TODAY
+    )
     return {"sponsor": "Frozen sponsor", "sheet": sheet_content(sheet)}
 
 
@@ -98,7 +108,7 @@ def plans():
 
 @pytest.fixture
 def use_case(sheets, plans):
-    return GetProjectSheet(sheets, plans)
+    return GetProjectSheet(sheets, plans, clock=lambda: NOW)
 
 
 class TestRead:
@@ -141,6 +151,7 @@ class TestRead:
                 project=a_project(),
                 plan=a_plan(),
                 manual={"sponsor": "Sponsor (sample)", "main_risk": "  "},
+                as_of=TODAY,
             ),
             permissions=SheetPermissions(can_edit=True, can_promote=False),
         )
@@ -149,6 +160,32 @@ class TestRead:
         assert by_name["main_risk"].value is None
         assert by_name["traffic_light"].value == "green"
         assert by_name["confirmed_plan"].value["total"] == 65
+
+    def test_the_traffic_light_is_calculated_with_today_in_utc(self, use_case, sheets):
+        """RGB-11 (C): 12 days of the 2-week plan of phase 1 are amber; 3 days are green."""
+        sheets.get_project.return_value = a_project(clock=a_clock(12))
+
+        result = use_case.read(a_context(), CODE)
+
+        by_name = {f.field: f for b in result.blocks for f in b.fields}
+        assert by_name["traffic_light"].value == "amber"
+
+    def test_without_a_clock_the_traffic_light_is_empty(self, use_case, sheets):
+        sheets.get_project.return_value = a_project(clock=None)
+
+        result = use_case.read(a_context(), CODE)
+
+        by_name = {f.field: f for b in result.blocks for f in b.fields}
+        assert by_name["traffic_light"].value is None
+
+    def test_the_clock_of_the_use_case_decides_today(self, sheets, plans):
+        sheets.get_project.return_value = a_project(clock=a_clock(11))
+        later = GetProjectSheet(sheets, plans, clock=lambda: NOW + timedelta(days=1))
+
+        result = later.read(a_context(), CODE)
+
+        by_name = {f.field: f for b in result.blocks for f in b.fields}
+        assert by_name["traffic_light"].value == "amber"  # 12 days: 85.7 % of the plan
 
     def test_reads_with_the_right_keys_and_without_locking(self, use_case, sheets, plans):
         use_case.read(a_context(), CODE)
@@ -163,7 +200,7 @@ class TestRead:
         result = use_case.read(a_context(), CODE)
 
         assert result == replace(
-            build_sheet(project=a_project(), plan=a_plan(), manual={}),
+            build_sheet(project=a_project(), plan=a_plan(), manual={}, as_of=TODAY),
             permissions=SheetPermissions(can_edit=True, can_promote=False),
         )
         assert result.completion.filled == 9  # RGB-11 (B): + the project milestone
@@ -251,7 +288,7 @@ class TestFrozenSheetFromPhase2:
         result = use_case.read(a_context(role), CODE)
 
         frozen = build_sheet(
-            project=a_project(), plan=a_plan(), manual={"sponsor": "Frozen sponsor"}
+            project=a_project(), plan=a_plan(), manual={"sponsor": "Frozen sponsor"}, as_of=TODAY
         )
         assert result == replace(
             frozen,
@@ -259,6 +296,18 @@ class TestFrozenSheetFromPhase2:
             frozen_version=1,
             permissions=SheetPermissions(can_edit=False, can_promote=False),
         )
+
+    def test_keeps_the_light_of_the_day_it_was_frozen_even_if_the_clock_says_otherwise(
+        self, sheets, plans
+    ):
+        """RGB-11 (C): the frozen sheet is a snapshot of the promotion day, never recalculated."""
+        sheets.get_project.return_value = a_project(phase=2, clock=a_clock(40, phase=2))
+        use_case = GetProjectSheet(sheets, plans, clock=lambda: NOW)
+
+        result = use_case.read(a_context(), CODE)
+
+        by_name = {f.field: f for b in result.blocks for f in b.fields}
+        assert by_name["traffic_light"].value == "green"  # frozen with 3 days in phase 1
 
     def test_does_not_rebuild_it_from_the_live_content_or_plan(self, use_case, sheets, plans):
         sheets.get_project.return_value = a_project(phase=2)

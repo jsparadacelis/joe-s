@@ -3,7 +3,9 @@ transaction commits and the attempt stays in the audit log."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
 from backend.app.access.application.actors import person_actor
@@ -32,6 +34,10 @@ from backend.app.lifecycle.domain.promotion import Action, Promotion
 from backend.app.study.domain.context import RequestContext
 
 
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
 @dataclass(frozen=True)
 class Transition:
     ok: bool
@@ -49,11 +55,13 @@ class PromotionService:
         audit: AuditLog,
         validators: dict[int, DeliverableValidator],
         project_roles: ProjectRoleReader,
+        clock: Callable[[], datetime] = _utc_now,
     ) -> None:
         self._repo = repo
         self._audit_log = audit
         self._validadores = validators
         self._project_roles = project_roles
+        self._clock = clock
 
     def check_promotable(self, context: RequestContext, code: str) -> BusinessError | None:
         """Preconditions to promote, without writing or auditing.
@@ -95,6 +103,7 @@ class PromotionService:
                 from_phase=phase,
                 to_phase=phase + 1,
                 user_id=context.user_id,
+                recorded_at=self._clock(),
             )
         )
         self._repo.change_phase(project.id, phase + 1)
@@ -128,6 +137,7 @@ class PromotionService:
                 from_phase=phase,
                 user_id=context.user_id,
                 reason=reason,
+                recorded_at=self._clock(),
             )
         )
         self._audit(

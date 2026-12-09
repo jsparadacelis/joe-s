@@ -10,7 +10,6 @@ import {
   REASON_LABEL,
   TRAFFIC_LIGHT_LABEL,
   consumptionPercent,
-  consumptionTrafficLight,
   type TrafficLight,
 } from "@/lib/timing";
 
@@ -108,13 +107,17 @@ export function summarizePortfolio(rows: readonly PortfolioRow[], today: string)
   };
 }
 
-/** Consumption of the current phase; `null` without a plan. Independent of `status`; percent is not capped. */
+/**
+ * Consumption of the current phase; `null` without weeks or without a light. Independent of `status`;
+ * percent is not capped. The colour is the traffic light the server calculated (RGB-11 slice C): the
+ * front never decides it again for real projects.
+ */
 export function phaseWeeksProgress(
-  row: Pick<PortfolioRow, "phaseWeeks">,
+  row: Pick<PortfolioRow, "phaseWeeks" | "trafficLight">,
 ): { percent: number; trafficLight: TrafficLight } | null {
-  if (!row.phaseWeeks) return null;
+  if (!row.phaseWeeks || !row.trafficLight) return null;
   const { active, planned } = row.phaseWeeks;
-  return { percent: consumptionPercent(active, planned), trafficLight: consumptionTrafficLight(active, planned) };
+  return { percent: consumptionPercent(active, planned), trafficLight: row.trafficLight };
 }
 
 export function filterPortfolio(rows: readonly PortfolioRow[], filter: PortfolioFilter): PortfolioRow[] {

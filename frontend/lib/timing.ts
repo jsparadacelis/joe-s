@@ -62,6 +62,11 @@ export const TRAFFIC_LIGHT_LABEL: Record<TrafficLight, string> = {
   red: "Plan superado",
 };
 
+/** Weeks as shown in the Spanish UI: one decimal at most, decimal comma, no trailing «,0». */
+export function formatWeeks(weeks: number): string {
+  return weeks.toFixed(1).replace(/\.0$/, "").replace(".", ",");
+}
+
 /** Whole consumption percentage (no upper limit). Plan <= 0 returns 0. */
 export function consumptionPercent(active: number, plan: number): number {
   if (plan <= 0) return 0;
@@ -69,8 +74,10 @@ export function consumptionPercent(active: number, plan: number): number {
 }
 
 /**
- * Single source of truth for the traffic light. Decides with the real value (integers, no
- * rounding): red if active > plan; amber from 80 % (active/plan >= 4/5).
+ * Traffic light of the `PRY-EJ-*` samples only (the plan examples). Real projects get theirs from the
+ * server (`backend/app/timing/domain/traffic_light.py`, RGB-11 slice C), which decides with exact days; the
+ * two share cases (`backend/tests/timing/domain/traffic_light_cases.json`). Red if active > plan; amber
+ * from 80 % (active/plan >= 4/5).
  */
 export function consumptionTrafficLight(active: number, plan: number): TrafficLight {
   if (plan <= 0) return "green";

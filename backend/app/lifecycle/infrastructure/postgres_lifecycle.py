@@ -8,7 +8,7 @@ from psycopg.types.json import Jsonb
 from backend.app.lifecycle.domain.deliverable import ExitDeliverable
 from backend.app.lifecycle.domain.frozen_version import FrozenVersion
 from backend.app.lifecycle.domain.next_milestone import NextMilestone
-from backend.app.lifecycle.domain.project import Project, TrafficLight
+from backend.app.lifecycle.domain.project import Project
 from backend.app.lifecycle.domain.promotion import Promotion
 
 
@@ -19,7 +19,7 @@ class PostgresLifecycle:
     def get_project(self, code: str, *, lock: bool = True) -> Project | None:
         row = self._conn.execute(
             "SELECT id::text, study_id::text, code, name, current_phase, active, paused, "
-            "responsible_id, next_milestone, traffic_light, next_milestone_on FROM projects "
+            "responsible_id, next_milestone, next_milestone_on FROM projects "
             "WHERE code = %s" + (" FOR UPDATE" if lock else ""),
             (code,),
         ).fetchone()
@@ -35,7 +35,6 @@ class PostgresLifecycle:
             paused,
             responsible,
             milestone,
-            traffic_light,
             milestone_on,
         ) = row
         return Project(
@@ -48,7 +47,6 @@ class PostgresLifecycle:
             paused=paused,
             responsible_id=responsible,
             next_milestone=milestone,
-            traffic_light=TrafficLight(traffic_light) if traffic_light else None,
             next_milestone_on=milestone_on,
         )
 
@@ -84,7 +82,8 @@ class PostgresLifecycle:
     def record_promotion(self, promotion: Promotion) -> None:
         self._conn.execute(
             "INSERT INTO promotions (study_id, project_id, action, from_phase, to_phase, "
-            "user_id, outcome, reason) VALUES (%s::uuid, %s::uuid, %s, %s, %s, %s, %s, %s)",
+            "user_id, outcome, reason, created_at) VALUES (%s::uuid, %s::uuid, %s, %s, %s, %s, "
+            "%s, %s, coalesce(%s::timestamptz, now()))",
             (
                 promotion.study_id,
                 promotion.project_id,
@@ -94,6 +93,7 @@ class PostgresLifecycle:
                 promotion.user_id,
                 promotion.outcome.value,
                 promotion.reason,
+                promotion.recorded_at,
             ),
         )
 

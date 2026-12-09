@@ -8,6 +8,8 @@ rules are evaluated directly; from phase 3 the stored marks and the validators d
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from backend.app.briefing.application.technical_snapshot import obtained
 from backend.app.briefing.domain.brief import BRIEF_KEY, build_brief, completeness
 from backend.app.lifecycle.application.validators import VALIDATORS_BY_PHASE
@@ -16,6 +18,7 @@ from backend.app.opportunity.domain.project_sheet import (
     build_sheet,
     missing_required_labels,
 )
+from backend.app.timing.domain.traffic_light import clock_day
 from backend.app.to_promote.domain.candidate import Candidate
 
 _OPPORTUNITY, _SHEET, _BRIEF = 0, 1, 2
@@ -43,7 +46,9 @@ def _sheet_missing(candidate: Candidate) -> list[str]:
     inputs = candidate.sheet
     if inputs is None:
         return ["Ficha del proyecto"]
-    sheet = build_sheet(project=inputs.project, plan=inputs.plan, manual=inputs.stored)
+    # The light never counts for completeness (and the candidate's project has no clock).
+    as_of = clock_day(datetime.now(timezone.utc))
+    sheet = build_sheet(project=inputs.project, plan=inputs.plan, manual=inputs.stored, as_of=as_of)
     return missing_required_labels(sheet)
 
 

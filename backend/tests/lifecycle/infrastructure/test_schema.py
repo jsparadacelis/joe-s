@@ -1,6 +1,7 @@
 """Lifecycle model rules on real Postgres."""
 
 import json
+import shutil
 
 import psycopg
 import pytest
@@ -124,6 +125,20 @@ class TestActive:
     def test_active_without_responsible_milestone_or_traffic_light_is_rejected(self, url):
         with pytest.raises(psycopg.errors.CheckViolation):
             admin_execute(url, "UPDATE projects SET active = true WHERE id = %s", (PROJECT_A,))
+
+    def test_active_without_traffic_light_but_with_phase_responsible_and_milestone_is_accepted(
+        self, url
+    ):
+        """RGB-11 (C), migration 021: the light is calculated, so the CHECK no longer asks for it."""
+        admin_execute(
+            url,
+            "UPDATE projects SET active = true, responsible_id = 'demo-user', "
+            "next_milestone = 'Brief delivery' WHERE id = %s",
+            (PROJECT_A,),
+        )
+
+        row = admin_execute(url, "SELECT active, traffic_light FROM projects").fetchone()
+        assert row == (True, None)
 
     def test_active_with_everything_is_accepted(self, url):
         admin_execute(url, self.ACTIVATE, ("demo-user", "Brief delivery", "green", PROJECT_A))
@@ -315,3 +330,75 @@ class TestStudyIsolation:
                     "VALUES (%s, 'X', 'X', 0)",
                     (STUDY_B,),
                 )
+
+
+@pytest.fixture
+def before_021(schema_url, tmp_path):
+    """The schema as it was up to 020, with an active project that has a stored light."""
+    url, _ = schema_url
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
+        if path.name < "021":
+            shutil.copy(path, tmp_path / path.name)
+    apply_migrations(url, tmp_path)
+    admin_execute(url, "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)')", (STUDY_A,))
+    admin_execute(
+        url,
+        "INSERT INTO projects (id, study_id, code, name, current_phase, active, responsible_id, "
+        "next_milestone, traffic_light) VALUES (%s, %s, 'PRY-EJ-001', 'House (sample)', 2, true, "
+        "'demo-user', 'Brief delivery', 'green')",
+        (PROJECT_A, STUDY_A),
+    )
+    return url
+
+
+class TestMigration021:
+    """RGB-11 (C): `active_requires_data` stops asking for `traffic_light`; the column stays."""
+
+    def test_before_the_migration_an_active_project_needs_the_light(self, before_021):
+        with pytest.raises(psycopg.errors.CheckViolation):
+            admin_execute(before_021, "UPDATE projects SET traffic_light = NULL")
+
+    def test_existing_rows_stay_valid_and_keep_their_stored_light(self, before_021):
+        apply_migrations(before_021, MIGRATIONS_DIR)
+
+        assert admin_execute(
+            before_021, "SELECT active, traffic_light FROM projects"
+        ).fetchall() == [(True, "green")]
+
+    def test_the_check_no_longer_mentions_the_traffic_light(self, before_021):
+        apply_migrations(before_021, MIGRATIONS_DIR)
+
+        definition = admin_execute(
+            before_021,
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conname = 'active_requires_data' AND conrelid = 'projects'::regclass",
+        ).fetchone()[0]
+        assert "traffic_light" not in definition
+        assert "responsible_id" in definition and "next_milestone" in definition
+
+    def test_still_rejects_an_active_project_without_phase_responsible_or_milestone(
+        self, before_021
+    ):
+        apply_migrations(before_021, MIGRATIONS_DIR)
+
+        for column in ("responsible_id", "next_milestone"):
+            with pytest.raises(psycopg.errors.CheckViolation):
+                admin_execute(before_021, f"UPDATE projects SET {column} = NULL")
+        with pytest.raises(psycopg.errors.CheckViolation):
+            admin_execute(before_021, "UPDATE projects SET current_phase = 0")
+
+    def test_the_column_stays_and_is_documented_as_unused(self, before_021):
+        apply_migrations(before_021, MIGRATIONS_DIR)
+
+        comment = admin_execute(
+            before_021,
+            "SELECT col_description('projects'::regclass, attnum) FROM pg_attribute "
+            "WHERE attrelid = 'projects'::regclass AND attname = 'traffic_light'",
+        ).fetchone()[0]
+        assert comment and "RGB-11" in comment
+
+    def test_the_column_keeps_accepting_only_known_values(self, before_021):
+        apply_migrations(before_021, MIGRATIONS_DIR)
+
+        with pytest.raises(psycopg.errors.CheckViolation):
+            admin_execute(before_021, "UPDATE projects SET traffic_light = 'azul'")
