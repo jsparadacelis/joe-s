@@ -142,3 +142,21 @@ Sustituyen a los del front contra el stub: build de producción contra la API re
 ### Observaciones
 
 - La desviación total sale negativa (adelanto) en proyectos cuya fase actual va por encima del plan (PRY-2026-007: «Plan superado» en la fase 5 y «-16,6 sem de desviación»), porque la semilla cierra cada fase anterior en 1 semana. Es coherente con el contrato (`deviation_weeks` positivo = retraso, fases cerradas frente a su plan más solo el exceso de la actual, en `summarize_time`, anterior a RGB-23 B): -18 de las fases 1 a 4 y +1,4 de la 5. No es un fallo de la integración.
+
+### Juez (RGB-23 B)
+
+**Veredicto: APROBADO**, a la primera y sin bloqueantes (rama `rgb-23/real-timing-integrated` @ 3dd147f frente a `af61b50`).
+
+- Comprobaciones propias: `ruff` limpio; `pytest backend` 4230 en verde y 4 en rojo, los `external_data/*_cache.py::test_row_level_security_is_forced_on_the_table`, que fallan solo en local porque el esquema `public` de la base compartida está migrado (en CI la base está limpia) y no los toca este diff; front con `typecheck` limpio, `lint` con los 2 avisos previos de `auth.test.ts` y `jest` 143 suites / 3167 tests en verde.
+- Criterios cumplidos con evidencia: plan y semanas reales; invariante fase actual = cartera probada en dominio (contra `phase_consumption`) y en Postgres (contra `/api/portfolio`, también con la semilla demo y tras pausar y reanudar); «Reloj parado» en texto en resumen y tabla; «Sin plan hasta promover» en fase 0; hito y pausas siguen en la página; 404 con el patrón de errores, RLS por estudio y lectura sin auditoría.
+- Contrato respetado en los dos lados; DDD correcto; ningún test previo debilitado (los dos cambios se justifican por el paso a la API); accesibilidad con axe; NUL y surrogates tratados como 404.
+
+Revisión del orquestador en Chrome con la API real y los datos de demo: PRY-2026-006 (en pausa) muestra resumen, consumo por fase con «Reloj parado», hito, pausa activa e historial sin duplicar; PRY-2026-001 muestra «Sin plan hasta promover»; la cartera da las mismas semanas que «Plan y tiempos».
+
+**Seguimientos (no bloqueantes):**
+1. La desviación total negativa no explica el signo («-1,1 sem» con la fase actual al 145 %; viene de `_deviation_days`): rotular «adelanto»/«retraso».
+2. En pausa con el plan superado, el chip gris «Reloj parado» oculta «Plan superado» (queda el 145 %): añadir un texto secundario. Igual en la cartera.
+3. La clave React `${from}-${phase}` del historial de pausas puede repetirse con datos reales: exponer el `id` de la pausa en el contrato.
+4. Los tests de Postgres usan `now()` en varios momentos y pueden fallar si la ejecución cruza la medianoche UTC: reloj fijo.
+5. Rutas con `{code}` distintas de `/timing` (p. ej. `/pauses`) probablemente responden 500 con `%00`: revisar.
+6. Pausa de 0 semanas en PRY-2026-005 en la base local, resto de la integración.
