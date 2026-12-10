@@ -123,13 +123,15 @@ Qué falta en el backend para quitar los datos de ejemplo del front, con su tare
 
 ## Pendientes de RGB-11
 
-- 2026-12-10: un hito ya vencido (PRY-2026-001, 10/11/2026) se muestra como «Próximo hito» sin marca de vencido.
+- 2026-12-10: arreglos de la revisión (PR #122, desplegado en Vercel y comprobado en producción). Hito vencido con «Vencido hace N días» en la cartera y en «Plan y tiempos»; enlace de fila «CÓDIGO Nombre»; filtro «Responsable» por id, con «Sin responsable». B1 ya estaba resuelto por RGB-23 (B).
+- Que la lectura del próximo hito devuelva `as_of`, para que el editor y la cartera cuenten igual los días de retraso en cualquier zona horaria.
+- `responsible_id` es texto libre y `owner_name` va siempre a `null`: los homónimos del filtro solo se separarán cuando el responsable sea un usuario (RGB-4).
 
 - **Decisión de diseño del dueño (F3):** en una fila en pausa, el chip y la barra son grises, así que su ámbar o rojo no se ve aunque cuenta en «En riesgo».
 - Aviso en registro cuando datos incoherentes (promoción futura, pausas solapadas) dejan un proyecto «Sin calcular» (F2).
 - «Hoy» está en UTC (cartera, pausas, entrada en fase, un único punto: `clock_day`); pasar a Europe/Madrid es un cambio de todo el sistema.
 - Reloj inyectable en `to_promote/application/missing.py`; `promotions.created_at` sale del reloj del servidor y `audit_events.created_at` de `now()`.
-- Índice `promotions (project_id, to_phase) WHERE action='promote' AND outcome='ok'` si crece el volumen; borrar `projects.traffic_light` en otra migración; endpoint real de «Plan y tiempos» para proyectos reales.
+- Índice `promotions (project_id, to_phase) WHERE action='promote' AND outcome='ok'` si crece el volumen; borrar `projects.traffic_light` en otra migración.
 - Opcionales del front: columna «Proyecto» fija en el scroll horizontal; contorno de foco sobre toda la fila; aviso `act(...)` de `next/link` en los tests de `PortfolioTable`.
 
 ## Pendientes de RGB-13
