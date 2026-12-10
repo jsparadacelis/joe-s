@@ -138,7 +138,7 @@ export function ReliefViewer({ projectCode, initialReference, fetcher: injectedF
 
   // The simulated references only exist in the synthetic terrain, not in Catastro.
   const shortcuts: readonly ReliefShortcut[] = [
-    { id: "sheet", label: "La de la ficha", reference: initialReference },
+    { id: "sheet", label: "La de la ficha", reference: initialReference, unavailable: "La ficha no tiene referencia catastral." },
     ...(isSampleProject(projectCode)
       ? [
           { id: "rural", label: "Parcela rústica grande (simulada)", reference: RURAL_REFERENCE },

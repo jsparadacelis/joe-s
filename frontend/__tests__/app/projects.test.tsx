@@ -357,6 +357,60 @@ describe("a real project created through the API (RGB-13)", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
+  // RGB-18 production review: «La de la ficha» takes the reference of the real sheet (live or frozen v1).
+  describe("phase 3 relief of a real project", () => {
+    const REFERENCE = "1234567DG3413S0001AB";
+    const project = { code: "PRY-2026-003", name: "Test house", current_phase: 3 };
+    const sheet = (value: string | null) => ({
+      code: "PRY-2026-003",
+      phase: 3,
+      frozen_version: 1,
+      permissions: { can_edit: false, can_promote: false },
+      completion: { filled: 1, required: 1, percent: 100 },
+      blocks: [
+        {
+          block: "identification",
+          filled: 1,
+          required: 1,
+          complete: true,
+          fields: [{ field: "cadastral_reference", required: true, value, source: "manual" }],
+        },
+      ],
+    });
+    function stub(sheetReply: { status: number; body: unknown }) {
+      const fetchMock = jest.fn(async (url: string) => {
+        const { status, body } = url.endsWith("/sheet") ? sheetReply : { status: 200, body: project };
+        return { ok: status < 300, status, text: async () => JSON.stringify(body) };
+      });
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+      return fetchMock;
+    }
+
+    it("the sheet's reference fills the viewer and enables «La de la ficha»", async () => {
+      const fetchMock = stub({ status: 200, body: sheet(REFERENCE) });
+      render(await phase("PRY-2026-003", "3"));
+      expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/api\/projects\/PRY-2026-003\/sheet$/), expect.anything());
+      expect(screen.getByLabelText("Referencia catastral")).toHaveValue(REFERENCE);
+      expect(screen.getByRole("button", { name: "La de la ficha" })).toBeEnabled();
+    });
+
+    it("no sheet yet (404 sheet_not_found): the shortcut is disabled and says why, no error", async () => {
+      stub({ status: 404, body: { detail: { code: "sheet_not_found", message: "El proyecto aún no tiene ficha." } } });
+      render(await phase("PRY-2026-003", "3"));
+      expect(screen.getByRole("button", { name: "La de la ficha" })).toHaveAccessibleDescription("La ficha no tiene referencia catastral.");
+      expect(screen.queryByText(/No se pudo cargar la referencia catastral/)).not.toBeInTheDocument();
+    });
+
+    it("an API failure is reported and the rest of the page stays", async () => {
+      stub({ status: 500, body: { detail: { code: "boom", message: "El servidor falló." } } });
+      const { container } = render(<main>{await phase("PRY-2026-003", "3")}</main>);
+      expect(screen.getByText(/No se pudo cargar la referencia catastral de la ficha\. El servidor falló\./)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Relieve 3D del terreno" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "La de la ficha" })).toBeDisabled();
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
+
   it("the PRY-EJ samples do not touch the network", async () => {
     const fetchMock = mockProjects({});
     render(await phase("PRY-EJ-001", "3"));

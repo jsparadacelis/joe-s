@@ -157,6 +157,19 @@ describe("<SheetBlock> edit form", () => {
     expect(await screen.findByText(/20 caracteres \(14 de la parcela y 6 del inmueble\)/)).toBeInTheDocument();
   });
 
+  it("explains a 14-character plot reference and focuses the field without saving", async () => {
+    const { user, save } = setup("identification");
+    await user.click(editButton("Identificación"));
+    await user.type(screen.getByLabelText("Referencia catastral"), "1234567DG3413S");
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    const field = screen.getByLabelText("Referencia catastral");
+    expect(save).not.toHaveBeenCalled();
+    expect(field).toHaveFocus();
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(await screen.findByText(/14 caracteres: es la referencia de la parcela/)).toBeInTheDocument();
+    expect(screen.getByText(/añade los 6 que faltan/)).toBeInTheDocument();
+  });
+
   it("sends the cadastral reference normalized in upper case and without spaces", async () => {
     const { user, save } = setup("identification");
     await user.click(editButton("Identificación"));
@@ -337,6 +350,8 @@ describe("<SheetBlock> identification: type and scale", () => {
     expect(within(scale).getAllByRole("option").map((o) => o.textContent)).toEqual(["Pequeña", "Media", "Grande"]);
     expect(screen.getByLabelText("Referencia catastral")).toBeInTheDocument();
     expect(screen.queryByLabelText("Nombre")).not.toBeInTheDocument();
+    // The «del scoring» origin is for the read view; the edit form only names the fields.
+    expect(screen.queryByText(/del scoring/i)).not.toBeInTheDocument();
   });
 
   it("no plan is asked and no recalculation shown until type or scale change", async () => {

@@ -5,7 +5,7 @@
 import { ApiError, request as defaultRequest, type ApiRequest } from "@/lib/api";
 import { PHASES, type PhaseId } from "@/lib/phases";
 import { PROJECT_TYPE_LABELS, SCALE_LABELS, type ProjectType, type Scale } from "@/lib/plan-settings";
-import { TRAFFIC_LIGHT_LABEL } from "@/lib/timing";
+import { TRAFFIC_LIGHT_LABEL, formatDate } from "@/lib/timing";
 
 export type SheetBlockId =
   | "identification"
@@ -118,17 +118,26 @@ export const fieldLabel = (id: SheetFieldId): string => FIELD_LABELS[id] ?? id;
 
 export const weeksText = (weeks: number): string => `${weeks} ${weeks === 1 ? "semana" : "semanas"}`;
 
-const ENUM_LABELS: Partial<Record<SheetFieldId, Record<string, string>>> = {
-  project_type: PROJECT_TYPE_LABELS,
-  scale: SCALE_LABELS,
-  traffic_light: TRAFFIC_LIGHT_LABEL,
-};
+// Resolved on each call, not at module load: `@/lib/projects` imports this module and `@/lib/timing` imports
+// `@/lib/projects`, so a top-level table could catch TRAFFIC_LIGHT_LABEL before it is defined.
+const enumLabels = (field: SheetFieldId): Record<string, string> | undefined =>
+  field === "project_type" ? PROJECT_TYPE_LABELS : field === "scale" ? SCALE_LABELS : field === "traffic_light" ? TRAFFIC_LIGHT_LABEL : undefined;
+
+/** Dates travel as ISO yyyy-mm-dd and are shown as dd/mm/aaaa, like the portfolio. */
+const DATE_FIELDS: ReadonlySet<SheetFieldId> = new Set(["contract_signed_on", "next_milestone_on"]);
 
 /** Spanish text of a field value; `null` when the field is empty. */
 export function sheetValueText({ field, value }: SheetField): string | null {
   if (value === null) return null;
   if (typeof value === "object") return weeksText(value.total);
-  return ENUM_LABELS[field]?.[value] ?? value;
+  if (DATE_FIELDS.has(field)) return formatDate(value);
+  return enumLabels(field)?.[value] ?? value;
+}
+
+/** Cadastral reference of a sheet (live or frozen v1); empty string when it has none. */
+export function sheetCadastralReference(sheet: ProjectSheet): string {
+  const field = sheet.blocks.flatMap((b) => b.fields).find((f) => f.field === "cadastral_reference");
+  return typeof field?.value === "string" ? field.value : "";
 }
 
 /** The confirmed plan as seven rows in phase order. */
