@@ -81,10 +81,13 @@ describe("ReliefViewer · initial state", () => {
     expect(screen.getByRole("button", { name: "Ver relieve" })).toBeEnabled();
   });
 
-  it("without a reference: guide message and nothing queried", () => {
+  it("without a reference: guide message, the sheet shortcut is disabled and explains why, nothing queried", () => {
     const fetcher = makeFetcher();
     render(<ReliefViewer projectCode="PRY-EJ-001" initialReference="" fetcher={fetcher} />);
     expect(screen.getByText(NO_REFERENCE_MESSAGE)).toBeInTheDocument();
+    const shortcut = screen.getByRole("button", { name: "La de la ficha" });
+    expect(shortcut).toBeDisabled();
+    expect(shortcut).toHaveAccessibleDescription("La ficha no tiene referencia catastral.");
     expect(fetcher).not.toHaveBeenCalled();
     expect(mount).not.toHaveBeenCalled();
   });

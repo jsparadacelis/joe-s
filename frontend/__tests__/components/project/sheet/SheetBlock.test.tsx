@@ -5,7 +5,7 @@
  * «Completo» or «Faltan N» («Falta 1» for one); fields as <li> of a list showing «<label>» and the value;
  * required empty field: text «Obligatorio · falta»; source scoring: text «del scoring»; optional: no «Obligatorio».
  */
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { axe } from "jest-axe";
 import { SheetBlock } from "@/components/project/sheet/SheetBlock";
 import type { SheetBlockData } from "@/lib/sheet";
@@ -98,6 +98,42 @@ describe("<SheetBlock>", () => {
     render(<SheetBlock block={status} />);
     expect(within(item("Semáforo")).getByText(text)).toBeInTheDocument();
     expect(screen.queryByText(value)).not.toBeInTheDocument();
+  });
+
+  it("shows the contract and milestone dates as dd/mm/aaaa, not ISO", () => {
+    const engagement = {
+      ...block("engagement"),
+      fields: block("engagement").fields.map((f) =>
+        f.field === "contract_signed_on" ? { ...f, value: "2026-11-12" } : f,
+      ),
+    } as unknown as SheetBlockData;
+    const timing = {
+      ...block("timing"),
+      fields: block("timing").fields.map((f) =>
+        f.field === "next_milestone" ? { ...f, value: "Firma del contrato" } : f.field === "next_milestone_on" ? { ...f, value: "2026-12-01" } : f,
+      ),
+    } as unknown as SheetBlockData;
+    render(<SheetBlock block={engagement} />);
+    expect(within(item("Fecha de firma del contrato")).getByText("12/11/2026")).toBeInTheDocument();
+    expect(screen.queryByText("2026-11-12")).not.toBeInTheDocument();
+    cleanup();
+    render(<SheetBlock block={timing} />);
+    expect(within(item("Fecha del próximo hito")).getByText("01/12/2026")).toBeInTheDocument();
+    expect(screen.queryByText("2026-12-01")).not.toBeInTheDocument();
+  });
+
+  it("a frozen sheet keeps the traffic light it had when it was frozen", () => {
+    const status = { ...block("status"), fields: [{ field: "traffic_light", required: false, value: "red", source: "auto" }] } as unknown as SheetBlockData;
+    render(<SheetBlock block={status} frozen />);
+    expect(within(item("Semáforo")).getByText("Plan superado")).toBeInTheDocument();
+    expect(screen.getByText("Completo")).toBeInTheDocument();
+  });
+
+  it("a frozen sheet without a traffic light says «No registrado al congelar», not «—»", () => {
+    const status = { ...block("status"), fields: [{ field: "traffic_light", required: false, value: null, source: "auto" }] } as unknown as SheetBlockData;
+    render(<SheetBlock block={status} frozen />);
+    expect(within(item("Semáforo")).getByText("No registrado al congelar")).toBeInTheDocument();
+    expect(within(item("Semáforo")).queryByText("—")).not.toBeInTheDocument();
   });
 
   it.each([

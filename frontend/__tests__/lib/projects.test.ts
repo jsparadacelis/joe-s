@@ -1,7 +1,8 @@
 import { ApiError } from "@/lib/api";
 import { PHASES, type PhaseId } from "@/lib/phases";
 import { apiProject } from "../helpers/portfolio-sample";
-import { listProjects, fetchDeliverable, fetchProject } from "@/lib/projects";
+import { API_SHEET } from "../helpers/sheet-fixtures";
+import { listProjects, fetchCadastralReference, fetchDeliverable, fetchProject } from "@/lib/projects";
 
 const IDS: PhaseId[] = [0, 1, 2, 3, 4, 5, 6, 7];
 
@@ -215,5 +216,36 @@ describe("fetchDeliverable", () => {
     expect(PHASES).toHaveLength(8);
     const e = await fetchDeliverable("PRY-EJ-003", 7);
     expect(e.phase).toBe(PHASES[7].id);
+  });
+});
+
+describe("fetchCadastralReference", () => {
+  const withReference = (value: string | null) => ({
+    ...API_SHEET,
+    blocks: API_SHEET.blocks.map((b) =>
+      b.block === "identification"
+        ? { ...b, fields: b.fields.map((f) => (f.field === "cadastral_reference" ? { ...f, value } : f)) }
+        : b,
+    ),
+  });
+
+  it("a sample project keeps its local reference and never calls the API", async () => {
+    const request = jest.fn();
+    expect(await fetchCadastralReference("PRY-EJ-001", request)).toBe("1234567DG3413S0001AB");
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("a real project reads the reference from its sheet (live or frozen v1)", async () => {
+    const request = jest.fn().mockResolvedValue(withReference("1234567DG3413S0001AB"));
+    expect(await fetchCadastralReference("PRY-2026-003", request)).toBe("1234567DG3413S0001AB");
+    expect(request).toHaveBeenCalledWith("/api/projects/PRY-2026-003/sheet");
+  });
+
+  it("404 sheet_not_found means «no reference» without hiding other failures", async () => {
+    const missing = jest.fn().mockRejectedValue(new ApiError(404, "sheet_not_found", "El proyecto aún no tiene ficha."));
+    expect(await fetchCadastralReference("PRY-2026-003", missing)).toBe("");
+
+    const broken = jest.fn().mockRejectedValue(new ApiError(500, "boom", "El servidor falló."));
+    await expect(fetchCadastralReference("PRY-2026-003", broken)).rejects.toMatchObject({ status: 500 });
   });
 });
