@@ -201,3 +201,15 @@ Seguimientos (no bloquean):
 ## Despliegue de C (2026-12-09)
 
 PR #109 mergeada con checks en verde. Datos de producción comprobados antes (4 proyectos en fases 1–3, todos con plan y entrada en su fase: ninguno queda «Sin calcular»). `rgb-migrar` reconstruido desde `main` aplicó `021_calculated_traffic_light.sql`; API `rgb-api-00015-z6h` (health 200, 401 sin token). Vuelta atrás de la API: `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00014-rmp=100` (la 021 no hace falta deshacerla). Verificado en `/portfolio` de producción: PRY-2026-001 «4 / 3 sem.» «Plan superado»; el resto «En plazo» con coma decimal («0,9 / 3 sem.»); «Proyectos activos» 2 y «En riesgo» 1.
+
+## Arreglos de la revisión (B2, B3, B4) · implementación
+
+Rama `rgb-11/review-fixes`. Se implementó el código de producción hasta poner en verde las pruebas de `4cbb3d1`; ninguna prueba se debilitó ni se corrigió.
+
+- **B2 (hito vencido).** `lib/next-milestone.ts`: `milestoneDaysOverdue`, `milestoneOverdueText` («Vencido hace N día(s)») y `todayIsoDate` (fecha local). `PortfolioTable` acepta `asOf?` y muestra el texto bajo la fecha en `text-xs font-medium text-bad` (sin `asOf` no muestra nada). `PortfolioView` pasa `today ?? portfolio.asOf`. `NextMilestoneEditor` acepta `today?` (por defecto `todayIsoDate()`) y muestra el texto junto a la fecha en reposo.
+- **B3 (nombre accesible).** Un `{" "}` entre los dos `span` del enlace de la fila: el nombre es «CODE Nombre», sin cambio visual.
+- **B4 (filtro por id).** `lib/portfolio.ts`: `PortfolioRow.ownerId` (de `owner_id`), `OwnerOption`, `NO_OWNER_FILTER`, `ownerOptions` (únicos por id, orden por etiqueta, sufijo « (n)» solo si hay colisión, «Sin responsable» al final solo si hace falta); `filterPortfolio` compara por `ownerId`. `PortfolioFilters` recibe `OwnerOption[]` y usa el id como valor. Las filas de ejemplo `PRY-EJ-*` ya traían `ownerId` desde los helpers de prueba.
+
+Archivos: `lib/next-milestone.ts`, `lib/portfolio.ts`, `components/portfolio/{PortfolioTable,PortfolioFilters,PortfolioView}.tsx`, `components/timing/NextMilestoneEditor.tsx`.
+
+Resultados: `lint` 0 errores (2 avisos previos en `auth.test.ts`); `typecheck` limpio; `test` 148 suites, 3325 pruebas, todas en verde; `build` correcto.
