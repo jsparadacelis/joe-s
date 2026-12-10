@@ -137,7 +137,8 @@ describe("Button", () => {
   it("extra className is added without losing the base classes", () => {
     render(<Button className="extra" size="sm" variant="primary">X</Button>);
     expect(screen.getByRole("button").className).toMatch(/extra/);
-    expect(screen.getByRole("button").className).toMatch(/bg-ink/);
+    // Primary fills with the point accent since the Noche design system.
+    expect(screen.getByRole("button").className).toMatch(/bg-point/);
   });
 });
 

@@ -86,19 +86,34 @@ describe("non-text contrast (3:1) of the focus", () => {
   });
 });
 
-// Values from plan RGB-6 (docs/plans/RGB-6/plan.md). `on-point` is a token added by the developer.
+// Control edges (inputs, selects, default buttons) need 3:1 against what they sit on (WCAG 1.4.11).
+const CONTROL_PAIRS: [string, string][] = [
+  ["control", "bg"],
+  ["control", "surface"],
+];
+
+describe("non-text contrast (3:1) of control borders", () => {
+  describe.each(Object.entries(themes))("theme %s", (_themeName, tokens) => {
+    it.each(CONTROL_PAIRS)("%s on %s", (fg, bg) => {
+      expect(ratio(tokens[fg], tokens[bg])).toBeGreaterThanOrEqual(3);
+    });
+  });
+});
+
+// Values from the «RGB Proyectos · Noche» design system (2026-12), which replaced the RGB-6 palette:
+// [Día (light), Noche (dark)].
 const PLAN: Record<string, [string, string]> = {
-  bg: ["#F6F5F2", "#161719"], surface: ["#FFFFFF", "#1E1F22"], "surface-2": ["#EBEAE6", "#2A2B2F"],
-  hair: ["#D6D5D1", "#34353A"], line: ["#A9A8A4", "#55565A"],
-  ink: ["#1C1D1F", "#EBEAE6"], "ink-2": ["#3A3B3E", "#D6D5D1"], muted: ["#686865", "#A9A8A4"],
-  point: ["#5E2A35", "#C78492"], "point-soft": ["#EFE4E6", "#3A2429"],
-  ok: ["#3E6B4A", "#8CC09A"], "ok-soft": ["#E3ECE5", "#23332A"],
-  warn: ["#856016", "#E0B866"], "warn-soft": ["#F3EAD6", "#3A3122"],
-  bad: ["#9B3326", "#E5907F"], "bad-soft": ["#F4E1DD", "#3D2623"],
-  off: ["#8C8B87", "#A9A8A4"], "off-soft": ["#ECEBE8", "#2A2B2F"],
-  side: ["#1C1D1F", "#0F1011"], "side-ink": ["#EBEAE6", "#EBEAE6"],
-  "side-muted": ["#A9A8A4", "#8C8B87"], "side-active": ["#3A3B3E", "#2A2B2F"],
-  focus: ["#5E2A35", "#C78492"], "focus-on-side": ["#EBEAE6", "#EBEAE6"],
+  bg: ["#F4F5F7", "#0F1115"], surface: ["#FFFFFF", "#171A21"], "surface-2": ["#EEF0F3", "#222631"],
+  hair: ["#E3E5EA", "#2A2F3A"], line: ["#C9CDD6", "#3A4050"], control: ["#7D8391", "#6E7688"],
+  ink: ["#14161B", "#E8EAEE"], "ink-2": ["#3A3F4B", "#C3C8D1"], muted: ["#5B6170", "#9AA1AE"],
+  point: ["#14161B", "#F2F3F5"], "point-soft": ["#E6E8EC", "#2A2E38"], "on-point": ["#FFFFFF", "#0F1115"],
+  ok: ["#137036", "#5FD39A"], "ok-soft": ["#E3F4E8", "#17302A"],
+  warn: ["#8A5A00", "#F5C451"], "warn-soft": ["#FDF3DA", "#33290F"],
+  bad: ["#C81E3A", "#FF7A8A"], "bad-soft": ["#FCE7EA", "#3A1A22"],
+  off: ["#8A909C", "#8A919E"], "off-soft": ["#EEF0F3", "#222631"],
+  side: ["#0B0D10", "#0B0D10"], "side-ink": ["#E8EAEE", "#E8EAEE"],
+  "side-muted": ["#9AA1AE", "#9AA1AE"], "side-active": ["#1F232C", "#1F232C"],
+  focus: ["#14161B", "#F2F3F5"], "focus-on-side": ["#F2F3F5", "#F2F3F5"],
 };
 
 describe("token values according to the plan table", () => {
