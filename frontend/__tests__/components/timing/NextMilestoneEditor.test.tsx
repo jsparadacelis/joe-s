@@ -208,3 +208,29 @@ describe("NextMilestoneEditor · overdue (RGB-11 B2)", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 });
+
+describe("NextMilestoneEditor · server render (RGB-11 B2, judge)", () => {
+  it("without the today prop the server markup has no overdue text (the server clock is not the browser's)", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { renderToString } = require("react-dom/server") as typeof import("react-dom/server");
+    jest.useFakeTimers({ now: new Date(2026, 11, 10, 12, 0) });
+    try {
+      const html = renderToString(
+        <NextMilestoneEditor code="PRY-2026-001" initial={{ ...CURRENT, dueOn: "2026-12-01" }} saveAction={jest.fn()} />,
+      );
+      expect(html).toContain("01/12/2026");
+      expect(html).not.toContain("Vencido hace");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("with the today prop the server markup already has the overdue text", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { renderToString } = require("react-dom/server") as typeof import("react-dom/server");
+    const html = renderToString(
+      <NextMilestoneEditor code="PRY-2026-001" initial={{ ...CURRENT, dueOn: "2026-12-01" }} today="2026-12-10" saveAction={jest.fn()} />,
+    );
+    expect(html).toContain("Vencido hace 9 días");
+  });
+});
