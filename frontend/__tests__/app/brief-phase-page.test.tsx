@@ -33,6 +33,8 @@ function stubApi({ currentPhase = 2, briefReply = reply(200, API_BRIEF_COMPLETE)
     // RGB-16 audit fix: viewing a closed phase 0 also asks for the frozen scoring and plan.
     if (u.endsWith("/scoring")) return reply(404, { detail: { code: "scoring_not_found", message: "La oportunidad aún no tiene scoring." } });
     if (u.endsWith("/plan")) return reply(404, { detail: { code: "plan_not_found", message: "El proyecto aún no tiene plan." } });
+    // RGB-18 production review: phase 2 also reads the cadastral reference from the sheet.
+    if (u.endsWith("/sheet")) return reply(404, { detail: { code: "sheet_not_found", message: "El proyecto aún no tiene ficha." } });
     return reply(200, { code: "PRY-2026-001", name: "Test house", current_phase: currentPhase, project_type: "single_family_house" });
   }) as unknown as typeof fetch;
   return { calls, briefCalls: () => calls.filter((c) => c.url.includes("/brief")), restore: () => (globalThis.fetch = original) };

@@ -38,6 +38,18 @@ async function loadSheet(code: string): Promise<SheetState> {
   }
 }
 
+type ReferenceState = { reference: string } | { error: string };
+
+/** The sheet's cadastral reference never takes the page down: an API failure becomes a message and no reference. */
+async function loadCadastralReference(code: string): Promise<ReferenceState> {
+  try {
+    return { reference: await fetchCadastralReference(code) };
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    return { error: error.message };
+  }
+}
+
 type BriefState = { brief: Brief } | { empty: true } | { error: string };
 
 /** The brief never takes the page down: no brief yet (404 `brief_not_found`) and API failures become messages. */
@@ -78,7 +90,9 @@ export default async function Page({ params }: Props) {
   const canScore = viewedPhase === 0 && currentPhase === 0 && !isSampleProject(project.code);
   const mode = phaseMode(viewedPhase, currentPhase);
   // Technical data are reviewed in Briefing (phase 2); the relief is queried in Anteproyecto (phase 3).
-  const sheetReference = viewedPhase === 2 || viewedPhase === 3 ? await fetchCadastralReference(project.code) : "";
+  // RGB-18 production review: a real project takes it from its sheet (live, or the frozen v1 from phase 2 on).
+  const referenceState = viewedPhase === 2 || viewedPhase === 3 ? await loadCadastralReference(project.code) : undefined;
+  const sheetReference = referenceState && "reference" in referenceState ? referenceState.reference : "";
   // RGB-51: a real project's technical data are loaded by the editor from the API (in the browser, with the person's
   // session); only the fictitious samples are resolved here, from their local data.
   const savedSample = viewedPhase === 2 && isSampleProject(project.code) ? await fetchSavedTechnicalData(project.code) : undefined;
@@ -124,6 +138,9 @@ export default async function Page({ params }: Props) {
       {sheetState && "sheet" in sheetState ? <ProjectSheet sheet={sheetState.sheet} /> : null}
       {sheetState && "empty" in sheetState ? <Notice>Todavía no hay ficha para este proyecto.</Notice> : null}
       {sheetState && "error" in sheetState ? <Notice tone="bad">No se pudo cargar la ficha del proyecto. {sheetState.error}</Notice> : null}
+      {referenceState && "error" in referenceState ? (
+        <Notice tone="bad">No se pudo cargar la referencia catastral de la ficha. {referenceState.error}</Notice>
+      ) : null}
       {viewedPhase === 2 ? (
         <TechnicalDataEditor
           projectCode={project.code}

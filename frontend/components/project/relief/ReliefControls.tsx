@@ -3,7 +3,8 @@ import { Button } from "@/components/ui/Button";
 import type { Exaggeration, MaxSide, Margin } from "@/lib/relief";
 import { EXAGGERATIONS, MAX_SIDES, MARGINS } from "@/lib/relief";
 
-export type ReliefShortcut = { id: string; label: string; reference: string };
+/** A «Probar con» shortcut; without a reference it is disabled and `unavailable` says why. */
+export type ReliefShortcut = { id: string; label: string; reference: string; unavailable?: string };
 
 export type ReliefControlsProps = {
   reference: string;
@@ -128,11 +129,22 @@ export function ReliefControls({
 
       <div className="flex flex-wrap items-center gap-2 text-s text-muted">
         <span>Probar con:</span>
-        {shortcuts.map((a) => (
-          <Button key={a.id} size="sm" disabled={a.reference === ""} onClick={() => onShortcut(a.reference)}>
-            {a.label}
-          </Button>
-        ))}
+        {shortcuts.map((a) => {
+          const disabled = a.reference === "";
+          const reasonId = disabled && a.unavailable ? `relief-shortcut-${a.id}-reason` : undefined;
+          return (
+            <span key={a.id} className="flex items-center gap-2">
+              <Button size="sm" disabled={disabled} aria-describedby={reasonId} onClick={() => onShortcut(a.reference)}>
+                {a.label}
+              </Button>
+              {reasonId ? (
+                <span id={reasonId} className="text-xs">
+                  {a.unavailable}
+                </span>
+              ) : null}
+            </span>
+          );
+        })}
       </div>
     </form>
   );

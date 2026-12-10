@@ -57,6 +57,7 @@ export function ProjectSheet({ sheet: initial, save, loadPlan, promote }: Projec
             block={block}
             code={sheet.code}
             editable={editable}
+            frozen={frozen}
             save={save}
             onSaved={setSheet}
             loadPlan={loadPlan}
