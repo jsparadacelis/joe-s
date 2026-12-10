@@ -293,3 +293,34 @@ Recorrido en Chrome (Claude in Chrome) y pantallazos con Playwright contra el mi
 **Comprobaciones**: `npm --prefix frontend run lint` sin errores (2 avisos preexistentes en `__tests__/lib/auth.test.ts`), `typecheck` limpio y `test` con **3195** tests en verde (144 suites). `build` limpio (es el que se usó para el recorrido).
 
 No verificado: la carga real de un relieve (necesita el servicio externo del terreno; fuera del alcance de estos arreglos) y el modo `AUTH_MODE=supabase`.
+
+### Juez
+
+**Veredicto: APROBADO.** Sin bloqueantes.
+
+**Hallazgos, con evidencia**
+
+1. *Bloque «Estado».* `SheetBlock.tsx` recibe `frozen` desde `ProjectSheet` (`frozen_version !== null`) y solo cambia el texto del semáforo vacío en la vista congelada; el criterio Opcional/Completo es el mismo en las dos vistas y no se recalcula nada. Tests en `SheetBlock.test.tsx` («keeps the traffic light», «No registrado al congelar»). Capturas `prod-review-status-*`: la v1 sin semáforo dice «Opcional» y «No registrado al congelar». ✔
+2. *Fechas dd/mm/aaaa.* `sheetValueText` usa `formatDate` para `contract_signed_on` y `next_milestone_on`; la edición sigue con ISO. Tests en `lib/sheet.test.ts` y `SheetBlock.test.tsx`; captura `prod-review-dates-contract-v1-light.png` («18/11/2026»). ✔
+3. *«del scoring» al editar.* El código ya lo cumplía; queda un test de regresión en `SheetBlockEdit.test.tsx`. Captura `prod-review-edit-identification-dark.png` sin la etiqueta. ✔
+4. *«La de la ficha».* `fetchCadastralReference` lee `GET /api/projects/{code}/sheet` en proyectos reales (404 `sheet_not_found` es «sin referencia» y los demás errores se lanzan), y los `PRY-EJ-*` no tocan la red. La página lo carga con `loadCadastralReference`, que no tumba la página. El botón desactivado lleva el motivo visible y enlazado con `aria-describedby`. Tests en `lib/projects.test.ts`, `ReliefViewer.test.tsx` y tres de página en `app/projects.test.tsx` (con axe). Captura `prod-review-relief-no-reference-light.png`. ✔
+5. *Validación al guardar.* Test nuevo de 14 caracteres (no guarda, `aria-invalid`, foco, «añade los 6 que faltan»); «ABC» ya estaba cubierto. Captura `prod-review-reference-14-dark.png`. ✔
+
+**TDD y calidad**
+
+- Rojo comprobado por el Juez: en un worktree temporal de `f06e4ba`, los 9 tests nuevos de las cinco suites fallan por el motivo esperado. Los 3 tests de página de `app/projects.test.tsx` llegaron con el código (`3ccb329`), pero copiados sobre `f06e4ba` también fallan los 3. Los tests de este PR no tienen ninguna aserción debilitada.
+- Stub de `brief-phase-page.test.tsx`: la corrección está justificada. Antes la fase 2 no pedía `/sheet` y el stub respondía a esa ruta con el JSON del proyecto por defecto. Ahora la fase 2 lee la referencia de la ficha, y un 404 `sheet_not_found` es la respuesta realista para un proyecto sin ficha. No cambia ninguna aserción.
+- No hay código muerto (la tabla `ENUM_LABELS` se sustituye, no se duplica), ni `.only`, `.skip`, `console.*` o mocks olvidados en el diff.
+- El código y los comentarios están en inglés y la interfaz en español. No hay escrituras nuevas (solo un `GET` de la ficha), ni migraciones, ni cambios de estado. Los datos son ficticios (`FICT…`, `1234567DG3413S0001AB` de ejemplo).
+- Accesibilidad: el motivo es texto visible y descripción accesible del botón, y los tests de página pasan con axe.
+- Pantallazos: hay 26 `prod-review-*` (13 pares claro/oscuro). Revisados `status-v1-not-recorded-dark`, `relief-no-reference-light`, `dates-contract-v1-light`, `edit-identification-dark` y `reference-14-dark`: todos corresponden al cambio y llevan datos ficticios.
+- Comprobaciones del Juez: `lint` da 0 errores (2 avisos preexistentes en `__tests__/lib/auth.test.ts`), `typecheck` sale limpio y `test` da **3195** en verde (144 suites).
+
+**Ciclo de imports `projects → sheet → timing → projects`: aceptable.** `timing.ts` solo importa `isSampleProject`, que es una declaración de función y queda elevada, así que no hay TDZ. El único riesgo era la constante `TRAFFIC_LIGHT_LABEL` leída en una tabla al cargar el módulo, y resolverla en cada llamada lo evita. Además está comentado. No hace falta romper el ciclo en este PR.
+
+**Observación menor del Tester (motivo «La ficha no tiene referencia catastral.» con la API caída): no bloquea.** El aviso rojo de encima da el error real, la página sigue en pie y se puede escribir la referencia a mano. Aun así, la descripción accesible del botón queda falsa en ese caso, así que pasa a seguimiento.
+
+**Seguimientos (no bloqueantes)**
+
+- `frontend/app/projects/[code]/phase/[phase]/page.tsx:155` y `frontend/components/project/relief/ReliefViewer.tsx:141`: pasar a `ReliefViewer` un motivo según el caso, por ejemplo una prop `referenceUnavailable` que la página rellena con «No se pudo cargar la referencia de la ficha.» cuando `referenceState` trae `error`, con un test de página para el 500.
+- Sacar `isSampleProject` (y los códigos `PRY-EJ-*`) a un módulo hoja, por ejemplo `lib/samples.ts`, para romper el ciclo de raíz y que `sheet.ts` pueda volver a una tabla en el nivel del módulo.
