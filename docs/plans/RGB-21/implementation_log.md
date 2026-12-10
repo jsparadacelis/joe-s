@@ -154,3 +154,55 @@ No se añadieron avisos de ejemplo al camino de ejecución: la cartera y «Por p
 - Sin desviaciones del contrato. El front ordena por su cuenta (redundante si el back cumple) e ignora `kind` desconocidos; `count` del servidor no se usa (se recalcula).
 - Tras «Reintentar» con éxito, el contador de la barra lateral no se refresca hasta la siguiente navegación (mismo comportamiento que el de «Por promover»).
 - No verificado: contra el back real (no existía), en modo supabase con sesión real, ni la página «Plan y tiempos» de destino (el stub no sirve proyectos).
+
+## Integración (2026-12-10)
+
+Integrador en el worktree `Testers`, rama `rgb-21/overdue-pause-notice`.
+
+### Merge
+
+- `git fetch origin` y merge `--no-ff` de `origin/feat/RGB-21-notices-back` (`fc2a156`) y después de `origin/feat/RGB-21-notices-front` (`787fb75`). **Sin conflictos**: git combinó solo `implementation_log.md` y quedan las dos secciones («Aviso de pausa vencida · back» y «· front»). No se tocó código: el front ya usaba `request("/api/notices")` sin datos de ejemplo.
+
+### Comandos
+
+| Comando | Resultado |
+| --- | --- |
+| `ruff check backend` | All checks passed |
+| `ruff format --check backend` | 483 archivos ya formateados |
+| `pytest backend` (venv `/home/sebastian/Projects/joe-s/.venv-back`) contra una base **recién creada** (`rgb21_test` en `testers-db-1`) | **4295 en verde**, 0 en rojo |
+| `pytest backend` contra la base compartida `rgb` | 4291 en verde y 4 en rojo: los `test_row_level_security_is_forced_on_the_table` de `plot_cache`, `pv_cache`, `relief_cache` y `terrain_cache`. Son los mismos que vio el frente back (tablas duplicadas en `public` de esa base); con la base nueva pasan. No se arreglan aquí |
+| `npm --prefix frontend run lint` | 0 errores, 2 avisos previos (`_omit` en `__tests__/lib/auth.test.ts`) |
+| `npm --prefix frontend run typecheck` | Limpio |
+| `npm --prefix frontend test` | 148 suites, 3260 tests en verde |
+| `npm --prefix frontend run build` | Verde (`/notices` estática), con `NEXT_PUBLIC_API_URL=http://localhost:8121` y `NEXT_PUBLIC_AUTH_MODE=dev` |
+
+### Prueba de punta a punta (solo local, datos ficticios)
+
+- Base nueva `rgb21_int` en `testers-db-1`: migraciones 001–021 y `seed_demo` (estudio de demostración). Ya traía `PRY-2026-006` con la pausa vencida el 02/12/2026 (8 días), `PRY-2026-004` con la pausa en plazo (30/12/2026) y proyectos sin pausa (`PRY-2026-001`, `003`, `007`, `008`). Para el caso «venció ayer» se pausó `PRY-2026-005` por la API local (`POST /api/projects/PRY-2026-005/pause`, «Decisión interna») y se retrasaron sus fechas por SQL en la base local (inicio 01/12, reanudación prevista 09/12/2026), porque la API no deja abrir una pausa ya vencida.
+- API local en el puerto 8121 (`AUTH_MODE=dev`, `demo-director`/`director`, estudio de demostración) y build real con `next start` en el 3121.
+- `GET /api/notices`: `PRY-2026-006` (8 días) y `PRY-2026-005` (1 día), `count` 2, forma exacta del contrato. Con `DEV_ROLE=architect` (puerto 8122): `{"notices": [], "count": 0}`. Con `partner` (8123): los dos.
+- Chrome (Claude in Chrome):
+  - «Avisos» con contador 2 en la barra lateral; tabla en orden 006 → 005, motivos «Espera de organismo» y «Decisión interna», fechas 02/12/2026 y 09/12/2026, retraso «8 días» y «1 día». Ni la pausa en plazo ni los proyectos sin pausa aparecen.
+  - El enlace de `PRY-2026-005` abre `/projects/PRY-2026-005/plan-and-timing` («Pausa activa», «Vencida hace 1 día»).
+  - «Reanudar» → «Confirmar reanudación» (escritura en la API **local**): «Proyecto reanudado: el reloj vuelve a correr.», historial 01/12/2026 – 10/12/2026. `audit_events` registra `pause_project` y `resume_project` de `demo-director`; las lecturas de `/api/notices` no escriben nada.
+  - Al volver a «Avisos» por la barra lateral, queda solo `PRY-2026-006` y el contador baja a 1. `GET /api/notices` confirma `count` 1.
+- Datos de ejemplo `PRY-EJ-*`: no aparecen en los avisos ni en el contador (solo vienen de la API) y su «Plan y tiempos» (`PRY-EJ-001`) sigue cargando bien, con el contador en 1. No rompen nada.
+
+| Estado | Claro | Oscuro |
+| --- | --- | --- |
+| Avisos con la API local (2) | [notice-integrated-list-light.png](screenshots/notice-integrated-list-light.png) | [notice-integrated-list-dark.png](screenshots/notice-integrated-list-dark.png) |
+| Tras reanudar `PRY-2026-005` (1) | [notice-integrated-after-resume-light.png](screenshots/notice-integrated-after-resume-light.png) | [notice-integrated-after-resume-dark.png](screenshots/notice-integrated-after-resume-dark.png) |
+
+Los pantallazos se tomaron con Playwright (`color_scheme` claro y oscuro, `es-ES`, 1280×720) contra el mismo build y la misma API; la navegación interactiva, con Claude in Chrome.
+
+### Discrepancias back ↔ front
+
+- **Ninguna de contrato.** Los campos, tipos, `reason`, fecha ISO, `days_overdue` y el orden del back son los que el front valida y muestra; el front reordena y recalcula `count` (redundante).
+- Comportamiento a tener en cuenta (no es del contrato): tras reanudar en «Plan y tiempos», el contador de la barra lateral sigue en 2 hasta la siguiente navegación, porque `NavCountBadge` solo recarga al cambiar de ruta (igual que «Por promover»). Se ve bien en cuanto se cambia de página.
+
+### No verificado
+
+- `AUTH_MODE=supabase` con sesión real y el `401` por HTTP (en `dev` no hay sesión que quitar; el back lo cubre en `test_notice_routes.py`).
+- Director de proyecto asignado a otro proyecto por HTTP (en `dev` las funciones salen del `.env`); cubierto en los tests del back.
+- Errores del front contra la API real caída (ya probados por el frente front con el stub).
+- Producción: fuera de alcance.
