@@ -340,6 +340,15 @@ No se borra nada: la pantalla `/login/mfa` y los factores TOTP de Supabase sigue
 - **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00015-z6h=100`.
 - **Front:** Vercel publicó `main` al mergear (`c553e29`, `READY`).
 
+### Despliegue del 2026-12-10 (RGB-16, arreglos de la auditoría)
+
+- **Qué entra:** PR #116 (un descartado no se puede promover; la fase 0 cerrada enseña el scoring y el plan congelados).
+- **Migraciones:** ninguna.
+- **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1` desde `main` (`5135ccd`). **Ojo:** el tráfico seguía fijado a `rgb-api-00023-yan` (etiqueta `candidate` del despliegue anterior), así que la revisión nueva `rgb-api-00017-qwr` se creó como «Retired», sin tráfico; se le pasó con `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00017-qwr=100`. Tras un despliegue con `--no-traffic`, el siguiente `deploy` no mueve el tráfico solo: comprueba `status.traffic`. `/api/health` 200; rutas de negocio 401 sin sesión.
+- **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00023-yan=100`.
+- **Front:** Vercel publicó `main` al mergear (`5135ccd`).
+- **Prueba en producción:** oportunidad ficticia PRY-2026-005 descartada; `POST /start` respondió 409 `project_discarded`.
+
 ## Orden recomendado
 
 1. Supabase y probar migraciones.
