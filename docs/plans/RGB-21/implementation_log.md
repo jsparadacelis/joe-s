@@ -206,3 +206,41 @@ Los pantallazos se tomaron con Playwright (`color_scheme` claro y oscuro, `es-ES
 - Director de proyecto asignado a otro proyecto por HTTP (en `dev` las funciones salen del `.env`); cubierto en los tests del back.
 - Errores del front contra la API real caída (ya probados por el frente front con el stub).
 - Producción: fuera de alcance.
+
+### Juez (aviso de pausa vencida)
+
+Juez (Opus) sobre la rama integrada `rgb-21/overdue-pause-notice` (`47175cb`) frente a `origin/main`. Solo lectura.
+
+**Veredicto: APROBADO.** Sin bloqueantes.
+
+**Evidencia**
+
+- **Contrato, back.** `api/notice_routes.py:24-40` devuelve exactamente `kind`, `project_code`, `project_name`, `phase`, `reason` (`.value`, el enumerado de las pausas), `expected_resumption` (ISO) y `days_overdue`, y además `count` = `len(notices)` (`NoticeList.count`). Orden: `sort_notices` (`timing/domain/notice.py:58-60`) con `(-days_overdue, project_code)`. Vencida: `PostgresPauses.list_overdue` filtra `resumed_on IS NULL AND expected_resumption < hoy` y el dominio lo vuelve a exigir con `Pause.overdue` (`days_overdue > 0`, el mismo cálculo de `Pause.days_overdue`). «Hoy» = `clock_day(reloj)` en UTC (`overdue_notices.py:47`). Autoridad: `decide(context, Action.RESUME, …)`, la misma decisión que `PauseService`; sin pausas vencidas no se leen funciones. Tests: forma exacta y 405/401 en `test_notice_routes.py`, orden y filtro en `test_overdue_notices.py`, corte por fecha y director de proyecto con asignaciones reales en `test_postgres_overdue_pauses.py`.
+- **Contrato, front.** `lib/notices.ts` valida la forma, mapea a camelCase, reutiliza `reasonFromApi` y `REASON_LABEL`, ordena como el contrato y recalcula `count` (los `kind` desconocidos se ignoran; redundante si el back cumple, y documentado). Entrada «Avisos» con `Bell` tras «Por promover», enlace a `/projects/{code}/plan-and-timing`, «No hay avisos pendientes.», error en español con «Reintentar». Sin datos de ejemplo en el camino de la app (solo en `__tests__/helpers/notices-fixtures.ts`); nada de `PRY-EJ` ni mocks en `lib/` ni `components/`.
+- **DDD.** `timing/domain/notice.py` es Python puro (stdlib y dominio de `timing`). `ports.py` importa solo `access.domain.project_roles` y `study.domain.context`, igual que los puertos de `to_promote`. `RoleDirectory` duplicado frente a `to_promote/domain/ports.py:19`: correcto, porque cada contexto es dueño de sus puertos; importar el de `to_promote` acoplaría `timing` a otro contexto delimitado. Es un `Protocol` (tipado estructural), así que el mismo adaptador `PostgresRoleDirectory` lo cumple, y solo se cablea en la raíz de composición (`api/dependencies.py`). `test_architecture.py` en verde.
+- **RLS y solo lectura.** `test_rls_keeps_each_studio_to_its_own_pauses` y `test_another_studio_sees_only_its_own` (el estudio B solo ve su pausa). `test_reading_the_notices_writes_nothing` compara `pauses`, `projects` y `audit_events` antes y después; la ruta solo admite `GET` (405 en el resto). El caso de uso no escribe ni audita y no hay IA de por medio: ningún estado cambia.
+- **TDD.** Rojo en `5c8d807` (back) y `25c8141` (front). Desde el rojo, los tests del back solo cambiaron de formato (`ruff format`) y los del front no cambiaron. Ningún test existente se debilitó. `__tests__/lib/nav.test.ts`: la lista exacta de secciones añade `/notices` porque el contrato añade la entrada (sigue siendo una igualdad exacta, no se relaja) y suma un test del icono `Bell`. La extracción de `NavCountBadge` queda cubierta por los tests de `ReadyCountBadge`, que no se tocaron y siguen en verde.
+- **Idioma y accesibilidad.** Código, tests y datos de prueba en inglés; interfaz en español. Contador con `role="img"` y nombre accesible «N avisos pendientes» / «1 aviso pendiente»; tabla con `caption`, región con nombre y foco visible; error con `role="alert"`; axe sin violaciones en lista, vacío, error y contador. Sin datos reales (proyectos «(demo)», `example.com`).
+- **Pantallazos.** Los 14 `screenshots/notice-*` existen, en claro y oscuro. Revisados `notice-integrated-list-dark.png` (2 avisos, 8 y 1 días, contador 2), `notice-integrated-after-resume-light.png` (queda 1, contador 1), `notice-error-light.jpg` y `notice-empty-dark.jpg`: corresponden al cambio y llevan datos ficticios.
+
+**Comandos (Juez)**
+
+| Comando | Resultado |
+| --- | --- |
+| `ruff check backend` | All checks passed |
+| `pytest backend` (`.venv-back`, `DATABASE_URL` = base compartida `rgb`) | 4291 en verde y 4 en rojo: los `test_row_level_security_is_forced_on_the_table` de `plot_cache`, `pv_cache`, `relief_cache` y `terrain_cache` (tablas duplicadas en `public` de esa base) |
+| Esos 4 tests contra `rgb21_test` (`testers-db-1`, `rgb:rgb@localhost:54329`) | 4 en verde |
+| Tests de RGB-21, `timing` y arquitectura contra `rgb21_test` | 81 en verde |
+| `npm --prefix frontend run lint` | 0 errores, 2 avisos previos (`auth.test.ts`) |
+| `npm --prefix frontend run typecheck` | Limpio |
+| `npm --prefix frontend test` | 148 suites, 3260 tests en verde |
+
+**Contador sin refrescar tras reanudar: aceptable.** `NavCountBadge` recarga en cada cambio de ruta, como el de «Por promover» desde RGB-11. El aviso es informativo y no bloquea nada, y la página «Avisos» siempre lee al servidor, así que no hay decisión que dependa del número desfasado. Se corrige solo al navegar. Queda como seguimiento, sin bloquear.
+
+**Seguimientos**
+
+1. `backend/tests/timing/application/test_overdue_notices.py:53-59`: el instante `00:30 UTC` pasado a la hora local cae el mismo día en UTC y en Madrid, así que el test no distingue entre el día UTC y el local (y el nombre `madrid_midnight` engaña). Cambiarlo a `23:30 UTC` del 10/12 con una zona fija `+01:00` (00:30 del 11 en local) y esperar `date(2026, 12, 10)`. `clock_day` ya tiene sus tests propios; por eso no bloquea.
+2. `backend/app/api/dependencies.py:424`: anota `roles` con el `RoleDirectory` de `to_promote` al cablear `timing`. Funciona por tipado estructural, pero conviene anotarlo con el puerto de `timing`. Si un tercer contexto necesita `PostgresRoleDirectory`, moverlo a `access/infrastructure`.
+3. Refrescar los contadores de la barra lateral tras reanudar o pausar (por ejemplo, un evento o `router.refresh()` después de la mutación), para «Avisos» y «Por promover» a la vez.
+4. Sin cambios en este PR: el frente valida `count` contra su propio cálculo; si llegan otros `kind`, decidir si el contador debe incluir los que el front aún no sabe mostrar.
+5. Pendiente de producción: `AUTH_MODE=supabase` con sesión real, el `401` por HTTP y un director de proyecto de otro proyecto por HTTP. Se revisan con Claude in Chrome tras desplegar.
