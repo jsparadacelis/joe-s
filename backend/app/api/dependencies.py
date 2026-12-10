@@ -106,6 +106,7 @@ from backend.app.technical_data.infrastructure.postgres_technical_projects impor
     PostgresTechnicalProjects,
 )
 from backend.app.timing.application.get_project_timing import GetProjectTiming
+from backend.app.timing.application.overdue_notices import OverdueNotices
 from backend.app.timing.application.pause_service import PauseService
 from backend.app.timing.infrastructure.postgres_pauses import PostgresPauses
 from backend.app.timing.infrastructure.postgres_project_timing import PostgresProjectTiming
@@ -405,6 +406,25 @@ def to_promote_unit_of_work(
                 DevRoleDirectory() if settings.auth_mode == "dev" else PostgresRoleDirectory(conn)
             )
             yield ToPromoteQueue(PostgresCandidates(conn), roles)
+
+    return open_unit
+
+
+NoticesUnitOfWork = Callable[[RequestContext], AbstractContextManager[OverdueNotices]]
+
+
+def notices_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> NoticesUnitOfWork:
+    """Composition root of the notices (RGB-21): one RLS-scoped, read-only transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[OverdueNotices]:
+        with study_transaction(settings.database_url, context) as conn:
+            roles: RoleDirectory = (
+                DevRoleDirectory() if settings.auth_mode == "dev" else PostgresRoleDirectory(conn)
+            )
+            yield OverdueNotices(PostgresPauses(conn), roles)
 
     return open_unit
 

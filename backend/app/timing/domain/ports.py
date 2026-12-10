@@ -1,10 +1,13 @@
-"""Ports of the timing use cases: pauses and the project's timing."""
+"""Ports of the timing use cases: pauses, their notices and the project's timing."""
 
 from __future__ import annotations
 
 from datetime import date
 from typing import Protocol
 
+from backend.app.access.domain.project_roles import ProjectRole
+from backend.app.study.domain.context import RequestContext
+from backend.app.timing.domain.notice import PausedProject
 from backend.app.timing.domain.pause import NewPause, PausableProject, Pause
 from backend.app.timing.domain.project_timing import TimingRecord
 
@@ -26,6 +29,22 @@ class PauseRepository(Protocol):
 
     def list_pauses(self, project_id: str) -> list[Pause]:
         """Newest first: the open pause (if any) and then the closed ones."""
+        ...
+
+
+class OverduePauseReader(Protocol):
+    def list_overdue(self, today: date) -> list[PausedProject]:
+        """Open pauses of the study whose expected resumption is before `today`, with their
+        project."""
+        ...
+
+
+class RoleDirectory(Protocol):
+    def roles_by_project(
+        self, context: RequestContext, project_ids: list[str]
+    ) -> dict[str, frozenset[ProjectRole]]:
+        """The functions the person holds in each project, in one read; a project without
+        entry means no function."""
         ...
 
 

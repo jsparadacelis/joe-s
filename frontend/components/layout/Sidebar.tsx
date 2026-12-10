@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { NoticeCountBadge } from "@/components/layout/NoticeCountBadge";
 import { ReadyCountBadge } from "@/components/layout/ReadyCountBadge";
 import { NAV_ITEMS } from "@/lib/nav";
 
@@ -36,6 +37,7 @@ export function Sidebar({ id, open = false }: SidebarProps) {
                   <Icon aria-hidden="true" size={16} />
                   {label}
                   {href === "/to-promote" ? <ReadyCountBadge /> : null}
+                  {href === "/notices" ? <NoticeCountBadge /> : null}
                 </Link>
               </li>
             );
