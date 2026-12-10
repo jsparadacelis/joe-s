@@ -22,6 +22,7 @@ from backend.app.lifecycle.domain.errors import (
     IncompleteDeliverable,
     NoAuthority,
     NoNextPhase,
+    ProjectDiscarded,
     ProjectNotFound,
     ProjectPaused,
     ReasonRequired,
@@ -30,7 +31,7 @@ from backend.app.lifecycle.domain.frozen_version import FrozenVersion
 from backend.app.lifecycle.domain.phases import LAST_PHASE
 from backend.app.lifecycle.domain.ports import DeliverableValidator, LifecycleRepository
 from backend.app.lifecycle.domain.project import Project
-from backend.app.lifecycle.domain.promotion import Action, Promotion
+from backend.app.lifecycle.domain.promotion import Action, Promotion, discards_project
 from backend.app.study.domain.context import RequestContext
 
 
@@ -66,7 +67,7 @@ class PromotionService:
     def check_promotable(self, context: RequestContext, code: str) -> BusinessError | None:
         """Preconditions to promote, without writing or auditing.
 
-        Order: last phase, authority, paused. Returns the first error or None.
+        Order: last phase, authority, discarded, paused. Returns the first error or None.
         """
         return self._promotion_blocker(context, self._load(code))
 
@@ -150,6 +151,11 @@ class PromotionService:
             return NoNextPhase()
         if (error := self._missing_authority(context, project)) is not None:
             return error
+        decision = self._repo.discarding_decision(project.id)
+        if decision is not None and discards_project(
+            project.current_phase, decision.action, decision.outcome
+        ):
+            return ProjectDiscarded(decision.reason)
         if project.paused:
             return ProjectPaused()
         return None

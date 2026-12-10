@@ -185,6 +185,30 @@ def test_a_discarded_project_can_still_be_opened_by_its_code(url):
         assert PostgresProjects(conn).find("PRY-2026-001").name == "First (sample)"
 
 
+def test_a_discarded_project_carries_the_reason_of_the_decision(url):
+    """RGB-16 audit fix: the project detail says it is discarded and why."""
+    with psycopg.connect(url, autocommit=True) as admin:
+        _decide(admin, "PRY-2026-001")
+
+    with study_transaction(url, a_context(STUDY_A)) as conn:
+        discarded = PostgresProjects(conn).find("PRY-2026-001")
+        pursued = PostgresProjects(conn).find("PRY-2026-002")
+
+    assert (discarded.discarded, discarded.discard_reason) == (True, "Reason (sample)")
+    assert (pursued.discarded, pursued.discard_reason) == (False, None)
+
+
+def test_an_old_discard_is_not_exposed_once_the_project_is_promoted(url):
+    with psycopg.connect(url, autocommit=True) as admin:
+        _decide(admin, "PRY-2026-001")
+        admin.execute("UPDATE projects SET current_phase = 1 WHERE code = 'PRY-2026-001'")
+
+    with study_transaction(url, a_context(STUDY_A)) as conn:
+        record = PostgresProjects(conn).find("PRY-2026-001")
+
+    assert (record.discarded, record.discard_reason) == (False, None)
+
+
 def test_a_rejected_decision_or_a_hold_does_not_leave_the_project_out(url):
     with psycopg.connect(url, autocommit=True) as admin:
         _decide(admin, "PRY-2026-001", outcome="rejected")

@@ -72,6 +72,8 @@ class TestThePilotRoute:
             "name": "P-A (sample)",
             "current_phase": 2,
             "project_type": None,
+            "discarded": False,
+            "discard_reason": None,
         }
 
     def test_a_project_of_another_study_is_not_found(self, url):

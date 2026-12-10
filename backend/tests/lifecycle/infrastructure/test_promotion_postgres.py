@@ -10,7 +10,8 @@ from backend.app.access.infrastructure.dev_project_roles import DevProjectRoles
 from backend.app.audit.domain.ports import AuditLog
 from backend.app.audit.infrastructure.postgres_audit_log import PostgresAuditLog
 from backend.app.lifecycle.application.promotion_service import PromotionService
-from backend.app.lifecycle.domain.errors import ProjectNotFound, ProjectPaused
+from backend.app.lifecycle.domain.errors import ProjectDiscarded, ProjectNotFound, ProjectPaused
+from backend.app.lifecycle.domain.promotion import Action, PromotionOutcome
 from backend.app.lifecycle.infrastructure.postgres_lifecycle import PostgresLifecycle
 from backend.app.shared.db import study_transaction
 from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
@@ -204,6 +205,50 @@ class TestRejections:
             run(url, "promote", a_context(study_id=STUDY_B))
 
         assert query(url, "SELECT current_phase FROM projects") == [(2,)]
+
+
+class TestDiscardedOpportunity:
+    """RGB-16 audit fix, end to end: the recorded discard blocks the promotion."""
+
+    def _discard(self, url):
+        with psycopg.connect(url, autocommit=True) as admin:
+            admin.execute("UPDATE projects SET current_phase = 0 WHERE id = %s", (PROJECT,))
+        run(
+            url,
+            "do_not_pursue",
+            a_context(role=Role.PARTNER),
+            reason="Budget too low (sample)",
+        )
+
+    def test_the_repository_reads_the_successful_decision_and_its_reason(self, url):
+        self._discard(url)
+
+        with study_transaction(url, a_context(role=Role.PARTNER)) as conn:
+            decision = PostgresLifecycle(conn).discarding_decision(PROJECT)
+
+        assert (decision.action, decision.outcome, decision.reason) == (
+            Action.DO_NOT_PURSUE,
+            PromotionOutcome.OK,
+            "Budget too low (sample)",
+        )
+
+    def test_a_discarded_opportunity_cannot_be_promoted(self, url):
+        self._discard(url)
+
+        transition = run(url, "promote", a_context(role=Role.PARTNER))
+
+        assert transition.ok is False
+        assert isinstance(transition.error, ProjectDiscarded)
+        assert "Budget too low (sample)" in transition.error.message
+        assert query(url, "SELECT current_phase FROM projects") == [(0,)]
+        assert query(url, "SELECT count(*) FROM frozen_versions") == [(0,)]
+        assert query(
+            url,
+            "SELECT action, outcome, new_value FROM audit_events ORDER BY id",
+        ) == [
+            ("do_not_pursue", "ok", {"phase": 0, "reason": "Budget too low (sample)"}),
+            ("promote", "rejected", {"error": "project_discarded"}),
+        ]
 
 
 class TestHoldAndDoNotPursue:

@@ -66,6 +66,9 @@ class ProjectSummary:
     name: str
     current_phase: int
     project_type: str | None = None
+    # RGB-16 audit fix: a do-not-pursue decision still in force, and why.
+    discarded: bool = False
+    discard_reason: str | None = None
 
 
 def _utc_now() -> datetime:
@@ -121,4 +124,11 @@ class PortfolioQueries:
         record = self._reader.find(code)
         if record is None:
             raise ProjectNotFound(code)
-        return ProjectSummary(record.code, record.name, record.current_phase, record.project_type)
+        return ProjectSummary(
+            record.code,
+            record.name,
+            record.current_phase,
+            record.project_type,
+            discarded=record.discarded,
+            discard_reason=record.discard_reason if record.discarded else None,
+        )

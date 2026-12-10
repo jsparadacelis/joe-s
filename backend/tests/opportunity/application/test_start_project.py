@@ -28,7 +28,7 @@ import pytest
 from backend.app.audit.domain.event import Outcome
 from backend.app.audit.domain.ports import AuditLog
 from backend.app.lifecycle.application.promotion_service import PromotionService, Transition
-from backend.app.lifecycle.domain.errors import IncompleteDeliverable, NoAuthority
+from backend.app.lifecycle.domain.errors import IncompleteDeliverable, NoAuthority, ProjectDiscarded
 from backend.app.opportunity.application.start_project import (
     ProjectPlanReader,
     StartProject,
@@ -356,6 +356,31 @@ def test_only_a_project_in_phase_0_can_start(phase, use_case, plans, promotion, 
     (event,) = [c.args[0] for c in audit_log.record.call_args_list]
     assert event.outcome is Outcome.REJECTED
     assert event.old_value == {"phase": phase}
+
+
+def test_a_discarded_opportunity_is_rejected_before_the_plan_is_stored(
+    use_case, plans, promotion, audit_log
+):
+    """RGB-16 audit fix: the discard blocks the start before any baseline is written."""
+    promotion.check_promotable.return_value = ProjectDiscarded("Budget too low")
+
+    result = use_case.execute(a_context(), CODE, "medium", WEEKS)
+
+    assert result.transition.ok is False
+    assert isinstance(result.transition.error, ProjectDiscarded)
+    assert result.transition.error.code == "project_discarded"
+    assert result.plan is None
+    plans.add.assert_not_called()
+    plans.save_exit_content.assert_not_called()
+    promotion.promote.assert_not_called()
+    (event,) = [c.args[0] for c in audit_log.record.call_args_list]
+    assert (event.entity, event.entity_id, event.action, event.outcome) == (
+        "project",
+        CODE,
+        "start",
+        Outcome.REJECTED,
+    )
+    assert event.new_value == {"error": "project_discarded"}
 
 
 class TestOrderOfChecks:

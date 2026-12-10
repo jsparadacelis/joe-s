@@ -28,7 +28,7 @@ from backend.app.api.dependencies import (
     start_project_unit_of_work,
     update_project_sheet_unit_of_work,
 )
-from backend.app.lifecycle.domain.errors import IncompleteDeliverable, NoAuthority
+from backend.app.lifecycle.domain.errors import IncompleteDeliverable, NoAuthority, ProjectDiscarded
 from backend.app.opportunity.domain.errors import (
     OpportunityError,
     PlanAlreadyConfirmed,
@@ -69,6 +69,7 @@ _START_STATUS = {
     IncompleteDeliverable: 422,
     ProjectNotInOpportunityPhase: 409,
     PlanAlreadyConfirmed: 409,
+    ProjectDiscarded: 409,
 }
 
 _SHEET_STATUS = {NoAuthority: 403, SheetNotEditable: 409}
@@ -174,6 +175,8 @@ def get_project(code: str, open_unit: AuthenticatedRead) -> dict:
         "name": project.name,
         "current_phase": project.current_phase,
         "project_type": project.project_type,
+        "discarded": project.discarded,
+        "discard_reason": project.discard_reason,
     }
 
 

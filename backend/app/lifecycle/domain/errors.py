@@ -56,6 +56,24 @@ class ProjectPaused(BusinessError):
         super().__init__("El proyecto está en pausa: no se puede promover hasta reanudarlo.")
 
 
+class ProjectDiscarded(BusinessError):
+    """The studio already decided not to pursue this opportunity (RGB-16 audit fix)."""
+
+    code = "project_discarded"
+
+    def __init__(self, reason: str | None) -> None:
+        self.reason = reason
+        message = (
+            "La oportunidad está descartada: se decidió no perseguirla y no se puede promover."
+        )
+        if (reason or "").strip():
+            message = f"{message} Motivo: {reason}."
+        super().__init__(message)
+
+    def details(self) -> dict[str, Any]:
+        return {} if self.reason is None else {"reason": self.reason}
+
+
 class ActionNotAllowed(BusinessError):
     code = "action_not_allowed"
 
