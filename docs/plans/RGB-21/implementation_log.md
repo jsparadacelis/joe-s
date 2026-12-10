@@ -116,3 +116,41 @@ Rama `feat/RGB-21-notices-back`, desde `rgb-21/overdue-pause-notice`. Plan: [pla
 1. Aplicar la migración `007_pauses.sql` en Supabase (antes, que estén aplicadas la 004 a la 006 si no lo están).
 2. Desplegar el backend en Cloud Run (hoy responde 404 en estas rutas y en `/api/portfolio`).
 3. Desplegar el front en Vercel con `NEXT_PUBLIC_API_URL` apuntando a Cloud Run.
+
+## Aviso de pausa vencida · front (2026-12-10)
+
+Rama `feat/RGB-21-notices-front` (sobre `rgb-21/overdue-pause-notice`). Plan: [plan-overdue-notice.md](plan-overdue-notice.md). Contrato: [contract-overdue-notice.md](contract-overdue-notice.md), sin cambios. Escritor de tests, Desarrollador y Tester en secuencia en una sola sesión.
+
+### Qué se hizo
+
+- `frontend/lib/notices.ts`: `fetchNotices` sobre `GET /api/notices` con el cliente real (`lib/api.ts`), validación de forma (respuesta mal formada → `ApiError` 502 con «La respuesta del servidor no es válida. Inténtalo de nuevo.»), mapeo a camelCase, motivo con `reasonFromApi` de `lib/pauses.ts` (un motivo desconocido se muestra como «Otra»), orden del contrato (`days_overdue` desc., `project_code` asc.) aunque el servidor no lo respete, `count` = avisos que el front sabe mostrar (los `kind` desconocidos se ignoran) y `delayText` («1 día», «N días»).
+- `frontend/lib/nav.ts`: «Avisos» (`/notices`, icono `Bell`) tras «Por promover».
+- `frontend/components/layout/NavCountBadge.tsx`: el contador de la barra lateral, extraído de `ReadyCountBadge` (misma lógica: recarga al cambiar de ruta, oculto con 0, cargando o con cualquier fallo, solo llama a la API en modo dev o con sesión). `ReadyCountBadge` y el nuevo `NoticeCountBadge` («N avisos pendientes» / «1 aviso pendiente») lo usan; `canCallApi` pasa a `lib/auth-token.ts`.
+- `frontend/app/notices/page.tsx` + `components/notices/NoticesView.tsx` y `NoticesTable.tsx`: «Avisos», tabla «Proyecto» (enlace a `/projects/{code}/plan-and-timing`), «Motivo» (`REASON_LABEL` de `lib/timing.ts`), «Reanudación prevista» (`formatDate`, dd/mm/aaaa), «Retraso»; vacío «No hay avisos pendientes.»; error con el mensaje de la API y «Reintentar» (mismo patrón que `/to-promote`).
+
+### Datos de ejemplo
+
+No se añadieron avisos de ejemplo al camino de ejecución: la cartera y «Por promover» ya solo leen la API, y un aviso fijo de `PRY-EJ-00N` dejaría el contador siempre en 1 para todo el mundo y haría inalcanzable el estado vacío. Los datos ficticios viven en `__tests__/helpers/notices-fixtures.ts` y en un stub local fuera del repo para la prueba en navegador.
+
+### Tests
+
+- Nuevos: `__tests__/lib/notices.test.ts`, `__tests__/components/layout/NoticeCountBadge.test.tsx`, `__tests__/components/layout/Sidebar-notice-count.test.tsx`, `__tests__/app/notices.test.tsx` (lista, orden, motivo, fecha, «1 día»/«N días», enlace, vacío, error, red caída, «Reintentar», axe en lista, vacío y error).
+- Ajustado (justificado): `__tests__/lib/nav.test.ts` incluye `/notices` en la lista exacta de secciones (el contrato añade la entrada) y comprueba el icono `Bell`.
+- Rojo (commit `25c8141`): 5 suites en rojo (3 sin módulo; en `nav` y `Sidebar-notice-count`, 8 tests en rojo y 1 en verde). Verde: 148 suites, 3260 tests (antes 144 y 3195). `lint` (0 errores; 2 avisos previos en `auth.test.ts`), `typecheck` y `build` en verde.
+
+### Prueba en navegador real
+
+`next build` + `next start` (puerto 3741, `NEXT_PUBLIC_AUTH_MODE=dev`) contra un stub local de `GET /api/notices` (puerto 8731, fuera del repo, datos ficticios) con modos lista, vacío y error, en Chrome (Claude in Chrome), tema forzado con `data-theme`. Comprobado: contador «4 avisos pendientes» solo dentro del enlace «Avisos» y `aria-current` en `/notices`; orden, fechas dd/mm/aaaa, «1 día»/«9 días»/«30 días»; enlaces a `/projects/{code}/plan-and-timing` (navega); vacío sin contador; 503 con su mensaje en español y «Reintentar», que tras recuperarse el stub carga la lista; API caída del todo: «No se pudo conectar con el servidor…» con «Reintentar» y la barra lateral entera (6 enlaces, sin contador).
+
+| Estado | Claro | Oscuro |
+| --- | --- | --- |
+| Barra lateral con contador | [notice-sidebar-count-light.png](screenshots/notice-sidebar-count-light.png) | [notice-sidebar-count-dark.png](screenshots/notice-sidebar-count-dark.png) |
+| Página con avisos | [notice-list-light.jpg](screenshots/notice-list-light.jpg) | [notice-list-dark.jpg](screenshots/notice-list-dark.jpg) |
+| Página vacía | [notice-empty-light.jpg](screenshots/notice-empty-light.jpg) | [notice-empty-dark.jpg](screenshots/notice-empty-dark.jpg) |
+| Error | [notice-error-light.jpg](screenshots/notice-error-light.jpg) | [notice-error-dark.jpg](screenshots/notice-error-dark.jpg) |
+
+### Desviaciones y pendientes
+
+- Sin desviaciones del contrato. El front ordena por su cuenta (redundante si el back cumple) e ignora `kind` desconocidos; `count` del servidor no se usa (se recalcula).
+- Tras «Reintentar» con éxito, el contador de la barra lateral no se refresca hasta la siguiente navegación (mismo comportamiento que el de «Por promover»).
+- No verificado: contra el back real (no existía), en modo supabase con sesión real, ni la página «Plan y tiempos» de destino (el stub no sirve proyectos).

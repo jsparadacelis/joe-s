@@ -1,9 +1,11 @@
+import { Bell } from "lucide-react";
 import { NAV_ITEMS, findNavItem } from "@/lib/nav";
 
 describe("nav", () => {
-  it("defines the five sections of the plan", () => {
+  // RGB-21 adds «Avisos» (/notices) right after «Por promover».
+  it("defines the sections of the plan, with «Avisos» after «Por promover»", () => {
     expect(NAV_ITEMS.map((i) => i.href)).toEqual([
-      "/portfolio", "/projects", "/to-promote", "/weekly-report", "/settings",
+      "/portfolio", "/projects", "/to-promote", "/notices", "/weekly-report", "/settings",
     ]);
   });
 
@@ -11,5 +13,11 @@ describe("nav", () => {
     expect(findNavItem("/projects")?.label).toBe("Proyectos");
     expect(findNavItem("/projects/abc")?.label).toBe("Proyectos");
     expect(findNavItem("/projectsx")).toBeUndefined();
+  });
+
+  it("«Avisos» links /notices with the Bell icon", () => {
+    const item = findNavItem("/notices");
+    expect(item?.label).toBe("Avisos");
+    expect(item?.icon).toBe(Bell);
   });
 });
