@@ -242,3 +242,17 @@ Correcciones de la auditoría en vivo de las tres tareas de E3, en la rama `e3/r
 - **Hito en la cartera.** Comprobado que `GET /api/portfolio` ya devuelve `next_milestone` con fecha (RGB-11 B) y que la ficha lo muestra en solo lectura, editable en «Plan y tiempos»; no requería cambios.
 - Pantallazos nuevos con el build real, API real y datos ficticios (`screenshots/`): `review-edit-required-*` (marca «Obligatorio · falta» en edición) y `review-summary-once-*` (resumen único), claro y oscuro.
 - Suites: back **4175** tests y front **3109** en verde; `lint` y `typecheck` limpios. Un aviso de lint preexistente (`API_SHEET` sin usar en `PromotePanel.test.tsx`) se elimina de paso.
+
+---
+
+## Arreglos de la revisión en producción (2026-12-10)
+
+Hallazgos de los comentarios de Notion del 2026-12-10, en la rama `e3/prod-review-fixes` (plan: `plan-prod-review-fixes.md`). deepseek escribió el plan y los tests en rojo (commit `f06e4ba`) y se quedó sin créditos; Claude implementó el código de producción. TDD: rojo confirmado antes de tocar código (9 tests fallando por el motivo esperado).
+
+- **Fechas dd/mm/aaaa.** `sheetValueText` (`frontend/lib/sheet.ts`) formatea `contract_signed_on` y `next_milestone_on` con `formatDate` de `lib/timing.ts`. La edición sigue con `type=date` e ISO. La tabla de etiquetas enumeradas pasa a resolverse en cada llamada: `lib/projects.ts` importa ahora `lib/sheet.ts` y `lib/timing.ts` importa `lib/projects.ts`, y una tabla en el nivel del módulo podía leer `TRAFFIC_LIGHT_LABEL` antes de que existiera.
+- **Bloque Estado en la v1.** `SheetBlock` recibe `frozen` desde `ProjectSheet` (`frozen_version !== null`). El criterio de completitud es el mismo en las dos vistas (vacío → «Opcional», con semáforo → «Completo»); en una vista congelada un semáforo vacío dice «No registrado al congelar» en vez de «—». No se recalcula nada: se muestra el semáforo que la v1 guardó.
+- **«del scoring» al editar Identificación.** El código ya lo cumplía; queda el test de regresión en `SheetBlockEdit.test.tsx`, sin cambios de producción.
+- Archivos: `frontend/lib/sheet.ts`, `frontend/components/project/sheet/SheetBlock.tsx`, `frontend/components/project/sheet/ProjectSheet.tsx`.
+- Tests: `__tests__/lib/sheet.test.ts` (fechas), `__tests__/components/project/sheet/SheetBlock.test.tsx` (fechas, semáforo congelado y «No registrado al congelar»), `SheetBlockEdit.test.tsx` (sin «del scoring» al editar).
+- Suite front: **3195** tests en verde (144 suites); `lint` sin errores (2 avisos preexistentes en `__tests__/lib/auth.test.ts`), `typecheck` y `build` limpios. Backend sin cambios.
+- Pendiente: pantallazos claro/oscuro con el build real (los genera el Tester).
