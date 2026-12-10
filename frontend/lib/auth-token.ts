@@ -26,3 +26,16 @@ export async function getSessionToken(): Promise<string | null> {
   const { getBrowserToken } = await import("@/lib/supabase/client");
   return getBrowserToken();
 }
+
+/**
+ * Same condition the rest of the app uses to call the API: dev mode, or supabase mode with a session.
+ * Never throws (failing to read the session counts as «no»).
+ */
+export async function canCallApi(): Promise<boolean> {
+  try {
+    if (getAuthMode() === "dev") return true;
+    return Boolean(await getSessionToken());
+  } catch {
+    return false;
+  }
+}
