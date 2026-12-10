@@ -9,7 +9,7 @@ from backend.app.lifecycle.domain.deliverable import ExitDeliverable
 from backend.app.lifecycle.domain.frozen_version import FrozenVersion
 from backend.app.lifecycle.domain.next_milestone import NextMilestone
 from backend.app.lifecycle.domain.project import Project
-from backend.app.lifecycle.domain.promotion import Promotion
+from backend.app.lifecycle.domain.promotion import Action, Promotion, PromotionOutcome
 
 
 class PostgresLifecycle:
@@ -77,6 +77,28 @@ class PostgresLifecycle:
                 Jsonb(version.content),
                 version.frozen_by,
             ),
+        )
+
+    def discarding_decision(self, project_id: str) -> Promotion | None:
+        row = self._conn.execute(
+            "SELECT study_id::text, project_id::text, action, from_phase, to_phase, user_id, "
+            "reason, outcome, created_at FROM promotions "
+            "WHERE project_id = %s::uuid AND action = %s AND outcome = %s "
+            "ORDER BY created_at DESC LIMIT 1",
+            (project_id, Action.DO_NOT_PURSUE.value, PromotionOutcome.OK.value),
+        ).fetchone()
+        if row is None:
+            return None
+        return Promotion(
+            study_id=row[0],
+            project_id=row[1],
+            action=Action(row[2]),
+            from_phase=row[3],
+            to_phase=row[4],
+            user_id=row[5],
+            reason=row[6],
+            outcome=PromotionOutcome(row[7]),
+            recorded_at=row[8],
         )
 
     def record_promotion(self, promotion: Promotion) -> None:

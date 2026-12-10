@@ -18,6 +18,7 @@ from backend.app.lifecycle.domain.errors import (
     IncompleteDeliverable,
     NoAuthority,
     NoNextPhase,
+    ProjectDiscarded,
     ProjectNotFound,
     ProjectPaused,
     ReasonRequired,
@@ -33,6 +34,7 @@ _HTTP_STATUS = {
     NoNextPhase: 409,
     ActionNotAllowed: 409,
     ProjectPaused: 409,
+    ProjectDiscarded: 409,
 }
 
 Context = Annotated[RequestContext, Depends(request_context)]

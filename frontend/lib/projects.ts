@@ -17,6 +17,10 @@ export interface Project {
   currentPhase: PhaseId;
   /** Typology of a real project (`project_type` of the API); sample projects have none. */
   projectType?: ProjectType;
+  /** RGB-16: the studio decided not to pursue this opportunity and the decision is still in force. */
+  discarded?: boolean;
+  /** Why it was discarded, when the server still exposes it. */
+  discardReason?: string | null;
 }
 
 export type FieldType = "text" | "textarea" | "date";
@@ -73,6 +77,8 @@ interface ApiProject {
   name: string;
   current_phase: PhaseId;
   project_type?: ProjectType;
+  discarded?: boolean;
+  discard_reason?: string | null;
 }
 
 /** The real projects the study has, as the portfolio lists them (there is no dedicated list endpoint). */
@@ -102,7 +108,14 @@ export async function fetchProject(code: string, request: ApiRequest = defaultRe
   if (code === "") return null;
   try {
     const project = await request<ApiProject>(`/api/projects/${encodeURIComponent(code)}`);
-    return { code: project.code, name: project.name, currentPhase: project.current_phase, projectType: project.project_type };
+    return {
+      code: project.code,
+      name: project.name,
+      currentPhase: project.current_phase,
+      projectType: project.project_type,
+      discarded: project.discarded ?? false,
+      discardReason: project.discard_reason ?? null,
+    };
   } catch (error) {
     if (error instanceof ApiError && error.status === 404 && error.code === "project_not_found") return null;
     throw error;

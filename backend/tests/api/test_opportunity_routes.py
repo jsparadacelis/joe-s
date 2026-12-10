@@ -344,7 +344,23 @@ class TestProject:
             "name": "House (sample)",
             "current_phase": 0,
             "project_type": "industrial",
+            "discarded": False,
+            "discard_reason": None,
         }
+
+    def test_a_discarded_project_says_so_and_why(self, client, queries):
+        queries.project.return_value = ProjectSummary(
+            "PRY-2026-001",
+            "House (sample)",
+            0,
+            "industrial",
+            discarded=True,
+            discard_reason="Below threshold",
+        )
+
+        body = client.get("/api/projects/PRY-2026-001").json()
+
+        assert (body["discarded"], body["discard_reason"]) == (True, "Below threshold")
 
     def test_a_project_without_an_opportunity_has_no_project_type(self, client, queries):
         queries.project.return_value = ProjectSummary("PRY-2026-001", "House (sample)", 0)
@@ -423,6 +439,8 @@ class TestEndToEndWithPostgres:
             "name": "Warehouse (sample)",
             "current_phase": 0,
             "project_type": "industrial",
+            "discarded": False,
+            "discard_reason": None,
         }
 
     def test_another_study_sees_nothing(self, real_client):

@@ -10,9 +10,12 @@ import { ReliefViewer } from "@/components/project/relief/ReliefViewer";
 import { TechnicalDataEditor } from "@/components/project/technical-data/TechnicalDataEditor";
 import { BriefScreen } from "@/components/project/brief/BriefScreen";
 import { ProjectSheet } from "@/components/project/sheet/ProjectSheet";
+import { FrozenStartSummary } from "@/components/scoring/FrozenStartSummary";
 import { Notice } from "@/components/ui/Notice";
 import { ApiError } from "@/lib/api";
 import { getBrief, type Brief } from "@/lib/brief";
+import { fetchScoring, type Scoring } from "@/lib/scoring";
+import { fetchProjectPlan, type ConfirmedPlan } from "@/lib/start";
 import { fetchProjectSheet, type ProjectSheet as ProjectSheetModel } from "@/lib/sheet";
 import { fetchSavedTechnicalData } from "@/lib/technical-data";
 import { PHASES, phaseMode, parsePhaseId } from "@/lib/phases";
@@ -48,6 +51,19 @@ async function loadBrief(code: string): Promise<BriefState> {
   }
 }
 
+type FrozenStartState = { scoring: Scoring | null; plan: ConfirmedPlan | null } | { error: string };
+
+/** RGB-16: the scoring and the baseline plan the promotion froze; an API failure becomes a message. */
+async function loadFrozenStart(code: string): Promise<FrozenStartState> {
+  try {
+    const [scoring, plan] = await Promise.all([fetchScoring(code), fetchProjectPlan(code)]);
+    return { scoring, plan };
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    return { error: error.message };
+  }
+}
+
 export default async function Page({ params }: Props) {
   const { code, phase: rawPhase } = await params;
   const viewedPhase = parsePhaseId(rawPhase);
@@ -73,6 +89,12 @@ export default async function Page({ params }: Props) {
   // RGB-32b: the brief belongs to phase 2 and only exists for real projects; no brief yet is not an error.
   const briefState = viewedPhase === 2 && !isSampleProject(project.code) ? await loadBrief(project.code) : undefined;
 
+  // RGB-16 audit fix: with phase 0 closed (already promoted) the frozen scoring and plan stay readable.
+  const frozenStart =
+    viewedPhase === 0 && currentPhase > 0 && !isSampleProject(project.code)
+      ? await loadFrozenStart(project.code)
+      : undefined;
+
   return (
     <>
       <PageHead
@@ -91,6 +113,14 @@ export default async function Page({ params }: Props) {
       <Panel title={`Entregable · ${phase.name}`} description={`${phase.deliverable}. Autoridad para promover: ${phase.promoter}.`}>
         <PhaseDeliverableForm deliverable={deliverable} mode={mode} />
       </Panel>
+      {frozenStart && "error" in frozenStart ? (
+        <Notice tone="bad">
+          No se pudieron cargar el scoring y el plan congelados. {frozenStart.error}
+        </Notice>
+      ) : null}
+      {frozenStart && !("error" in frozenStart) ? (
+        <FrozenStartSummary scoring={frozenStart.scoring} plan={frozenStart.plan} />
+      ) : null}
       {sheetState && "sheet" in sheetState ? <ProjectSheet sheet={sheetState.sheet} /> : null}
       {sheetState && "empty" in sheetState ? <Notice>Todavía no hay ficha para este proyecto.</Notice> : null}
       {sheetState && "error" in sheetState ? <Notice tone="bad">No se pudo cargar la ficha del proyecto. {sheetState.error}</Notice> : null}

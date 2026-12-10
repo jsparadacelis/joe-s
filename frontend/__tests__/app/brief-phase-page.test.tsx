@@ -30,6 +30,9 @@ function stubApi({ currentPhase = 2, briefReply = reply(200, API_BRIEF_COMPLETE)
     calls.push({ url: u, method: init?.method ?? "GET" });
     if (u.endsWith("/brief")) return briefReply;
     if (u.endsWith("/technical-data")) return reply(200, apiSheetJson({ address: { value: "CL REAL 1", original: "CL REAL 1" } }));
+    // RGB-16 audit fix: viewing a closed phase 0 also asks for the frozen scoring and plan.
+    if (u.endsWith("/scoring")) return reply(404, { detail: { code: "scoring_not_found", message: "La oportunidad aún no tiene scoring." } });
+    if (u.endsWith("/plan")) return reply(404, { detail: { code: "plan_not_found", message: "El proyecto aún no tiene plan." } });
     return reply(200, { code: "PRY-2026-001", name: "Test house", current_phase: currentPhase, project_type: "single_family_house" });
   }) as unknown as typeof fetch;
   return { calls, briefCalls: () => calls.filter((c) => c.url.includes("/brief")), restore: () => (globalThis.fetch = original) };

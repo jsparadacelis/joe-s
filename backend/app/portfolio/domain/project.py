@@ -27,6 +27,9 @@ class ProjectRecord:
     last_audited_at: datetime | None = None
     # Due date of the next milestone (RGB-11), if it has one.
     next_milestone_on: date | None = None
+    # Whether a do-not-pursue decision keeps the project out of the lists (RGB-11), and why.
+    discarded: bool = False
+    discard_reason: str | None = None
     # The clock of the current phase (RGB-11 slice C), if it has a plan and an entry into it.
     clock: PhaseClock | None = None
 

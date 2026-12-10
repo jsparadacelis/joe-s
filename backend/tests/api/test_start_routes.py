@@ -25,7 +25,11 @@ from backend.app.api.dependencies import (
 )
 from backend.app.api.main import create_app
 from backend.app.lifecycle.application.promotion_service import Transition
-from backend.app.lifecycle.domain.errors import IncompleteDeliverable, NoAuthority
+from backend.app.lifecycle.domain.errors import (
+    IncompleteDeliverable,
+    NoAuthority,
+    ProjectDiscarded,
+)
 from backend.app.opportunity.application.start_project import (
     ProjectPlanReader,
     StartProject,
@@ -140,6 +144,7 @@ class TestStart:
             (IncompleteDeliverable(["scoring"]), 422, "incomplete_deliverable"),
             (ProjectNotInOpportunityPhase(), 409, "project_not_in_opportunity_phase"),
             (PlanAlreadyConfirmed(), 409, "plan_already_confirmed"),
+            (ProjectDiscarded("Below threshold"), 409, "project_discarded"),
         ],
     )
     def test_rejections_map_to_status_and_detail(self, client, start_service, error, status, code):
@@ -158,6 +163,15 @@ class TestStart:
         detail = client.post(f"/api/projects/{CODE}/start", json=BODY).json()["detail"]
 
         assert detail["allowed"] == ["Socio", "Director"]
+
+    def test_a_discarded_project_says_why(self, client, start_service):
+        start_service.execute.return_value = rejected(ProjectDiscarded("Below threshold"))
+
+        detail = client.post(f"/api/projects/{CODE}/start", json=BODY).json()["detail"]
+
+        assert detail["code"] == "project_discarded"
+        assert detail["reason"] == "Below threshold"
+        assert "Below threshold" in detail["message"]
 
     def test_incomplete_deliverable_lists_what_is_missing(self, client, start_service):
         start_service.execute.return_value = rejected(IncompleteDeliverable(["scoring"]))

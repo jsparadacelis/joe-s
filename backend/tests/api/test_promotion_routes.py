@@ -12,6 +12,7 @@ from backend.app.lifecycle.domain.errors import (
     IncompleteDeliverable,
     NoAuthority,
     NoNextPhase,
+    ProjectDiscarded,
     ProjectNotFound,
     ReasonRequired,
 )
@@ -99,6 +100,17 @@ class TestPromote:
         assert body["code"] == "incomplete_deliverable"
         assert body["missing"] == ["aprobación del entregable"]
         assert "aprobación del entregable" in body["message"]
+
+    def test_a_discarded_opportunity_is_409_and_says_why(self, client, service):
+        service.promote.return_value = rejected(ProjectDiscarded("Below threshold"), phase=0)
+
+        response = client.post("/api/projects/PRY-EJ-001/promote")
+
+        assert response.status_code == 409
+        body = response.json()["detail"]
+        assert body["code"] == "project_discarded"
+        assert body["reason"] == "Below threshold"
+        assert "Below threshold" in body["message"]
 
     def test_closing_phase_is_409(self, client, service):
         service.promote.return_value = rejected(NoNextPhase(), phase=7)

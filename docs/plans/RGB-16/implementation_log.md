@@ -91,3 +91,78 @@ Supabase, Cloud Run, Vercel (prohibido); roles reales por sesión (RGB-2/4); lec
 - **Baja.** `/.mcp.json` (sin seguimiento) contiene la referencia de un proyecto Supabase y no es de la tarea: no debe entrar en el commit ni en el PR.
 - **Baja.** Tras promover, el formulario de scoring de arriba sigue visible y habilitado hasta recargar; guardar daría 409 `not_an_opportunity` (el servidor es quien congela, la interfaz no lo refleja). Mejora para RGB-17.
 - **Info.** Al cerrar la tarea faltan por actualizar `docs/estado.md`, Notion y el artifact de estado, como indica el plan.
+
+---
+
+# Segunda pasada · arreglos de la auditoría en vivo (2026-12-10)
+
+Rama `rgb-16/audit-fixes` desde `origin/main` (`20ef566`), en el worktree de testers. Plan:
+[plan-audit-fixes.md](plan-audit-fixes.md). Solo local: Postgres de docker (`testers-db-1`,
+54329), API en el 8000 y build real en el 3010. Nada de Supabase, Cloud Run ni Vercel.
+
+## Qué se cambió
+
+1. **Un descartado ya no se puede promover.**
+   - `PromotionService._promotion_blocker` aplica la regla existente
+     `lifecycle.domain.promotion.discards_project` sobre la última decisión `do_not_pursue` con
+     resultado `ok` (nuevo puerto `LifecycleRepository.discarding_decision`, implementado con SQL
+     parametrizado en `PostgresLifecycle`). Devuelve el error de negocio `ProjectDiscarded`
+     (`project_discarded`, 409) con el motivo en español, sin cambiar de fase; el rechazo se
+     audita como los demás.
+   - `StartProject` ya llamaba a `check_promotable` antes de guardar la línea base, así que el
+     descarte ahora bloquea el `start` antes de escribir el plan y de promover (test nuevo).
+   - La ficha `GET /api/projects/{code}` expone `discarded` y `discard_reason` mientras la
+     decisión siga vigente (fase 0), reutilizando `pursued_project` y el nuevo fragmento
+     `discard_reason` de `lifecycle/infrastructure/pursued.py`.
+   - `StartPanel` recibe esos dos campos del servidor: sin acciones y con el aviso «Oportunidad
+     descartada: no se puede promover. Motivo: …». Tras descartar en la propia pantalla, el aviso
+     incluye también el motivo escrito.
+2. **La fase 0 cerrada enseña el scoring y el plan congelados.**
+   - Nuevo `FrozenStartSummary` (solo lectura) en `/projects/[code]/phase/0` cuando la fase del
+     proyecto ya es > 0: nota, umbral, recomendación, versión y fecha del scoring, y las siete
+     semanas de la línea base con su total. Lee `GET /scoring` y `GET /plan`; un fallo de la API
+     se muestra como aviso y no tumba la página.
+
+## Tests (TDD, rojo antes del código)
+
+- Back: `test_promotion_service.py` (rechazo y auditoría, `check_promotable`, descarte rechazado y
+  descarte antiguo), `test_promotion_postgres.py` (decisión leída y promoción bloqueada de punta a
+  punta), `test_start_project.py` (no se guarda plan), `test_queries.py` y
+  `test_postgres_projects.py` (ficha y motivo vigentes), `test_opportunity_routes.py`,
+  `test_start_routes.py` y `test_promotion_routes.py` (409 con motivo).
+- Front: `StartPanel.test.tsx` (estado descartado, sin acciones, motivo, axe),
+  `projects.test.ts` (mapeo), `scoring-start-page.test.tsx` (recarga) y
+  `frozen-start-phase-page.test.tsx` (nuevo: scoring y plan congelados, 404, error de API, otras
+  fases y proyectos de ejemplo).
+
+## Verificación
+
+- `ruff check backend` y `ruff format --check backend`: limpios.
+- `pytest backend` con Postgres local (base limpia `rgb_clean`, sin el esquema público migrado
+  que duplica relaciones de los tests de RLS): **4249 passed**.
+- `npm --prefix frontend run lint` (solo 2 avisos previos en `auth.test.ts`), `typecheck` limpio;
+  `jest`: **144 suites, 3181 tests** en verde; `next build` en verde con
+  `NEXT_PUBLIC_API_URL=http://localhost:8000`.
+- Prueba manual con la API y el build reales: una oportunidad ficticia (`PRY-2026-009`) puntuada
+  con 40 y descartada con motivo; `GET /api/projects/PRY-2026-009` responde
+  `discarded: true` con el motivo, la pantalla de scoring lo dice y ya no ofrece «Promover» ni
+  «No perseguir». `PRY-2026-003` (fase 1) enseña en `/phase/0` el scoring (71,4 · umbral 60 ·
+  perseguir) y el plan congelados (45 semanas).
+
+## Pantallazos
+
+En [screenshots/](screenshots/), 1280 px página completa, build y API reales, datos ficticios:
+
+- [audit-discarded-light.png](screenshots/audit-discarded-light.png),
+  [audit-discarded-dark.png](screenshots/audit-discarded-dark.png): panel descartado con motivo y
+  sin acciones.
+- [audit-frozen-start-light.png](screenshots/audit-frozen-start-light.png),
+  [audit-frozen-start-dark.png](screenshots/audit-frozen-start-dark.png): fase 0 cerrada con el
+  scoring y el plan congelados en solo lectura.
+
+## No verificado
+
+- Notion, Supabase, Cloud Run y Vercel (prohibido); despliegue real.
+- La carrera entre descartar y promover en dos pestañas simultáneas no se prueba con dos
+  transacciones reales; el bloqueo se apoya en la lectura de la decisión dentro de la misma
+  transacción de la promoción.

@@ -312,6 +312,22 @@ class TestProject:
 
         assert queries.project("PRY-2026-001").project_type == "industrial"
 
+    def test_carries_the_discard_while_it_is_still_in_force(self, queries, reader):
+        reader.find.return_value = a_record(discarded=True, discard_reason="Below threshold")
+
+        project = queries.project("PRY-2026-001")
+
+        assert (project.discarded, project.discard_reason) == (True, "Below threshold")
+
+    def test_an_old_discard_reason_is_not_exposed_after_the_project_moves_on(self, queries, reader):
+        reader.find.return_value = a_record(
+            current_phase=1, discarded=False, discard_reason="Below threshold"
+        )
+
+        project = queries.project("PRY-2026-001")
+
+        assert (project.discarded, project.discard_reason) == (False, None)
+
     def test_unknown_code_is_not_found(self, queries, reader):
         reader.find.return_value = None
 

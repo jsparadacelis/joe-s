@@ -60,7 +60,14 @@ export default async function Page({ params }: Props) {
     <>
       {head}
       <ScoringForm code={project.code} settings={settings} initial={scoring} />
-      {project.projectType ? <StartPanel code={project.code} projectType={project.projectType} /> : null}
+      {project.projectType ? (
+        <StartPanel
+          code={project.code}
+          projectType={project.projectType}
+          discarded={project.discarded}
+          discardReason={project.discardReason}
+        />
+      ) : null}
     </>
   );
 }

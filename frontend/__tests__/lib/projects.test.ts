@@ -67,8 +67,31 @@ describe("real projects from the API (RGB-13)", () => {
       code: "PRY-2026-001",
       name: "Test opportunity",
       currentPhase: 0,
+      projectType: undefined,
+      discarded: false,
+      discardReason: null,
     });
     expect(request).toHaveBeenCalledWith("/api/projects/PRY-2026-001");
+  });
+
+  it("maps the discard state and its reason (RGB-16 audit fix)", async () => {
+    const request = jest.fn().mockResolvedValue({
+      ...created,
+      discarded: true,
+      discard_reason: "Budget too low",
+    });
+    expect(await fetchProject("PRY-2026-001", request)).toMatchObject({
+      discarded: true,
+      discardReason: "Budget too low",
+    });
+  });
+
+  it("a pursued project is not discarded", async () => {
+    const request = jest.fn().mockResolvedValue({ ...created, discarded: false, discard_reason: null });
+    expect(await fetchProject("PRY-2026-001", request)).toMatchObject({
+      discarded: false,
+      discardReason: null,
+    });
   });
 
   it("the code is encoded in the path", async () => {
