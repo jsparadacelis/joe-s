@@ -72,6 +72,45 @@ Migraciones aplicadas a la base local; uvicorn con `DEV_ROLE=project_director` (
 - `portfolio/application/queries.py` importa `timing.domain.pause.days_past`: acoplamiento entre contextos declarado; llevarlo a `shared` si crece.
 - «Proyectos activos» de la cartera cuenta también los proyectos en pausa; pausa que cruza fases con RGB-20/22.
 
+## Aviso de pausa vencida · back (2026-12-10)
+
+Rama `feat/RGB-21-notices-back`, desde `rgb-21/overdue-pause-notice`. Plan: [plan-overdue-notice.md](plan-overdue-notice.md). Contrato: [contract-overdue-notice.md](contract-overdue-notice.md), **sin cambios**. Una sola sesión: Escritor de tests, Desarrollador y Tester en secuencia, sin subagentes.
+
+**Qué se hizo**
+
+- Dominio (`timing/domain/notice.py`, puro): `PausedProject` (pausa abierta con código, nombre y fase actual del proyecto), `PauseOverdueNotice.of(paused, today)` (None si la pausa está cerrada o no ha vencido; `days_overdue` con el mismo `Pause.days_overdue`) y `sort_notices` (retraso descendente y, a igualdad, código ascendente). Puertos nuevos en `timing/domain/ports.py`: `OverduePauseReader.list_overdue(today)` y `RoleDirectory` (misma firma que el de `to_promote`, para no acoplar contextos; los adaptadores existentes lo cumplen).
+- Caso de uso `OverdueNotices` (`timing/application/overdue_notices.py`): «hoy» = `clock_day(reloj)` (día UTC, como la cartera); una lectura de pausas vencidas y una de funciones por proyecto; filtra con `decide(context, Action.RESUME, …)` como `PauseService`. Sin pausas vencidas no lee funciones. Solo lectura, sin auditoría.
+- Infraestructura: `PostgresPauses.list_overdue(today)` une `pauses` y `projects` (pausa abierta y `expected_resumption < hoy`), con RLS de las dos tablas.
+- API: `GET /api/notices` (`api/notice_routes.py`), registrada en `api/main.py`; `notices_unit_of_work` en `api/dependencies.py`, con `DevRoleDirectory` en `AUTH_MODE=dev` y `PostgresRoleDirectory` en `supabase`, como `to_promote_unit_of_work`.
+
+**Tests (rojo → verde)**
+
+- Rojo (commit `5c8d807`): 4 módulos sin poder importarse (`timing.domain.notice`, `timing.application.overdue_notices`, `notices_unit_of_work` no existían) y, en la ruta sobre Postgres, 5 fallos (404) y 1 en verde por casualidad («no escribe nada»).
+- Verde: 46 tests nuevos: dominio 7, caso de uso 10 (`create_autospec`), infraestructura sobre Postgres real 8 (corte por fecha, datos del proyecto, RLS A/B, director de proyecto con asignaciones reales, arquitecto, no escribe), ruta con caso de uso simulado 15 (forma exacta del contrato, 405 en escrituras, 401) y ruta sobre Postgres real 6.
+- `ruff check backend` y `ruff format --check backend` limpios. `pytest backend` con el venv del proyecto (`.venv-back`) y el Postgres local `testers-db-1`: 4291 en verde y 4 en rojo, ajenos a este cambio. Son los `test_row_level_security_is_forced_on_the_table` de `plot_cache`, `pv_cache`, `relief_cache` y `terrain_cache`. Consultan `pg_class` por nombre sin filtrar por esquema, y esa base compartida tiene también esas tablas en `public`, así que salen dos filas. Contra una base recién creada pasan: `external_data/infrastructure`, `timing`, las rutas de avisos y el test de arquitectura dan 592 en verde.
+- Con el Python del sistema (PyJWT 2.3.0, cuando `requirements.txt` pide ≥ 2.8.0) fallan además los tests del verificador JWT: es un problema del entorno, no del código.
+
+**Tester (API local y base local `rgb21_notices_tester`, datos ficticios; nunca producción)**
+
+| Caso | Resultado |
+| --- | --- |
+| Socio: pausas vencidas hace 9 y 1 días, una que vence hoy, una reanudada, un proyecto sin pausa | 2 avisos: `T-LATE` 9, `T-YESTERDAY` 1 (fase 4, la del proyecto). La de hoy y la reanudada no cuentan |
+| `AUTH_MODE=dev`, `DEV_ROLE=architect` | `{"notices": [], "count": 0}` |
+| Otro estudio (`DEV_STUDY_ID` distinto) | Solo su propia pausa vencida (5 días); no ve las del estudio de desarrollo |
+| Director de proyecto asignado solo a `T-LATE` (arquitecto en `T-YESTERDAY`), asignaciones reales con `PostgresRoleDirectory` | Solo `T-LATE` |
+| Director de proyecto sin asignaciones / arquitecto asignado | 0 / 0 |
+| Director | Los 2 |
+| 3 lecturas seguidas | `audit_events` sigue en 0 |
+| `POST /api/notices` | 405 |
+| Reanudar `T-LATE` por la API | El aviso desaparece (queda 1) |
+| Mover la fecha prevista de `T-YESTERDAY` a dentro de 3 días (SQL, no hay ruta para ello) | 0 avisos |
+
+**No verificado**
+
+- El caso del director de proyecto de otro proyecto no se pudo probar por HTTP: la API local en `AUTH_MODE=dev` da a la persona ficticia sus funciones en todos los proyectos (`DevRoleDirectory`), y `supabase` exige un JWT real. Se probó con el caso de uso y los adaptadores reales (`PostgresRoleDirectory`) sobre la base local, y en el test de infraestructura.
+- Cerca de medianoche UTC: cubierto solo en el test del caso de uso (reloj inyectado), no con la API.
+- Producción: fuera de alcance de este frente.
+
 ## Qué hay que desplegar (acciones de la persona usuaria)
 
 1. Aplicar la migración `007_pauses.sql` en Supabase (antes, que estén aplicadas la 004 a la 006 si no lo están).
