@@ -139,3 +139,72 @@ describe("NextMilestoneEditor · editing", () => {
     await waitFor(() => expect(screen.queryByLabelText("Nombre")).not.toBeInTheDocument());
   });
 });
+
+describe("NextMilestoneEditor · overdue (RGB-11 B2)", () => {
+  function setupToday(initial: NextMilestone, today?: string) {
+    return render(<NextMilestoneEditor code="PRY-2026-001" initial={initial} today={today} saveAction={jest.fn()} />);
+  }
+
+  it("a past date shows «Vencido hace N días» next to the date, at rest", () => {
+    setupToday({ ...CURRENT, dueOn: "2026-12-07" }, "2026-12-10");
+    const text = screen.getByText("Vencido hace 3 días");
+    expect(text).toHaveClass("text-bad");
+    expect(text.closest("dd")).toHaveTextContent("07/12/2026");
+  });
+
+  it("uses the singular for one day", () => {
+    setupToday({ ...CURRENT, dueOn: "2026-12-09" }, "2026-12-10");
+    expect(screen.getByText("Vencido hace 1 día")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["today", "2026-12-10"],
+    ["a future date", "2026-12-24"],
+  ])("%s is not overdue", (_label, dueOn) => {
+    setupToday({ ...CURRENT, dueOn }, "2026-12-10");
+    expect(screen.queryByText(/Vencido hace/)).not.toBeInTheDocument();
+  });
+
+  it("without a date there is no overdue text", () => {
+    setupToday({ name: "Sketch (sample)", dueOn: null, canEdit: true }, "2026-12-10");
+    expect(screen.queryByText(/Vencido hace/)).not.toBeInTheDocument();
+    expect(screen.getByText("Sin fecha")).toBeInTheDocument();
+  });
+
+  it("without the today prop it uses the local browser date (fake clock, deterministic)", () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 10, 12, 0) });
+    try {
+      setupToday({ ...CURRENT, dueOn: "2026-12-08" });
+      expect(screen.getByText("Vencido hace 2 días")).toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("after saving a past date the text appears; after saving a future date it goes away", async () => {
+    const user = userEvent.setup();
+    const save = jest
+      .fn()
+      .mockImplementationOnce(async (draft: { name: string; dueOn: string }) => ({ ...draft, canEdit: true }))
+      .mockImplementationOnce(async (draft: { name: string; dueOn: string }) => ({ ...draft, canEdit: true }));
+    render(<NextMilestoneEditor code="PRY-2026-001" initial={CURRENT} today="2026-12-10" saveAction={save} />);
+    expect(screen.queryByText(/Vencido hace/)).not.toBeInTheDocument();
+
+    await user.click(editButton());
+    await user.clear(dateField());
+    await user.type(dateField(), "2026-12-01");
+    await user.click(saveButton());
+    expect(await screen.findByText("Vencido hace 9 días")).toBeInTheDocument();
+
+    await user.click(editButton());
+    await user.clear(dateField());
+    await user.type(dateField(), "2026-12-30");
+    await user.click(saveButton());
+    await waitFor(() => expect(screen.queryByText(/Vencido hace/)).not.toBeInTheDocument());
+  });
+
+  it("no accessibility violations with an overdue milestone", async () => {
+    const { container } = setupToday({ ...CURRENT, dueOn: "2026-12-01" }, "2026-12-10");
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});

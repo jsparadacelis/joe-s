@@ -2,11 +2,14 @@ import { PHASES } from "@/lib/phases";
 import { ApiError } from "@/lib/api";
 import {
   ALL_FILTER,
+  NO_OWNER_FILTER,
+  NO_OWNER_LABEL,
   STALE_AFTER_DAYS,
   STATUS_LABEL,
   fetchPortfolio,
   filterPortfolio,
   isStale,
+  ownerOptions,
   phaseWeeksProgress,
   summarizePortfolio,
   type PortfolioRow,
@@ -30,6 +33,7 @@ function row(extra: Partial<PortfolioRow> = {}): PortfolioRow {
     status: "green",
     nextMilestone: { name: "Milestone", date: "2026-12-01" },
     owner: "Owner A",
+    ownerId: `id-${extra.owner ?? "Owner A"}`,
     blocker: null,
     daysSinceUpdate: 1,
     // RGB-23: required field; null if and only if the status is no-plan.
@@ -195,13 +199,13 @@ describe("filterPortfolio", () => {
   });
 
   it("by owner", () => {
-    expect(codes(filterPortfolio(rows, { status: ALL_FILTER, owner: "Ana" }))).toEqual(["A", "B"]);
-    expect(codes(filterPortfolio(rows, { status: ALL_FILTER, owner: "Beto" }))).toEqual(["C", "D"]);
+    expect(codes(filterPortfolio(rows, { status: ALL_FILTER, owner: "id-Ana" }))).toEqual(["A", "B"]);
+    expect(codes(filterPortfolio(rows, { status: ALL_FILTER, owner: "id-Beto" }))).toEqual(["C", "D"]);
   });
 
   it("status and owner combine with AND", () => {
-    expect(codes(filterPortfolio(rows, { status: "amber", owner: "Ana" }))).toEqual(["B"]);
-    expect(codes(filterPortfolio(rows, { status: "red", owner: "Ana" }))).toEqual([]);
+    expect(codes(filterPortfolio(rows, { status: "amber", owner: "id-Ana" }))).toEqual(["B"]);
+    expect(codes(filterPortfolio(rows, { status: "red", owner: "id-Ana" }))).toEqual([]);
   });
 
   it("no matches returns an empty array", () => {
@@ -209,7 +213,35 @@ describe("filterPortfolio", () => {
   });
 
   it("an empty portfolio stays empty", () => {
-    expect(filterPortfolio([], { status: "green", owner: "Ana" })).toEqual([]);
+    expect(filterPortfolio([], { status: "green", owner: "id-Ana" })).toEqual([]);
+  });
+
+  it("RGB-11 (B4): two people with the same name and different ids are filtered apart", () => {
+    const homonyms = [
+      row({ code: "H1", owner: "Ana Test", ownerId: "id-1" }),
+      row({ code: "H2", owner: "Ana Test", ownerId: "id-2" }),
+      row({ code: "H3", owner: "Ana Test", ownerId: "id-1" }),
+    ];
+    expect(codes(filterPortfolio(homonyms, { status: ALL_FILTER, owner: "id-1" }))).toEqual(["H1", "H3"]);
+    expect(codes(filterPortfolio(homonyms, { status: ALL_FILTER, owner: "id-2" }))).toEqual(["H2"]);
+  });
+
+  it("RGB-11 (B4): the owner filter no longer matches by the visible name", () => {
+    expect(filterPortfolio(rows, { status: ALL_FILTER, owner: "Ana" })).toEqual([]);
+  });
+
+  it("RGB-11 (B4): NO_OWNER_FILTER keeps only the rows without owner id", () => {
+    const mixed = [
+      row({ code: "N1", owner: NO_OWNER_LABEL, ownerId: null }),
+      row({ code: "N2", owner: "Ana Test", ownerId: "id-1" }),
+      row({ code: "N3", owner: NO_OWNER_LABEL, ownerId: null }),
+    ];
+    expect(codes(filterPortfolio(mixed, { status: ALL_FILTER, owner: NO_OWNER_FILTER }))).toEqual(["N1", "N3"]);
+  });
+
+  it("RGB-11 (B4): the no-owner sentinel is neither the 'all' sentinel nor an id of a row", () => {
+    expect(NO_OWNER_FILTER).not.toBe(ALL_FILTER);
+    expect(NO_OWNER_FILTER).not.toBe("");
   });
 
   it("does not mutate the input array", () => {
@@ -255,6 +287,7 @@ describe("fetchPortfolio (API)", () => {
         status: "amber",
         nextMilestone: { name: "Design review", date: "2026-10-28" },
         owner: "Ana Test",
+        ownerId: "Ana Test",
         blocker: "Waiting for survey",
         daysSinceUpdate: 4,
         phaseWeeks: { active: 4, planned: 5 },
@@ -272,6 +305,7 @@ describe("fetchPortfolio (API)", () => {
         "name",
         "nextMilestone",
         "owner",
+        "ownerId",
         "pause",
         "phase",
         "phaseWeeks",
@@ -535,5 +569,75 @@ describe("fixtures keep the invariant «weeks and light are null together»", ()
 
   it("toApiPortfolio sends phase_weeks and traffic_light together", () => {
     for (const p of toApiPortfolio(SAMPLE_ROWS).projects) expect(p.phase_weeks === null).toBe(p.traffic_light === null);
+  });
+});
+
+describe("RGB-11 (B4): ownerId from the API", () => {
+  it("maps owner_id to ownerId, apart from the visible name", async () => {
+    const result = await fetchPortfolio(
+      requestReturning({
+        as_of: TODAY,
+        projects: [apiProject({ owner_id: "user-1", owner_name: "Ana Real" })],
+      }),
+    );
+    expect(result.rows[0].ownerId).toBe("user-1");
+    expect(result.rows[0].owner).toBe("Ana Real");
+  });
+
+  it("a project without owner has ownerId null and the label «Sin responsable»", async () => {
+    const result = await fetchPortfolio(
+      requestReturning({ as_of: TODAY, projects: [apiProject({ owner_id: null, owner_name: null })] }),
+    );
+    expect(result.rows[0].ownerId).toBeNull();
+    expect(result.rows[0].owner).toBe("Sin responsable");
+  });
+});
+
+describe("RGB-11 (B4): ownerOptions", () => {
+  it("is one {id, label} pair per distinct id, sorted by label", () => {
+    const rows = [
+      row({ owner: "Beto Test", ownerId: "id-b" }),
+      row({ owner: "Ana Test", ownerId: "id-a" }),
+      row({ owner: "Beto Test", ownerId: "id-b" }),
+    ];
+    expect(ownerOptions(rows)).toEqual([
+      { id: "id-a", label: "Ana Test" },
+      { id: "id-b", label: "Beto Test" },
+    ]);
+  });
+
+  it("two ids with the same name are two options, disambiguated with « (2)» only on the repeated label", () => {
+    const rows = [
+      row({ owner: "Ana Test", ownerId: "id-1" }),
+      row({ owner: "Ana Test", ownerId: "id-2" }),
+      row({ owner: "Beto Test", ownerId: "id-3" }),
+    ];
+    const options = ownerOptions(rows);
+    expect(options).toHaveLength(3);
+    expect(options.map((o) => o.id).sort()).toEqual(["id-1", "id-2", "id-3"]);
+    const labels = options.map((o) => o.label);
+    expect(new Set(labels).size).toBe(3);
+    expect(labels).toContain("Beto Test");
+    expect(labels).toContain("Ana Test");
+    expect(labels).toContain("Ana Test (2)");
+  });
+
+  it("rows without owner add one «Sin responsable» option with the NO_OWNER_FILTER value", () => {
+    const rows = [
+      row({ owner: NO_OWNER_LABEL, ownerId: null }),
+      row({ owner: "Ana Test", ownerId: "id-1" }),
+      row({ owner: NO_OWNER_LABEL, ownerId: null }),
+    ];
+    const options = ownerOptions(rows);
+    expect(options.filter((o) => o.id === NO_OWNER_FILTER)).toEqual([{ id: NO_OWNER_FILTER, label: "Sin responsable" }]);
+    expect(options).toHaveLength(2);
+  });
+
+  it("has no «Sin responsable» option when every row has an owner", () => {
+    expect(ownerOptions([row({ owner: "Ana Test", ownerId: "id-1" })]).map((o) => o.id)).toEqual(["id-1"]);
+  });
+
+  it("an empty portfolio has no options", () => {
+    expect(ownerOptions([])).toEqual([]);
   });
 });
