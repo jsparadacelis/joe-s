@@ -255,4 +255,41 @@ Hallazgos de los comentarios de Notion del 2026-12-10, en la rama `e3/prod-revie
 - Archivos: `frontend/lib/sheet.ts`, `frontend/components/project/sheet/SheetBlock.tsx`, `frontend/components/project/sheet/ProjectSheet.tsx`.
 - Tests: `__tests__/lib/sheet.test.ts` (fechas), `__tests__/components/project/sheet/SheetBlock.test.tsx` (fechas, semáforo congelado y «No registrado al congelar»), `SheetBlockEdit.test.tsx` (sin «del scoring» al editar).
 - Suite front: **3195** tests en verde (144 suites); `lint` sin errores (2 avisos preexistentes en `__tests__/lib/auth.test.ts`), `typecheck` y `build` limpios. Backend sin cambios.
-- Pendiente: pantallazos claro/oscuro con el build real (los genera el Tester).
+- Pantallazos claro/oscuro con el build real: los generó el Tester (abajo).
+
+### Tester
+
+**Veredicto: aprobado**, con una observación menor que no bloquea (ver «Lo que intenté romper», punto 6).
+
+Entorno: Postgres local de `docker-compose.yml` (migraciones al día, `seed_demo` ya sembrado), API local con `AUTH_MODE=dev` y la socia ficticia `demo-partner` del estudio de demostración, y el front con `next build` + `next start`. Los puertos 8100 y 3100 los ocupaba otra sesión, así que usé **3110** (front) y **8111** (API), con un proxy local en **8110** que reenvía todo a la API y, cuando se activa, responde 500 a `GET /api/projects/{code}/sheet` para simular la ficha caída. Nada se escribió fuera de la base local.
+
+Datos ficticios añadidos solo a la base local para los casos límite: `PRY-2026-010` «Prueba v1 sin semáforo (ficticia)», en fase 2, con una v1 copiada de la de `PRY-2026-004` pero con semáforo `null` y sin referencia catastral (simula una v1 antigua). La referencia viva de `PRY-2026-003` (fase 1) se cambió desde la interfaz a `FICT0009DEMO0009ZZZZ`, distinta de cualquier v1, para comprobar que el relieve toma la de la ficha vigente y no otra.
+
+Recorrido en Chrome (Claude in Chrome) y pantallazos con Playwright contra el mismo build, en claro y oscuro (`color-scheme` emulado), en [screenshots/](screenshots/) con el prefijo `prod-review-`.
+
+**Criterios**
+
+1. **Bloque «Estado» con el mismo criterio.** Ficha editable (`PRY-2026-003`): «Completo», «Semáforo: En plazo · automático». v1 con semáforo (`PRY-2026-004`): «Completo», «En plazo», igual que la editable. v1 sin semáforo (`PRY-2026-010`): «Opcional» y «No registrado al congelar» (no «—»). ✔
+   `prod-review-status-editable-{light,dark}.png`, `prod-review-status-v1-recorded-{light,dark}.png`, `prod-review-status-v1-not-recorded-{light,dark}.png`.
+2. **Fechas dd/mm/aaaa.** v1 de `PRY-2026-004`: firma del contrato «18/11/2026» (ISO en la base: `2026-11-18`) y próximo hito «15/12/2026»; ficha editable de `PRY-2026-003`: próximo hito «12/12/2026». ✔
+   `prod-review-dates-contract-v1-{light,dark}.png`, `prod-review-dates-milestone-v1-{light,dark}.png`, `prod-review-dates-milestone-editable-{light,dark}.png`.
+3. **«del scoring» al editar Identificación.** Con el formulario abierto, el bloque solo tiene Tipología, Escala, Referencia catastral, Guardar y Cancelar: ningún «del scoring». Al guardar o cancelar, la vista de lectura vuelve a mostrar «del scoring» en Nombre, Cliente, Ubicación, Tipología y Escala. ✔
+   `prod-review-edit-identification-{light,dark}.png`.
+4. **«Probar con: La de la ficha».** Fase 3 de `PRY-2026-005` (v1 congelada): el campo llega con `FICT0003DEMO0003ZZZZ`; tras vaciarlo, el atajo activado con teclado (foco + Intro) lo vuelve a rellenar. Fase 3 de `PRY-2026-004` (vista previa, v1): `FICT0002DEMO0002ZZZZ`. Fase 3 de `PRY-2026-003` (ficha vigente en fase 1): `FICT0009DEMO0009ZZZZ`, recién guardada. Fase 3 de `PRY-2026-010` (v1 sin referencia): botón desactivado con «La ficha no tiene referencia catastral.» al lado, enlazado con `aria-describedby="relief-shortcut-sheet-reason"`. Los ejemplos `PRY-EJ-001` siguen usando su tabla local sin pedir `/sheet` a la API. ✔
+   `prod-review-relief-sheet-reference-{light,dark}.png`, `prod-review-relief-no-reference-{light,dark}.png`.
+5. **Validación al guardar.** «ABC» + Intro: no guarda, «La referencia catastral tiene 20 caracteres (14 de la parcela y 6 del inmueble) y has escrito 3.», `aria-invalid="true"`, `aria-describedby` al error y foco en el campo. 14 caracteres (`FICT0009DEMO00`), Tab hasta Guardar + Intro: «Has escrito 14 caracteres: es la referencia de la parcela. […] añade los 6 que faltan.» y el foco vuelve al campo. Al abrir el formulario el foco ya está en el campo. ✔
+   `prod-review-reference-abc-{light,dark}.png`, `prod-review-reference-14-{light,dark}.png`.
+
+**Lo que intenté romper**
+
+1. *Referencia con espacios y minúsculas*: `  fict0003 demo0003zzzz  ` (con un espacio en medio) se guarda normalizada como `FICT0003DEMO0003ZZZZ`, con «Cambios guardados» y el bloque pasa a «Completo». El atajo del relieve la recoge ya normalizada.
+2. *Ficha caída en fase 3* (500 simulado en `/sheet`, `PRY-2026-005`): la página sigue en pie con el aviso «No se pudo cargar la referencia catastral de la ficha. Servicio de prueba caido (simulado).», y el visor de relieve se puede usar escribiendo la referencia a mano. `prod-review-relief-sheet-api-down-{light,dark}.png` (página completa).
+3. *Ficha caída en fase 2* (`PRY-2026-004`): mismo aviso; el editor de datos técnicos y el brief siguen cargando.
+4. *Ficha caída en fase 1*: «No se pudo cargar la ficha del proyecto. …» y el resto de la página en pie (comportamiento previo, sin regresión).
+5. *Teclado y foco*: envío con Intro desde el campo y con Tab + Intro sobre Guardar; el atajo del relieve se activa con Intro. El botón desactivado no recibe foco (botón nativo `disabled`), pero su motivo es texto visible junto a él y está enlazado con `aria-describedby`.
+6. **Observación (menor, no bloquea):** con la API de la ficha caída, el atajo desactivado dice «La ficha no tiene referencia catastral.», que no es cierto: la ficha sí la tiene, lo que falla es la carga. El aviso rojo de encima explica el fallo real, pero los dos mensajes se contradicen. Origen: `frontend/app/projects/[code]/phase/[phase]/page.tsx:95` convierte el error en `""` y `:155` pasa solo esa cadena a `ReliefViewer`, cuyo motivo es fijo en `frontend/components/project/relief/ReliefViewer.tsx:141`. Reproducir: con la API de `/sheet` respondiendo 500, abrir `/projects/PRY-2026-005/phase/3`. Esperado: un motivo acorde, por ejemplo «No se pudo cargar la referencia de la ficha.». Queda para el Juez decidir si se arregla en este PR.
+7. Artefacto de mis datos, no del código: la v1 de `PRY-2026-010` dice «Identificación · Completo» aunque falte la referencia, porque copié los contadores guardados de la v1 de `PRY-2026-004`; la vista muestra lo que la v1 guardó, como pide el plan.
+
+**Comprobaciones**: `npm --prefix frontend run lint` sin errores (2 avisos preexistentes en `__tests__/lib/auth.test.ts`), `typecheck` limpio y `test` con **3195** tests en verde (144 suites). `build` limpio (es el que se usó para el recorrido).
+
+No verificado: la carga real de un relieve (necesita el servicio externo del terreno; fuera del alcance de estos arreglos) y el modo `AUTH_MODE=supabase`.
