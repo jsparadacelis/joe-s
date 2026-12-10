@@ -349,6 +349,14 @@ No se borra nada: la pantalla `/login/mfa` y los factores TOTP de Supabase sigue
 - **Front:** Vercel publicó `main` al mergear (`5135ccd`).
 - **Prueba en producción:** oportunidad ficticia PRY-2026-005 descartada; `POST /start` respondió 409 `project_discarded`.
 
+### Despliegue del 2026-12-10 (RGB-21, aviso de pausa vencida)
+
+- **Qué entra:** PR #120 (`GET /api/notices`, página `/notices` y contador «Avisos»).
+- **Migraciones:** ninguna.
+- **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1` desde `main` (`a74150c`), revisión `rgb-api-00018-bb5`, y `update-traffic --to-revisions rgb-api-00018-bb5=100`. `/api/health` 200; `/api/notices` 401 sin sesión y 200 con sesión.
+- **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00017-qwr=100`.
+- **Front:** Vercel publicó `main` al mergear (`a74150c`).
+
 ## Orden recomendado
 
 1. Supabase y probar migraciones.
