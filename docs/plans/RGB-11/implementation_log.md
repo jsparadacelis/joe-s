@@ -213,3 +213,42 @@ Rama `rgb-11/review-fixes`. Se implementó el código de producción hasta poner
 Archivos: `lib/next-milestone.ts`, `lib/portfolio.ts`, `components/portfolio/{PortfolioTable,PortfolioFilters,PortfolioView}.tsx`, `components/timing/NextMilestoneEditor.tsx`.
 
 Resultados: `lint` 0 errores (2 avisos previos en `auth.test.ts`); `typecheck` limpio; `test` 148 suites, 3325 pruebas, todas en verde; `build` correcto.
+
+## Arreglos de la revisión · pruebas del Tester
+
+Probado con el build real (`next build` + `next start` en 3100, API local `AUTH_MODE=dev` en 8100, Postgres desechable con la demo ficticia sembrada), Chromium a 1440 px, claro y oscuro (`<html data-theme>`). «Hoy» del servidor: 2026-12-10. Datos ficticios, solo en la base local. Para los casos he puesto en la base local el próximo hito de PRY-2026-003 (2026-12-09), -004 (hoy), -005 (2026-11-30), el de -006 ya vencía (2026-12-08), y he dejado -002 sin responsable.
+
+### Criterios
+
+| Criterio | Resultado | Evidencia |
+| --- | --- | --- |
+| B2 cartera | Pasa | «Vencido hace 1 día» (-003), «Vencido hace 10 días» (-005), «Vencido hace 2 días» (-006); el de hoy (-004) y los futuros (-007, -008) no muestran nada. Texto rojo bajo la fecha, claro y oscuro. |
+| B2 Plan y tiempos | Pasa | PRY-2026-005 muestra «Vencido hace 10 días» junto a la fecha; PRY-2026-004 (hoy) y -007 (futuro) no. |
+| «Hitos en 7 días» | Pasa | Sigue en 2 (el de hoy y el del 15/12); los vencidos (-003, -005, -006) no cuentan. |
+| B3 | Pasa | `getByRole('link', { name: 'PRY-2026-001 Vivienda unifamiliar Los Almendros (demo)', exact: true })` encuentra 1 enlace; los 8 enlaces tienen el espacio entre código y nombre; el aspecto no cambia. |
+| B4 | Pasa | Con dos ids distintos de nombre «Carla Prueba» (respuesta de `/api/portfolio` modificada en el navegador con `page.route`, ver hallazgo 2) salen dos opciones, «Carla Prueba» y «Carla Prueba (2)», que filtran por separado (4 y 2 filas); «Sin responsable» (centinela `__no-owner__`) filtra solo PRY-2026-002; «Todos» restaura las 8 filas. |
+| `lint`, `typecheck`, `test`, `build` | Pasa | lint 0 errores (2 avisos previos en `__tests__/lib/auth.test.ts`, archivo no tocado), typecheck limpio, jest 148 suites / 3325 tests en verde, build correcto. |
+| axe-core (ejecutado en el navegador) | Pasa | 0 violaciones en `/portfolio` y en `/projects/PRY-2026-005/plan-and-timing`, claro y oscuro. |
+| Consola | Pasa | Sin errores ni `pageerror` en cartera, Plan y tiempos, `/projects` ni PRY-EJ-001/002. |
+| Teclado y foco | Pasa | El enlace de fila recibe foco con contorno sólido de 2 px; el filtro «Responsable» responde a `End` (selecciona «Sin responsable» y filtra). |
+| Ejemplos PRY-EJ | Pasa | `/projects` y `/projects/PRY-EJ-001|002/plan-and-timing` cargan sin errores; el ejemplo con plan sigue mostrando sus tiempos. |
+
+### Intentos de romperlo
+
+- Hito de hoy (0 días) y de mañana: sin texto de vencido. Singular/plural: 1 día y 2/10 días correctos.
+- Fecha del navegador en otra zona (`Pacific/Auckland`, ya 2026-12-11): la cartera sigue diciendo «Vencido hace 10 días» (usa `asOf`) y Plan y tiempos «hace 11 días» (usa el reloj local). Ver hallazgo 1.
+- Fila con pausa vencida y hito vencido a la vez (PRY-2026-006): se muestran las dos («Vencida hace 8 días» en el semáforo y «Vencido hace 2 días» en el hito), sin pisarse.
+- Responsable nulo: etiqueta «Sin responsable» en la fila y opción propia en el filtro, sin colisión con ningún id.
+
+### Hallazgos
+
+1. **Baja · Plan y tiempos usa el reloj del navegador.** Con el navegador en una zona adelantada, el editor puede diferir en un día de la cartera (que usa `asOf` de la API). Es la decisión del plan (no hay `asOf` en la lectura del hito); no bloquea. Reproducción: contexto Chromium con `timezoneId: "Pacific/Auckland"`, comparar PRY-2026-005.
+2. **Informativa · el filtro por id no se puede ejercitar con la API actual.** `/api/portfolio` devuelve siempre `owner_name: null`, así que la etiqueta visible es el propio `owner_id` y dos personas homónimas no existen todavía en datos reales. Los homónimos se probaron simulando `owner_name` en el navegador. El arreglo queda listo para cuando la API devuelva nombres.
+
+No he podido verificar nada contra producción (no se ha tocado, por indicación). No hay fallos que bloqueen.
+
+### Pantallazos (datos ficticios)
+
+- Cartera con hitos vencidos: [claro](screenshots/review-fixes-portfolio-overdue-claro.png) · [oscuro](screenshots/review-fixes-portfolio-overdue-oscuro.png)
+- Filtro «Responsable» con homónimos (filtrando «Carla Prueba (2)»): [claro](screenshots/review-fixes-owner-filter-claro.png) · [oscuro](screenshots/review-fixes-owner-filter-oscuro.png)
+- Editor de «Plan y tiempos» con hito vencido: [claro](screenshots/review-fixes-editor-overdue-claro.png) · [oscuro](screenshots/review-fixes-editor-overdue-oscuro.png)
