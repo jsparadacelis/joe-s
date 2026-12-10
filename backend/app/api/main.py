@@ -21,6 +21,7 @@ from backend.app.api.capacity_routes import router as capacity_routes
 from backend.app.api.me_routes import router as me_routes
 from backend.app.api.member_routes import router as member_routes
 from backend.app.api.next_milestone_routes import router as next_milestone_routes
+from backend.app.api.notice_routes import router as notice_routes
 from backend.app.api.opportunity_routes import router as opportunity_routes
 from backend.app.api.pause_routes import router as pause_routes
 from backend.app.api.plan_routes import router as plan_routes
@@ -103,6 +104,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(capacity_routes)
     app.include_router(alerts_routes)
     app.include_router(to_promote_routes)
+    app.include_router(notice_routes)
 
     @app.get("/api/health")
     def health() -> dict[str, str]:

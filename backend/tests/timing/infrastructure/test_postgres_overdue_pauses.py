@@ -40,7 +40,15 @@ def add_pause(admin, study, code, expected, resumed_on=None, reason="client_wait
         "expected_resumption, resumed_on, opened_by, closed_by) "
         "SELECT study_id, id, %s, %s, '2026-11-01', %s, %s, 'user-1', %s FROM projects "
         "WHERE code = %s AND study_id = %s",
-        (phase, reason, expected, resumed_on, None if resumed_on is None else "user-1", code, study),
+        (
+            phase,
+            reason,
+            expected,
+            resumed_on,
+            None if resumed_on is None else "user-1",
+            code,
+            study,
+        ),
     )
 
 

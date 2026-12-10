@@ -6,6 +6,7 @@ from datetime import date
 
 import psycopg
 
+from backend.app.timing.domain.notice import PausedProject
 from backend.app.timing.domain.pause import NewPause, PausableProject, Pause
 from backend.app.timing.domain.time_tracking import PauseReason
 
@@ -80,6 +81,26 @@ class PostgresPauses:
             "UPDATE projects SET paused = %s, updated_at = now() WHERE id = %s::uuid",
             (paused, project_id),
         )
+
+    def list_overdue(self, today: date) -> list[PausedProject]:
+        prefixed = ", ".join(f"pa.{column.strip()}" for column in PAUSE_COLUMNS.split(","))
+        rows = self._conn.execute(
+            f"SELECT p.id::text, p.code, p.name, p.current_phase, {prefixed} FROM pauses pa "
+            "JOIN projects p ON p.study_id = pa.study_id AND p.id = pa.project_id "
+            "WHERE pa.resumed_on IS NULL AND pa.expected_resumption < %s "
+            "ORDER BY pa.expected_resumption, p.code",
+            (today,),
+        ).fetchall()
+        return [
+            PausedProject(
+                project_id=row[0],
+                project_code=row[1],
+                project_name=row[2],
+                phase=row[3],
+                pause=pause_from_row(row[4:]),
+            )
+            for row in rows
+        ]
 
     def list_pauses(self, project_id: str) -> list[Pause]:
         rows = self._conn.execute(

@@ -61,8 +61,11 @@ def url(schema_url):
         add_paused_project(admin, STUDY_A, "P-LATE", days_ago(9))
         add_paused_project(admin, STUDY_A, "P-TODAY", days_ago(0))
         add_paused_project(admin, STUDY_A, "P-RESUMED", days_ago(10), resumed_on=days_ago(2))
-        admin.execute("INSERT INTO projects (study_id, code, name, current_phase) VALUES "
-                      "(%s, 'P-RUNNING', 'Running (sample)', 3)", (STUDY_A,))
+        admin.execute(
+            "INSERT INTO projects (study_id, code, name, current_phase) VALUES "
+            "(%s, 'P-RUNNING', 'Running (sample)', 3)",
+            (STUDY_A,),
+        )
         add_paused_project(admin, STUDY_B, "P-OTHER-STUDIO", days_ago(3))
     return url
 
