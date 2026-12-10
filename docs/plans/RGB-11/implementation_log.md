@@ -252,3 +252,37 @@ No he podido verificar nada contra producción (no se ha tocado, por indicación
 - Cartera con hitos vencidos: [claro](screenshots/review-fixes-portfolio-overdue-claro.png) · [oscuro](screenshots/review-fixes-portfolio-overdue-oscuro.png)
 - Filtro «Responsable» con homónimos (filtrando «Carla Prueba (2)»): [claro](screenshots/review-fixes-owner-filter-claro.png) · [oscuro](screenshots/review-fixes-owner-filter-oscuro.png)
 - Editor de «Plan y tiempos» con hito vencido: [claro](screenshots/review-fixes-editor-overdue-claro.png) · [oscuro](screenshots/review-fixes-editor-overdue-oscuro.png)
+
+## Arreglos de la revisión · Juez
+
+**Veredicto: APROBADO** (con dos arreglos menores del Juez, commit «RGB-11: judge fixes on the review fixes»).
+
+### Criterios
+
+| Criterio | Veredicto | Evidencia |
+| --- | --- | --- |
+| B2 · hito vencido en cartera y en «Plan y tiempos» | Cumple | `lib/next-milestone.test.ts` (días, hoy, sin fecha, singular/plural), `PortfolioTable.test.tsx`, `PortfolioView.test.tsx` (usa `asOf` de la API, no el reloj), `NextMilestoneEditor.test.tsx` (hoy/futuro sin texto, tras guardar aparece/desaparece); pantallazos `review-fixes-portfolio-overdue-*` y `review-fixes-editor-overdue-*`; «Hitos en 7 días» sin cambios (Tester). |
+| B3 · nombre accesible «CODE Nombre» | Cumple | `PortfolioTable.test.tsx` con `getByRole('link', { name: … })`; Tester en el build real (8 enlaces con espacio). Sin cambio visual en los pantallazos. |
+| B4 · homónimos con ids distintos | Cumple | `portfolio.test.ts` (`ownerOptions`, `filterPortfolio`), `PortfolioFilters.test.tsx`, `PortfolioView.test.tsx` (dos opciones, filtran por separado, «Sin responsable» con centinela); pantallazos `review-fixes-owner-filter-*`. |
+| `lint`, `typecheck`, `test`, `build` | Cumple | Ver resultados abajo (ejecutados por el Juez tras sus arreglos). |
+| Reglas de CLAUDE.md | Cumple | Código, tests y comentarios en inglés; UI en español; solo tokens (`text-bad`, `text-muted`…); jest-axe en todo lo tocado; datos ficticios («Carla Prueba», «Daniel Simulado», «(demo)»). |
+| Pantallazos claro/oscuro | Cumple | Los 6 `review-fixes-*.png` existen, corresponden al cambio y solo llevan datos ficticios. |
+
+### Tests primero
+
+`4cbb3d1` (tests) precede a `fdd5803` (producción) y `fdd5803` no toca ningún test. Las pruebas existentes editadas en `4cbb3d1` (`PortfolioFilters.test.tsx`, el valor «id-Ana Test» en `PortfolioView.test.tsx`, los helpers con `ownerId`) solo adaptan el valor del `<option>` de nombre a id, que es justo el cambio pedido en B4: no se debilita ninguna aserción.
+
+### Puntos del orquestador
+
+- **(a) JSDoc descolocado** en `NextMilestoneEditor.tsx` («Saves the milestone…» encima de `today`): no bloqueante; corregido por el Juez.
+- **(b) Fecha del navegador en el render del servidor.** El editor es un componente cliente que el servidor (UTC) pre-renderiza; con `todayIsoDate()` en el render, entre medianoche local y medianoche UTC el texto del servidor y el del navegador difieren (aviso de hidratación y re-render en cliente). No rompe datos, pero es un error de consola evitable: corregido por el Juez con `useSyncExternalStore` (instantánea de servidor `null` → el servidor no pinta «Vencido»; el cliente lo pinta tras hidratar con su fecha local). Test nuevo en rojo primero: `NextMilestoneEditor · server render` (`renderToString` sin `today` no contiene «Vencido hace»; con `today` sí).
+- **(c) «Plan y tiempos» usa la fecha del navegador y la cartera `asOf`.** Es la decisión documentada del plan (la lectura del hito no trae `asOf`); en zonas adelantadas puede haber un día de diferencia. No bloquea. Seguimiento.
+
+### Seguimientos (no bloquean)
+
+1. Que la lectura del próximo hito (o la de «Plan y tiempos») devuelva `as_of` de la API y el editor lo use como `today`, para que cartera y editor cuenten igual en cualquier zona horaria.
+2. `/api/portfolio` devuelve `owner_name: null`: la etiqueta del filtro es el `owner_id`. Cuando la API dé nombres, el filtro por id ya está listo (hallazgo 2 del Tester).
+
+### Resultados (Juez, con sus arreglos)
+
+`lint` 0 errores (2 avisos previos en `__tests__/lib/auth.test.ts`, no tocado); `typecheck` limpio; `test` 148 suites, 3327 pruebas en verde (las 3325 del Tester + 2 del Juez); `build` correcto.
