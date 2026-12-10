@@ -1,10 +1,10 @@
 "use client";
 
 import { useId } from "react";
-import { ALL_FILTER, STATUS_LABEL, type PortfolioFilter, type PortfolioStatus } from "@/lib/portfolio";
+import { ALL_FILTER, STATUS_LABEL, type OwnerOption, type PortfolioFilter, type PortfolioStatus } from "@/lib/portfolio";
 
 export type PortfolioFiltersProps = {
-  owners: readonly string[];
+  owners: readonly OwnerOption[];
   value: PortfolioFilter;
   onChange: (next: PortfolioFilter) => void;
 };
@@ -42,8 +42,8 @@ export function PortfolioFilters({ owners, value, onChange }: PortfolioFiltersPr
         >
           <option value={ALL_FILTER}>Todos</option>
           {owners.map((owner) => (
-            <option key={owner} value={owner}>
-              {owner}
+            <option key={owner.id} value={owner.id}>
+              {owner.label}
             </option>
           ))}
         </select>

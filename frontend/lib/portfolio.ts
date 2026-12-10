@@ -24,6 +24,8 @@ export interface PortfolioRow {
   status: PortfolioStatus;
   /** `date` is an ISO date (yyyy-mm-dd), or `null` when the milestone has no date yet. */
   nextMilestone: { name: string; date: string | null } | null;
+  /** Stable id of the owner (`owner_id`); `null` without owner. The filter compares by it, not by name. */
+  ownerId: string | null;
   owner: string;
   blocker: string | null;
   daysSinceUpdate: number;
@@ -70,9 +72,14 @@ const MS_PER_DAY = 86_400_000;
 /** Sentinel for «everything» in the filters. */
 export const ALL_FILTER = "all";
 
+/** Sentinel for «rows without owner» in the owner filter; it cannot collide with an id or `ALL_FILTER`. */
+export const NO_OWNER_FILTER = "__no-owner__";
+
+export type OwnerOption = { id: string; label: string };
+
 export interface PortfolioFilter {
   status: PortfolioStatus | typeof ALL_FILTER;
-  /** Owner name or `ALL_FILTER`. */
+  /** Owner id, `NO_OWNER_FILTER` or `ALL_FILTER`. */
   owner: string;
 }
 
@@ -124,8 +131,26 @@ export function filterPortfolio(rows: readonly PortfolioRow[], filter: Portfolio
   return rows.filter(
     (row) =>
       (filter.status === ALL_FILTER || row.status === filter.status) &&
-      (filter.owner === ALL_FILTER || row.owner === filter.owner),
+      (filter.owner === ALL_FILTER || (row.ownerId ?? NO_OWNER_FILTER) === filter.owner),
   );
+}
+
+/** One option per distinct owner id, sorted by label; a repeated label gets « (n)», «Sin responsable» only if needed. */
+export function ownerOptions(rows: readonly PortfolioRow[]): OwnerOption[] {
+  const labels = new Map<string, string>();
+  let withoutOwner = false;
+  for (const row of rows) {
+    if (row.ownerId === null) withoutOwner = true;
+    else if (!labels.has(row.ownerId)) labels.set(row.ownerId, row.owner);
+  }
+  const sorted = [...labels].sort(([idA, a], [idB, b]) => a.localeCompare(b, "es") || idA.localeCompare(idB));
+  const seen = new Map<string, number>();
+  const options = sorted.map(([id, label]) => {
+    const n = (seen.get(label) ?? 0) + 1;
+    seen.set(label, n);
+    return { id, label: n === 1 ? label : `${label} (${n})` };
+  });
+  return withoutOwner ? [...options, { id: NO_OWNER_FILTER, label: NO_OWNER_LABEL }] : options;
 }
 
 // ---- API (GET /api/portfolio) ----
@@ -185,6 +210,7 @@ function toRow(project: ApiPortfolioProject): PortfolioRow {
     // A status this client does not know is shown as «Sin calcular» rather than breaking the table.
     status: API_STATUS[project.status] ?? "unknown",
     nextMilestone: project.next_milestone && { name: project.next_milestone.name, date: project.next_milestone.date },
+    ownerId: project.owner_id,
     owner: firstText(project.owner_name, project.owner_id) ?? NO_OWNER_LABEL,
     // RGB-11: «Bloqueo» is the reason of the open pause, with the labels of «Plan y tiempos»; an explicit
     // blocker of the API (none yet) would win.

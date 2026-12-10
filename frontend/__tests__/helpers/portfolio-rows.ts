@@ -20,6 +20,8 @@ export function makeRow(extra: Partial<PortfolioRow> = {}): PortfolioRow {
     status: "green",
     nextMilestone: { name: "Preliminary design review", date: "2026-11-15" },
     owner: "Ana Test",
+    // RGB-11 (B4): the stable id of the owner; derived from the visible name unless a test gives it.
+    ownerId: `id-${extra.owner ?? "Ana Test"}`,
     blocker: null,
     daysSinceUpdate: 1,
     phaseWeeks,

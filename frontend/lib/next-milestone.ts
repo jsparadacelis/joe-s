@@ -69,3 +69,23 @@ function isRealDate(iso: string): boolean {
   const parsed = new Date(Date.UTC(year, month - 1, day));
   return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
 }
+
+const MS_PER_DAY = 86_400_000;
+
+/** Whole days a milestone is past due at `today` (both ISO dates); 0 without a date or when not yet overdue. */
+export function milestoneDaysOverdue(dueOn: string | null, today: string): number {
+  if (!dueOn) return 0;
+  const days = Math.round((Date.parse(today) - Date.parse(dueOn)) / MS_PER_DAY);
+  return days > 0 ? days : 0;
+}
+
+/** «Vencido hace N día(s)»: text, so the state does not depend on colour alone. */
+export function milestoneOverdueText(days: number): string {
+  return `Vencido hace ${days} ${days === 1 ? "día" : "días"}`;
+}
+
+/** The local calendar date as yyyy-mm-dd (the browser's «today», not UTC). */
+export function todayIsoDate(now: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}

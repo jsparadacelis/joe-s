@@ -12,6 +12,7 @@ import {
   ALL_FILTER,
   fetchPortfolio,
   filterPortfolio,
+  ownerOptions,
   summarizePortfolio,
   type Portfolio,
   type PortfolioFilter,
@@ -59,10 +60,7 @@ export function PortfolioView({ fetcher = defaultFetcher, today }: PortfolioView
   }, []);
 
   const rows: PortfolioRow[] | null = portfolio?.rows ?? null;
-  const owners = useMemo(
-    () => [...new Set((rows ?? []).map((row) => row.owner))].sort((a, b) => a.localeCompare(b, "es")),
-    [rows],
-  );
+  const owners = useMemo(() => ownerOptions(rows ?? []), [rows]);
 
   if (loadError !== null) {
     return (
@@ -83,9 +81,10 @@ export function PortfolioView({ fetcher = defaultFetcher, today }: PortfolioView
   }
 
   const visible = filterPortfolio(rows, filter);
+  const asOf = today ?? (portfolio?.asOf || todayIso());
   return (
     <div className="flex flex-col gap-5">
-      <PortfolioSummary summary={summarizePortfolio(rows, today ?? (portfolio?.asOf || todayIso()))} />
+      <PortfolioSummary summary={summarizePortfolio(rows, asOf)} />
       <PortfolioFilters owners={owners} value={filter} onChange={setFilter} />
       <p role="status" className="text-s text-muted">
         Mostrando {visible.length} de {rows.length} proyectos
@@ -93,7 +92,7 @@ export function PortfolioView({ fetcher = defaultFetcher, today }: PortfolioView
       {visible.length === 0 ? (
         <Notice tone="info">Ningún proyecto coincide con los filtros</Notice>
       ) : (
-        <PortfolioTable rows={visible} />
+        <PortfolioTable rows={visible} asOf={asOf} />
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { Panel } from "@/components/ui/Panel";
@@ -10,7 +10,10 @@ import {
   MILESTONE_FIELD_FROM_API,
   MILESTONE_FIELD_LABELS,
   MILESTONE_NAME_MAX,
+  milestoneDaysOverdue,
+  milestoneOverdueText,
   saveNextMilestone,
+  todayIsoDate,
   validateNextMilestone,
   type MilestoneDraft,
   type MilestoneErrors,
@@ -22,6 +25,8 @@ import { formatDate } from "@/lib/timing";
 export interface NextMilestoneEditorProps {
   code: string;
   initial: NextMilestone;
+  /** ISO date (yyyy-mm-dd) to judge overdue against; defaults to the browser's local date. */
+  today?: string;
   /** Saves the milestone; replaceable in tests. */
   saveAction?: (draft: { name: string; dueOn: string }) => Promise<NextMilestone>;
 }
@@ -32,8 +37,13 @@ const UNEXPECTED_MESSAGE = "Ocurrió un error inesperado. Inténtalo de nuevo.";
 const NO_PERMISSION = "Solo un socio, un director o el director de proyecto puede editar el próximo hito.";
 const CONTROL = "w-full rounded-base border bg-surface px-3 py-2 text-m text-ink";
 
+// The browser's date is only read on the client: the server (UTC) renders no overdue text, so its markup
+// never disagrees with the browser's around midnight (no hydration mismatch).
+const noSubscription = () => () => {};
+const serverToday = () => null;
+
 /** RGB-11 (B): the project's next milestone (name and date), edited by whoever steers the project. */
-export function NextMilestoneEditor({ code, initial, saveAction }: NextMilestoneEditorProps) {
+export function NextMilestoneEditor({ code, initial, today, saveAction }: NextMilestoneEditorProps) {
   const idPrefix = useId();
   const [milestone, setMilestone] = useState(initial);
   const [editing, setEditing] = useState(false);
@@ -59,6 +69,9 @@ export function NextMilestoneEditor({ code, initial, saveAction }: NextMilestone
   });
 
   const save = saveAction ?? ((value) => saveNextMilestone(code, value));
+  const browserToday = useSyncExternalStore(noSubscription, todayIsoDate, serverToday);
+  const referenceDay = today ?? browserToday;
+  const daysOverdue = referenceDay ? milestoneDaysOverdue(milestone.dueOn, referenceDay) : 0;
   const reasonId = `${idPrefix}-reason`;
 
   function open() {
@@ -187,8 +200,11 @@ export function NextMilestoneEditor({ code, initial, saveAction }: NextMilestone
             </div>
             <div className="flex flex-col gap-1">
               <dt className="text-xs font-medium text-muted">Fecha</dt>
-              <dd className="text-m tabular-nums">
+              <dd className="flex flex-col text-m tabular-nums">
                 {milestone.dueOn ? formatDate(milestone.dueOn) : <span className="text-muted">Sin fecha</span>}
+                {daysOverdue > 0 ? (
+                  <span className="text-xs font-medium text-bad">{milestoneOverdueText(daysOverdue)}</span>
+                ) : null}
               </dd>
             </div>
           </dl>

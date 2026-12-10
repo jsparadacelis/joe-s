@@ -262,7 +262,7 @@ describe("PortfolioView filters", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.getByText("Mostrando 0 de 5 proyectos")).toBeInTheDocument();
     expect(status()).toHaveValue("red");
-    expect(owner()).toHaveValue("Ana Test");
+    expect(owner()).toHaveValue("id-Ana Test");
     // it is not the empty portfolio
     expect(screen.queryByText("Aún no hay proyectos en la cartera")).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Resumen de la cartera" })).toBeInTheDocument();
@@ -280,6 +280,67 @@ describe("PortfolioView filters", () => {
   it("the notice is not shown while there are results", async () => {
     await loaded();
     expect(screen.queryByText(NO_RESULTS)).not.toBeInTheDocument();
+  });
+});
+
+describe("PortfolioView owner filter by id (RGB-11 B4)", () => {
+  const HOMONYMS = [
+    makeRow({ code: "PRY-EJ-911", name: "First house (ejemplo)", owner: "Ana Test", ownerId: "id-ana-1" }),
+    makeRow({ code: "PRY-EJ-912", name: "Second house (ejemplo)", owner: "Ana Test", ownerId: "id-ana-2" }),
+    makeRow({ code: "PRY-EJ-913", name: "Third house (ejemplo)", owner: "Beto Test", ownerId: "id-beto" }),
+    makeRow({ code: "PRY-EJ-914", name: "Orphan house (ejemplo)", owner: "Sin responsable", ownerId: null }),
+  ];
+  const optionLabels = () => within(owner()).getAllByRole("option").map((o) => o.textContent);
+
+  it("two owners with the same name are two options, the repeated label disambiguated", async () => {
+    await loaded(jest.fn().mockResolvedValue(portfolioOf(HOMONYMS)));
+    const labels = optionLabels();
+    expect(labels).toEqual(expect.arrayContaining(["Todos", "Ana Test", "Ana Test (2)", "Beto Test", "Sin responsable"]));
+    expect(labels).toHaveLength(5);
+  });
+
+  it("each homonym filters only its own projects", async () => {
+    const { user } = await loaded(jest.fn().mockResolvedValue(portfolioOf(HOMONYMS)));
+    await user.selectOptions(owner(), "Ana Test");
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: /PRY-EJ-911/ })).toBeInTheDocument();
+    await user.selectOptions(owner(), "Ana Test (2)");
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: /PRY-EJ-912/ })).toBeInTheDocument();
+    expect(screen.getByText("Mostrando 1 de 4 proyectos")).toBeInTheDocument();
+  });
+
+  it("«Sin responsable» shows only the projects without owner", async () => {
+    const { user } = await loaded(jest.fn().mockResolvedValue(portfolioOf(HOMONYMS)));
+    await user.selectOptions(owner(), "Sin responsable");
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: /PRY-EJ-914/ })).toBeInTheDocument();
+  });
+
+  it("no «Sin responsable» option when every project has an owner", async () => {
+    await loaded();
+    expect(optionLabels()).not.toContain("Sin responsable");
+  });
+
+  it("no accessibility violations with homonyms and «Sin responsable»", async () => {
+    const { container } = await loaded(jest.fn().mockResolvedValue(portfolioOf(HOMONYMS)));
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("PortfolioView overdue milestone (RGB-11 B2)", () => {
+  it("the table gets «hoy» from the prop, and shows the overdue text under the date", async () => {
+    const rows = [makeRow({ code: "PRY-EJ-921", nextMilestone: { name: "Late review", date: "2026-10-21" } })];
+    await loaded(jest.fn().mockResolvedValue(portfolioOf(rows)));
+    expect(screen.getByText("Vencido hace 3 días")).toBeInTheDocument();
+  });
+
+  it("without the today prop it uses the as_of of the API, not the browser clock", async () => {
+    const rows = [makeRow({ code: "PRY-EJ-922", nextMilestone: { name: "Late review", date: "2026-10-23" } })];
+    const fetcher = jest.fn().mockResolvedValue(portfolioOf(rows, "2026-10-24"));
+    render(<PortfolioView fetcher={fetcher} />);
+    await screen.findByRole("table", { name: "Proyectos de la cartera" });
+    expect(screen.getByText("Vencido hace 1 día")).toBeInTheDocument();
   });
 });
 

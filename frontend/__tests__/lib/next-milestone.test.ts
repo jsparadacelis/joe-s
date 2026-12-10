@@ -3,6 +3,9 @@ import {
   MILESTONE_FIELD_FROM_API,
   MILESTONE_NAME_MAX,
   fetchNextMilestone,
+  milestoneDaysOverdue,
+  milestoneOverdueText,
+  todayIsoDate,
   saveNextMilestone,
   validateNextMilestone,
 } from "@/lib/next-milestone";
@@ -81,5 +84,54 @@ describe("validateNextMilestone (same messages as the API)", () => {
 
   it("maps the API fields onto the form fields", () => {
     expect(MILESTONE_FIELD_FROM_API).toEqual({ name: "name", due_on: "dueOn" });
+  });
+});
+
+describe("milestoneDaysOverdue (RGB-11 B2)", () => {
+  const TODAY = "2026-12-10";
+
+  it.each([
+    ["yesterday", "2026-12-09", 1],
+    ["three days ago", "2026-12-07", 3],
+    ["across a month boundary", "2026-11-30", 10],
+    ["across a year boundary", "2025-12-10", 365],
+  ])("%s is overdue by the number of days", (_label, dueOn, expected) => {
+    expect(milestoneDaysOverdue(dueOn, TODAY)).toBe(expected);
+  });
+
+  it("a milestone due today is not overdue", () => {
+    expect(milestoneDaysOverdue("2026-12-10", TODAY)).toBe(0);
+  });
+
+  it("a future milestone is not overdue", () => {
+    expect(milestoneDaysOverdue("2026-12-11", TODAY)).toBe(0);
+    expect(milestoneDaysOverdue("2027-06-01", TODAY)).toBe(0);
+  });
+
+  it("without a date there is nothing overdue", () => {
+    expect(milestoneDaysOverdue(null, TODAY)).toBe(0);
+  });
+
+  it("counts calendar days across a DST change", () => {
+    expect(milestoneDaysOverdue("2026-03-28", "2026-03-30")).toBe(2);
+    expect(milestoneDaysOverdue("2026-10-24", "2026-10-26")).toBe(2);
+  });
+});
+
+describe("milestoneOverdueText (RGB-11 B2)", () => {
+  it("is singular for one day, masculine («el hito»)", () => {
+    expect(milestoneOverdueText(1)).toBe("Vencido hace 1 día");
+  });
+
+  it("is plural for any other number", () => {
+    expect(milestoneOverdueText(2)).toBe("Vencido hace 2 días");
+    expect(milestoneOverdueText(30)).toBe("Vencido hace 30 días");
+  });
+});
+
+describe("todayIsoDate (RGB-11 B2)", () => {
+  it("formats the LOCAL date of the given instant as yyyy-mm-dd, with zero padding", () => {
+    expect(todayIsoDate(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
+    expect(todayIsoDate(new Date(2026, 11, 10, 0, 1))).toBe("2026-12-10");
   });
 });

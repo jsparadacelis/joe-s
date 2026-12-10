@@ -444,3 +444,115 @@ describe("PortfolioTable with API data (RGB-13)", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 });
+
+describe("PortfolioTable row link accessible name (RGB-11 B3)", () => {
+  it("separates the code and the name with a space", () => {
+    render(<PortfolioTable rows={[makeRow({ code: "PRY-EJ-901", name: "Alpha house (ejemplo)" })]} />);
+    expect(screen.getByRole("link", { name: "PRY-EJ-901 Alpha house (ejemplo)" })).toHaveAttribute(
+      "href",
+      "/projects/PRY-EJ-901/phase/3",
+    );
+  });
+
+  // jsdom has no layout, so the accessible-name query alone cannot see the glue that a real browser makes
+  // when the two spans are flex items (blockified): the space has to exist in the DOM text itself.
+  it("the DOM text of the link has a real space between the code and the name (not only visual layout)", () => {
+    render(<PortfolioTable rows={[makeRow({ code: "PRY-EJ-901", name: "Alpha house (ejemplo)" })]} />);
+    expect(screen.getByRole("link", { name: /PRY-EJ-901/ }).textContent).toBe("PRY-EJ-901 Alpha house (ejemplo)");
+  });
+
+  it("every row link reads «code name»", () => {
+    render(<PortfolioTable rows={ROWS} />);
+    for (const row of ROWS) {
+      expect(screen.getByRole("link", { name: `${row.code} ${row.name}` })).toBeInTheDocument();
+    }
+  });
+
+  it("no accessibility violations", async () => {
+    const { container } = render(
+      <main>
+        <PortfolioTable rows={ROWS} asOf="2026-10-24" />
+      </main>,
+    );
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("PortfolioTable overdue milestone (RGB-11 B2)", () => {
+  const AS_OF = "2026-10-24";
+  const withDate = (date: string | null) =>
+    makeRow({ nextMilestone: date === null ? null : { name: "Design review", date } });
+
+  it("shows «Vencido hace N días» under the date of a past milestone, with the pause style", () => {
+    render(<PortfolioTable rows={[withDate("2026-10-21")]} asOf={AS_OF} />);
+    const text = screen.getByText("Vencido hace 3 días");
+    expect(text).toHaveClass("text-xs", "font-medium", "text-bad");
+    const cell = text.closest("td");
+    expect(cell).not.toBeNull();
+    expect(within(cell as HTMLElement).getByText("Design review")).toBeInTheDocument();
+    expect(within(cell as HTMLElement).getByText("21/10/2026")).toBeInTheDocument();
+  });
+
+  it("uses the singular for one day", () => {
+    render(<PortfolioTable rows={[withDate("2026-10-23")]} asOf={AS_OF} />);
+    expect(screen.getByText("Vencido hace 1 día")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["today", "2026-10-24"],
+    ["tomorrow", "2026-10-25"],
+    ["far in the future", "2027-03-01"],
+  ])("a milestone due %s shows no overdue text", (_label, date) => {
+    render(<PortfolioTable rows={[withDate(date)]} asOf={AS_OF} />);
+    expect(screen.queryByText(/Vencido hace/)).not.toBeInTheDocument();
+  });
+
+  it("a milestone without date or without milestone shows no overdue text", () => {
+    render(
+      <PortfolioTable
+        rows={[
+          makeRow({ code: "PRY-EJ-901", nextMilestone: { name: "Undated", date: null } }),
+          makeRow({ code: "PRY-EJ-902", nextMilestone: null }),
+        ]}
+        asOf={AS_OF}
+      />,
+    );
+    expect(screen.queryByText(/Vencido hace/)).not.toBeInTheDocument();
+    expect(screen.getByText("Sin fecha")).toBeInTheDocument();
+    expect(screen.getByText("Sin hito próximo")).toBeInTheDocument();
+  });
+
+  it("without the reference date nothing is marked as overdue (never the browser clock)", () => {
+    render(<PortfolioTable rows={[withDate("2020-01-01")]} />);
+    expect(screen.queryByText(/Vencido hace/)).not.toBeInTheDocument();
+  });
+
+  it("the paused-row text stays feminine and independent («Vencida»)", () => {
+    render(<PortfolioTable rows={[withDate("2026-10-21")]} asOf={AS_OF} />);
+    expect(screen.queryByText(/Vencida hace/)).not.toBeInTheDocument();
+  });
+
+  it("only the overdue rows get the text", () => {
+    render(
+      <PortfolioTable
+        rows={[
+          makeRow({ code: "PRY-EJ-931", nextMilestone: { name: "Late", date: "2026-10-01" } }),
+          makeRow({ code: "PRY-EJ-932", nextMilestone: { name: "Soon", date: "2026-11-01" } }),
+        ]}
+        asOf={AS_OF}
+      />,
+    );
+    expect(screen.getAllByText(/Vencido hace/)).toHaveLength(1);
+    expect(within(rowOf("PRY-EJ-931")).getByText("Vencido hace 23 días")).toBeInTheDocument();
+    expect(within(rowOf("PRY-EJ-932")).queryByText(/Vencido hace/)).not.toBeInTheDocument();
+  });
+
+  it("no accessibility violations with an overdue milestone", async () => {
+    const { container } = render(
+      <main>
+        <PortfolioTable rows={[withDate("2026-10-01")]} asOf={AS_OF} />
+      </main>,
+    );
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
