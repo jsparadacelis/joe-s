@@ -21,9 +21,16 @@ export const metadata: Metadata = {
   description: "Gestión de proyectos de RGB Arquitectos por fases-estado.",
 };
 
+// Runs while the browser parses <head>, before the first paint, so a saved theme
+// never flashes the system one. Keep the key in sync with `THEME_STORAGE_KEY`.
+const themeScript = `(function(){try{var t=localStorage.getItem("rgb-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}})()`;
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="es" className={`${manrope.variable} ${jetbrainsMono.variable} ${newsreader.variable}`}>
+    <html lang="es" className={`${manrope.variable} ${jetbrainsMono.variable} ${newsreader.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body>
         <AppShell account={getAuthMode() === "supabase" ? <AccountMenu /> : undefined}>{children}</AppShell>
       </body>

@@ -36,6 +36,9 @@ describe("keyboard navigation", () => {
       await user.tab();
       expect(screen.getByRole("link", { name: item.label })).toHaveFocus();
     }
+    // The theme toggle sits at the foot of the sidebar, after the navigation links.
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Cambiar a tema oscuro" })).toHaveFocus();
     // RGB-48 review: the header starts with «Menú» (`md:hidden`). jsdom applies no CSS, so it stays in the
     // tab order here; in a desktop browser it is display:none and Tab skips it.
     await user.tab();
