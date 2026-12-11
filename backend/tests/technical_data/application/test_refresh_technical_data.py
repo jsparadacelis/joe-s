@@ -413,6 +413,34 @@ def test_an_edited_slope_type_is_kept(refresh_all, data):
     assert result.sheet.get("slopeType").original == "Suave (3–10 %)"
 
 
+def test_a_refresh_derives_the_type_from_the_slope_the_person_kept_and_audits_it(
+    refresh_all, data, audit_log
+):
+    """E5 · RGB-28: the queried type would only match the queried slope; the sheet keeps the
+    person's slope, so its type is derived again and enters the refresh's `changed` summary."""
+    data.load.return_value = a_sheet(
+        a_row("slope", "4,2", source=Source.CALCULATED, value="12"),
+        a_row("slopeType", "Suave (3–10 %)", source=Source.CALCULATED, verified=True),
+    )
+
+    result = refresh_all()
+
+    assert result.sheet.get("slope").value == "12"
+    assert result.sheet.get("slopeType").value == "Moderada (10–20 %)"
+    assert "slopeType" in saved_ids(data)
+    (event,) = ok_events(audit_log)
+    assert event.old_value["slopeType"] == {
+        "value": "Suave (3–10 %)",
+        "original": "Suave (3–10 %)",
+        "verified": True,
+    }
+    assert event.new_value["changed"]["slopeType"] == {
+        "value": "Moderada (10–20 %)",
+        "original": "Moderada (10–20 %)",
+        "verified": False,
+    }
+
+
 def test_manual_planning_data_are_still_untouched(refresh_all, data):
     manual = TechnicalDatum(field_id="maxHeight", value="10,5", source=Source.MANUAL, verified=True)
     data.load.return_value = a_sheet(manual)
