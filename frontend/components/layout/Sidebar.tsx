@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NoticeCountBadge } from "@/components/layout/NoticeCountBadge";
 import { ReadyCountBadge } from "@/components/layout/ReadyCountBadge";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { NAV_ITEMS } from "@/lib/nav";
 
 export interface SidebarProps {
@@ -44,6 +45,9 @@ export function Sidebar({ id, open = false }: SidebarProps) {
           })}
         </ul>
       </nav>
+      <div className="mt-auto">
+        <ThemeToggle />
+      </div>
     </aside>
   );
 }
