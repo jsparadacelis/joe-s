@@ -357,6 +357,14 @@ No se borra nada: la pantalla `/login/mfa` y los factores TOTP de Supabase sigue
 - **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00017-qwr=100`.
 - **Front:** Vercel publicó `main` al mergear (`a74150c`).
 
+### Despliegue del 2026-12-11 (E5, arreglos de la auditoría)
+
+- **Qué entra:** PR #126: recálculo de `slopeType` con auditoría `recalculate`, origen real en la alerta de superficies, `Consulta_DNPRC` por el servicio REST con la superficie de parcela y PVGIS sin barra final.
+- **Migraciones:** ninguna.
+- **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1` desde `main` (`e536e4c`), revisión `rgb-api-00019-jrz`. El tráfico seguía fijado a `rgb-api-00018-bb5`; se movió con `update-traffic --to-revisions rgb-api-00019-jrz=100`. `/api/health` 200; `/api/portfolio` 401 sin sesión.
+- **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00018-bb5=100`.
+- **Front:** Vercel publicó `main` con los PRs #124 (botón de tema), #125 y #127.
+
 ## Orden recomendado
 
 1. Supabase y probar migraciones.
