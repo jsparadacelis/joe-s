@@ -2,7 +2,9 @@
  * E5 · fixes from the 2026-12-03 audit (RGB-26, RGB-28, RGB-51), pure functions of `@/lib/technical-data`:
  *   originLabel(definition, datum): the datum's real source when it differs from the catalog's; the catalog origin
  *     when it matches or when the datum has no source (the fictitious PRY-EJ data).
- *   isEstimate(definition, datum): slope and slope type taken as they came from the automatic source (coarse grid).
+ *   isEstimate(definition, datum, slope): slope and slope type taken as they came from the automatic source
+ *     (coarse grid); the type is only an estimate while the current slope is too (RGB-28).
+ *   slopeTypeFor(value): the catalog category of a slope, with the same cuts as the server (RGB-28).
  *   countPending ignores empty data; countEmpty counts them.
  *   unfilledAfterQuery(data): automatic (non-planning) data that are still empty, in catalog order.
  */
@@ -12,6 +14,7 @@ import {
   countPending,
   isEstimate,
   originLabel,
+  slopeTypeFor,
   unfilledAfterQuery,
   type TechnicalDatum,
 } from "@/lib/technical-data";
@@ -64,9 +67,11 @@ describe("originLabel", () => {
 
 describe("isEstimate", () => {
   const slope = (over: Partial<TechnicalDatum> = {}) => datum({ id: "slope", value: "4", original: "4", source: "calculated", ...over });
+  const slopeType = (over: Partial<TechnicalDatum> = {}) =>
+    datum({ id: "slopeType", value: "Suave (3–10 %)", original: "Suave (3–10 %)", source: "calculated", ...over });
   it("an automatic slope with a value is an estimate", () => {
     expect(isEstimate(def("slope"), slope())).toBe(true);
-    expect(isEstimate(def("slopeType"), datum({ id: "slopeType", value: "Suave (3–10 %)", original: "Suave (3–10 %)", source: "calculated" }))).toBe(true);
+    expect(isEstimate(def("slopeType"), slopeType(), slope())).toBe(true);
   });
   it("sample data without a source count as automatic", () => {
     expect(isEstimate(def("slope"), slope({ source: undefined }))).toBe(true);
@@ -76,8 +81,35 @@ describe("isEstimate", () => {
     expect(isEstimate(def("slope"), slope({ value: "7", original: null, source: "manual" }))).toBe(false);
     expect(isEstimate(def("slope"), slope({ value: "", original: "" }))).toBe(false);
   });
+  it("a slope type is only an estimate while the current slope is too", () => {
+    expect(isEstimate(def("slopeType"), slopeType(), slope())).toBe(true);
+    expect(isEstimate(def("slopeType"), slopeType(), slope({ value: "7", edited: true }))).toBe(false);
+    expect(isEstimate(def("slopeType"), slopeType(), slope({ value: "7", original: null, source: "manual" }))).toBe(false);
+    expect(isEstimate(def("slopeType"), slopeType(), slope({ value: "", original: "" }))).toBe(false);
+    expect(isEstimate(def("slopeType"), slopeType())).toBe(false);
+  });
   it("other data are never estimates", () => {
     expect(isEstimate(def("altitude"), datum({ id: "altitude", value: "490", original: "490", source: "open_meteo" }))).toBe(false);
+  });
+});
+
+describe("slopeTypeFor", () => {
+  it.each([
+    ["0", "Llana (< 3 %)"],
+    ["2,9", "Llana (< 3 %)"],
+    ["3", "Suave (3–10 %)"],
+    ["9.99", "Suave (3–10 %)"],
+    ["10", "Moderada (10–20 %)"],
+    ["20", "Pronunciada (20–35 %)"],
+    ["35", "Pronunciada (20–35 %)"],
+    ["35,1", "Muy pronunciada (> 35 %)"],
+  ])("%s %% -> %s (server cuts)", (value, category) => {
+    expect(slopeTypeFor(value)).toBe(category);
+  });
+  it("no category for a blank, negative or non-numeric slope", () => {
+    expect(slopeTypeFor("")).toBeNull();
+    expect(slopeTypeFor("-1")).toBeNull();
+    expect(slopeTypeFor("abc")).toBeNull();
   });
 });
 

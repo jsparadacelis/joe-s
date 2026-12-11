@@ -15,6 +15,7 @@ import {
   fetchTechnicalData,
   markAllVerified,
   requery,
+  withDerivedSlopeType,
   type TechnicalData,
   type TechnicalDatum,
 } from "@/lib/technical-data";
@@ -163,11 +164,26 @@ export function createSampleTechnicalDataApi(): TechnicalDataApi {
     return { ...data.find((d) => d.id === fieldId)! };
   }
 
+  /** Same rule as the server (RGB-28): the slope type follows the slope unless a person chose it. */
+  async function followSlope(code: string): Promise<void> {
+    const sheet = await sheetOf(code);
+    sheets.set(code, { ...sheet, data: withDerivedSlopeType(sheet.data) });
+  }
+
   return {
     load: async (code) => copyOf(await sheetOf(code)),
-    edit: (code, fieldId, value) => change(code, fieldId, (d) => ({ ...d, value, verified: false })),
-    restore: (code, fieldId) =>
-      change(code, fieldId, (d) => (d.original === null ? d : { ...d, value: d.original, verified: false })),
+    edit: async (code, fieldId, value) => {
+      const previousSlope = (await sheetOf(code)).data.find((d) => d.id === "slope")?.value;
+      const datum = await change(code, fieldId, (d) => ({ ...d, value, verified: false }));
+      if (fieldId === "slope" && datum.value !== previousSlope) await followSlope(code);
+      return datum;
+    },
+    restore: async (code, fieldId) => {
+      const previousSlope = (await sheetOf(code)).data.find((d) => d.id === "slope")?.value;
+      const datum = await change(code, fieldId, (d) => (d.original === null ? d : { ...d, value: d.original, verified: false }));
+      if (fieldId === "slope" && datum.value !== previousSlope) await followSlope(code);
+      return datum;
+    },
     verify: (code, fieldId) => change(code, fieldId, (d) => ({ ...d, verified: true })),
     verifyAll: async (code) => {
       const sheet = await sheetOf(code);
@@ -181,7 +197,7 @@ export function createSampleTechnicalDataApi(): TechnicalDataApi {
       const next: TechnicalData = {
         cadastralReference: incoming.cadastralReference,
         queriedOn: incoming.queriedOn,
-        data: requery(sheet.data, incoming.data).map(withEdited),
+        data: withDerivedSlopeType(requery(sheet.data, incoming.data).map(withEdited)),
       };
       sheets.set(code, next);
       return { ...copyOf(next), unmapped: [], unavailable: [] };

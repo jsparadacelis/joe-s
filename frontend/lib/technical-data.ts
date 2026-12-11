@@ -143,10 +143,60 @@ export function originLabel(definition: DatumDefinition, datum: TechnicalDatum):
 /** The slope comes from a coarse elevation grid (Open-Meteo, ~90 m); its type is derived from it. */
 const ESTIMATED = new Set(["slope", "slopeType"]);
 
-/** True for a slope (or slope type) with a value taken as the automatic source gave it. */
-export function isEstimate(definition: DatumDefinition, datum: TechnicalDatum): boolean {
+/**
+ * True for a slope (or slope type) with a value taken as the automatic source gave it.
+ * A slope type is only an estimate while the current slope is too (`slope`): a type derived from
+ * a slope put in by hand is not an automatic estimate (RGB-28).
+ */
+export function isEstimate(definition: DatumDefinition, datum: TechnicalDatum, slope?: TechnicalDatum): boolean {
   if (!ESTIMATED.has(definition.id) || datum.value === "" || isEdited(datum)) return false;
-  return !datum.source || datum.source === definition.source;
+  const cameFromSource = !datum.source || datum.source === definition.source;
+  if (!cameFromSource) return false;
+  if (definition.id === "slopeType") return slope !== undefined && isEstimate(SLOPE_DEFINITION, slope);
+  return true;
+}
+
+const SLOPE_DEFINITION = DEFINITIONS.find((d) => d.id === "slope")!;
+
+/**
+ * The catalog category of a slope in %, with the same cuts as the server
+ * (`backend/app/shared/domain/slope.py`): 3, 10 and 20 are lower limits and 35 % itself is still
+ * «Pronunciada». Null for a blank, negative or non-numeric value.
+ */
+export function slopeTypeFor(slope: string): string | null {
+  const normalized = slope.trim().replace(",", ".");
+  if (normalized === "") return null;
+  const pct = Number(normalized);
+  if (!Number.isFinite(pct) || pct < 0) return null;
+  if (pct < 3) return SLOPE_TYPES[0];
+  if (pct < 10) return SLOPE_TYPES[1];
+  if (pct < 20) return SLOPE_TYPES[2];
+  if (pct <= 35) return SLOPE_TYPES[3];
+  return SLOPE_TYPES[4];
+}
+
+/**
+ * The sheet's data with its slope type derived again from the current slope, as the server does
+ * after the slope changes. A slope type chosen by a person (edited, or manual with a value) is
+ * kept, and a blank slope derives nothing (RGB-28, fictitious samples).
+ */
+export function withDerivedSlopeType(data: TechnicalDatum[]): TechnicalDatum[] {
+  const slope = data.find((d) => d.id === "slope");
+  const slopeType = data.find((d) => d.id === "slopeType");
+  if (!slope || !slopeType || slope.value === "") return data;
+  const chosen = isEdited(slopeType) || (slopeType.source === "manual" && slopeType.value !== "");
+  if (chosen) return data;
+  const category = slopeTypeFor(slope.value);
+  if (category === null) return data;
+  const derived: TechnicalDatum = {
+    ...slopeType,
+    value: category,
+    original: category,
+    source: "calculated",
+    edited: false,
+    verified: slopeType.verified && slopeType.value === category,
+  };
+  return data.map((d) => (d.id === "slopeType" ? derived : d));
 }
 
 /** Ids of the data a query fills (not planning) that are still empty, in catalog order. */
