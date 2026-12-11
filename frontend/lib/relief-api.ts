@@ -158,6 +158,7 @@ export function reliefFromResponse(raw: unknown, options: ReliefOptions): Relief
     plotClipped: raw.parcel_clipped === true,
     source: RELIEF_SOURCE,
     noDataCells,
+    cellCentered: true,
   };
 }
 

@@ -5,6 +5,8 @@ export type ReliefReadingsProps = {
   readings: Readings | null;
   viewWindow: Relief["viewWindow"];
   exaggeration: Exaggeration;
+  /** The window cut the plot: the altitude and the range are only those of the visible part. */
+  plotClipped: boolean;
 };
 
 const number = (value: number, decimals = 0) =>
@@ -19,7 +21,7 @@ function Reading({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function ReliefReadings({ readings, viewWindow, exaggeration }: ReliefReadingsProps) {
+export function ReliefReadings({ readings, viewWindow, exaggeration, plotClipped }: ReliefReadingsProps) {
   const [x0, y0, x1, y1] = viewWindow;
   return (
     <dl className="grid grid-cols-2 gap-2 md:grid-cols-3">
@@ -27,10 +29,13 @@ export function ReliefReadings({ readings, viewWindow, exaggeration }: ReliefRea
         <>
           <Reading label="Superficie del polígono" value={`${number(readings.surface)} m²`} />
           <Reading
-            label="Altitud en la parcela"
+            label={plotClipped ? "Altitud en la parte visible" : "Altitud en la parcela"}
             value={`${number(readings.minHeight, 1)}–${number(readings.maxHeight, 1)} m`}
           />
-          <Reading label="Desnivel" value={`${number(readings.elevationRange, 1)} m`} />
+          <Reading
+            label={plotClipped ? "Desnivel de la parte visible" : "Desnivel"}
+            value={`${number(readings.elevationRange, 1)} m`}
+          />
           <Reading label="Pendiente media" value={`${number(readings.meanSlope, 1)} %`} />
         </>
       ) : null}

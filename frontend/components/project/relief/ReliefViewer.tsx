@@ -8,7 +8,7 @@ import { Panel } from "@/components/ui/Panel";
 import { ApiError } from "@/lib/api";
 import { isSampleProject } from "@/lib/projects";
 import { reliefFetcherFor } from "@/lib/relief-api";
-import { validateCadastralReference } from "@/lib/cadastral-reference";
+import { sameCadastralReference, validateCadastralReference } from "@/lib/cadastral-reference";
 import { type Exaggeration, type MaxSide, type Margin, type Relief, type ReliefOptions } from "@/lib/relief";
 import { readSceneColors } from "@/lib/relief-colors";
 import type { ReliefScene } from "@/lib/relief-scene";
@@ -32,7 +32,9 @@ const RURAL_REFERENCE = "08187A005001230000OK";
 const RESIDENTIAL_REFERENCE = "9876543DF3897N0001XY";
 const REFERENCE_ERROR_ID = "relief-reference-error";
 const GENERIC_ERROR = "No se pudo obtener el relieve. Inténtalo de nuevo.";
+const CATASTRO_UNAVAILABLE = "No se pudo consultar el Catastro. Inténtalo de nuevo más tarde.";
 const KEYBOARD_HINT = "Usa las flechas para girar; los botones + y − acercan y alejan";
+const LOADED_ANNOUNCEMENT = "Relieve cargado.";
 
 export function ReliefViewer({ projectCode, initialReference, fetcher: injectedFetcher }: ReliefViewerProps) {
   const fetcher = useMemo(() => injectedFetcher ?? reliefFetcherFor(projectCode), [injectedFetcher, projectCode]);
@@ -73,10 +75,18 @@ export function ReliefViewer({ projectCode, initialReference, fetcher: injectedF
         setRelief(next);
       } catch (error) {
         if (id !== requestId.current) return;
+        // Never leave a relief of another reference (or of another window) under the new controls.
+        setRelief(null);
         if (error instanceof ApiError && (error.status === 422 || error.status === 404)) {
           setReferenceError(error.message);
         } else {
-          setServiceError(error instanceof ApiError ? error.message : GENERIC_ERROR);
+          const message =
+            error instanceof ApiError
+              ? error.code === "cadastre_unavailable"
+                ? CATASTRO_UNAVAILABLE
+                : error.message
+              : GENERIC_ERROR;
+          setServiceError(message);
         }
         setState("error");
       }
