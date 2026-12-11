@@ -139,12 +139,24 @@ export function ReliefViewer({ projectCode, initialReference, fetcher: injectedF
     void query({ reference: validated.value, margin, maxSide });
   };
 
-  // With a relief shown, changing the margin or the side asks the service again.
+  // With a relief shown, changing the margin or the side asks the service again for the reference typed in the
+  // field (not the one drawn), so the field and the drawing never end up showing different plots.
   const changeViewWindow = (next: { margin: Margin; maxSide: MaxSide }) => {
     setMargin(next.margin);
     setMaxSide(next.maxSide);
-    if (relief) void query({ reference: relief.reference, ...next });
+    if (!relief) return;
+    const validated = validateCadastralReference(reference);
+    if (!validated.valid) {
+      setReferenceError(validated.message);
+      setServiceError(null);
+      return;
+    }
+    setReference(validated.value);
+    void query({ reference: validated.value, ...next });
   };
+
+  // The field holds another reference than the one drawn (being typed, or invalid): say which plot is shown.
+  const staleReference = relief !== null && !sameCadastralReference(reference, relief.reference) ? relief.reference : null;
 
   // The simulated references only exist in the synthetic terrain, not in Catastro.
   const shortcuts: readonly ReliefShortcut[] = [
@@ -183,6 +195,10 @@ export function ReliefViewer({ projectCode, initialReference, fetcher: injectedF
           </div>
         ) : null}
         {state === "loading" ? <Notice>Cargando relieve…</Notice> : null}
+        {state === "ready" ? <p className="sr-only">{LOADED_ANNOUNCEMENT}</p> : null}
+        {staleReference !== null ? (
+          <Notice tone="warn">{`El relieve mostrado es de ${staleReference}. Para consultar otra referencia, pulsa «Ver relieve».`}</Notice>
+        ) : null}
         {serviceError !== null ? <Notice tone="bad">{serviceError}</Notice> : null}
         {state === "no-webgl" ? (
           <Notice tone="warn">Este navegador no puede mostrar el modelo 3D (WebGL no disponible).</Notice>
@@ -227,7 +243,12 @@ export function ReliefViewer({ projectCode, initialReference, fetcher: injectedF
 
       {relief ? (
         <>
-          <ReliefReadings readings={readings} viewWindow={relief.viewWindow} exaggeration={exaggeration} />
+          <ReliefReadings
+            readings={readings}
+            viewWindow={relief.viewWindow}
+            exaggeration={exaggeration}
+            plotClipped={relief.plotClipped}
+          />
           <ReliefNotices
             clamped={relief.clamped}
             plotClipped={relief.plotClipped}
