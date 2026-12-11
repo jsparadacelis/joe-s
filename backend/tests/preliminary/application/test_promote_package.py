@@ -217,3 +217,35 @@ class TestRejections:
 
         assert raised.value.code == "no_next_phase"
         packages.finalize.assert_called_once()
+
+    def test_a_service_rejection_audits_no_freeze(self, use_case, promotion, audit_log):
+        promotion.promote.return_value = Transition(False, "promote", 3, 3, None, NoNextPhase())
+
+        with pytest.raises(PromotionRejected):
+            use_case.execute(a_context(), CODE)
+
+        assert [e for e in events(audit_log) if e.action == "freeze"] == []
+
+    @pytest.mark.parametrize("role", [Role.PARTNER, Role.DIRECTOR])
+    def test_studio_management_does_not_inherit_the_promotion(
+        self, use_case, packages, roles, promotion, role
+    ):
+        roles.roles_of.return_value = frozenset()
+
+        result = use_case.execute(a_context(role), CODE)
+
+        assert isinstance(result.error, NoAuthority)
+        self.assert_nothing_done(packages, promotion)
+
+    def test_an_empty_package_is_422_with_the_four_labels(self, use_case, packages, promotion):
+        packages.get_package.return_value = {}
+
+        result = use_case.execute(a_context(), CODE)
+
+        assert result.error.missing == [
+            "Alternativas estudiadas",
+            "Coste objetivo",
+            "Materialidad e imágenes",
+            "Aprobación del cliente",
+        ]
+        self.assert_nothing_done(packages, promotion)

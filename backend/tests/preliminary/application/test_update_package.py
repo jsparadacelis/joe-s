@@ -14,6 +14,7 @@ import pytest
 from backend.app.access.domain.ports import ProjectRoleReader
 from backend.app.access.domain.project_roles import ProjectRole
 from backend.app.audit.domain.ports import AuditLog
+from backend.app.lifecycle.domain.errors import NoAuthority
 from backend.app.preliminary.application.update_package import UpdatePackage, UpdatePackageResult
 from backend.app.preliminary.domain.errors import (
     InvalidPackageField,
@@ -23,7 +24,6 @@ from backend.app.preliminary.domain.errors import (
     UnknownPackageField,
 )
 from backend.app.preliminary.domain.ports import PreliminaryPackages
-from backend.app.lifecycle.domain.errors import NoAuthority
 from backend.app.study.domain.context import Role
 from backend.tests.preliminary.application.support import (
     EDITOR,
@@ -104,8 +104,58 @@ class TestSaving:
         assert result.package.permissions.can_edit is True
         assert result.package.permissions.can_promote is False
 
+    @pytest.mark.parametrize("role", [Role.PARTNER, Role.DIRECTOR])
+    def test_studio_management_saves_without_a_function_in_the_project(self, use_case, roles, role):
+        roles.roles_of.return_value = frozenset()
+
+        result = use_case.execute(a_context(role), CODE, {"target_cost": 1})
+
+        assert result.error is None
+        assert result.package.permissions.can_edit is True
+        assert result.package.permissions.can_promote is False
+
+    @pytest.mark.parametrize(
+        "function",
+        [ProjectRole.LICENSED_SIGNATORY, ProjectRole.SITE_MANAGEMENT, ProjectRole.SPONSOR],
+    )
+    def test_the_signing_functions_do_not_save(self, use_case, roles, packages, function):
+        roles.roles_of.return_value = frozenset({function})
+
+        result = use_case.execute(a_context(Role.ADMINISTRATION), CODE, {"target_cost": 1})
+
+        assert isinstance(result.error, NoAuthority)
+        packages.save_package.assert_not_called()
+
+    def test_the_approval_is_kept_with_its_registrar_when_other_fields_change(
+        self, use_case, packages
+    ):
+        packages.get_package.return_value = dict(FIELDS)
+
+        use_case.execute(a_context(user_id="person-2"), CODE, {"target_cost": 1})
+
+        saved = packages.save_package.call_args.args[1]
+        assert saved["client_approval"] == {"date": "2026-12-01", "registered_by": "demo-user"}
+
+    def test_a_registered_by_sent_by_the_client_is_rejected(self, use_case, packages):
+        result = use_case.execute(
+            a_context(),
+            CODE,
+            {"client_approval": {"date": "2026-12-01", "registered_by": "someone-else"}},
+        )
+
+        assert isinstance(result.error, InvalidPackageField)
+        assert result.error.field == "client_approval"
+        packages.save_package.assert_not_called()
+
+    def test_saving_never_finalizes_nor_reads_the_frozen_version(self, use_case, packages):
+        use_case.execute(a_context(), CODE, {"target_cost": 1})
+
+        packages.finalize.assert_not_called()
+
     def test_the_person_who_records_the_approval_is_the_caller(self, use_case, packages):
-        use_case.execute(a_context(user_id="person-1"), CODE, {"client_approval": {"date": "2026-12-01"}})
+        use_case.execute(
+            a_context(user_id="person-1"), CODE, {"client_approval": {"date": "2026-12-01"}}
+        )
 
         saved = packages.save_package.call_args.args[1]
         assert saved["client_approval"] == {"date": "2026-12-01", "registered_by": "person-1"}
@@ -159,7 +209,11 @@ class TestRejections:
         assert event.old_value == {"phase": 2}
         assert event.new_value == {"error": "package_not_editable"}
 
-    @pytest.mark.parametrize("role", [Role.PARTNER, Role.ADMINISTRATION, Role.ARCHITECT])
+    # A partner or director of the studio edits any project (plan, rule 2), so they are not here;
+    # a studio "project director" without that function in this project does not edit it.
+    @pytest.mark.parametrize(
+        "role", [Role.PROJECT_DIRECTOR, Role.ADMINISTRATION, Role.ARCHITECT, Role.TECHNICAL_LEAD]
+    )
     def test_without_edition_it_is_403(self, use_case, roles, packages, audit_log, role):
         roles.roles_of.return_value = frozenset()
 

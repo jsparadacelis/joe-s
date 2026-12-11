@@ -189,6 +189,15 @@ class TestValidation:
         assert raised.value.field == "target_cost"
         assert "Coste objetivo" in raised.value.message
 
+    @pytest.mark.parametrize("value", [0.01, 1, 999_999_999.99, 1_000_000_000])
+    def test_the_cost_bounds_are_inclusive(self, value):
+        assert validate_package_update({"target_cost": value})["target_cost"] == value
+
+    def test_links_are_trimmed_and_blank_ones_dropped_before_counting(self):
+        links = [f"https://example.test/{n}" for n in range(20)] + ["  ", ""]
+
+        assert len(validate_package_update({"materiality_links": links})["materiality_links"]) == 20
+
     @pytest.mark.parametrize("value", ["2026-12-01", 20261201, True, [], {}])
     def test_the_approval_must_be_an_object_with_a_date(self, value):
         with pytest.raises(InvalidPackageField) as raised:

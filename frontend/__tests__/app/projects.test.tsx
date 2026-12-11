@@ -70,12 +70,14 @@ describe("/projects/[code]", () => {
 });
 
 describe("/projects/[code]/phase/[phase]", () => {
+  // RGB-35: phase 3 replaced the generic deliverable form by the preliminary package, so the generic «Guardar» is
+  // checked on a sample whose current phase still uses it (PRY-EJ-006, phase 4).
   it("current phase: phase timeline, no notice and editable fields with Guardar", async () => {
-    render(await phase("PRY-EJ-001", "3"));
+    render(await phase("PRY-EJ-006", "4"));
     expect(screen.getByRole("navigation", { name: "Fases del proyecto" })).toBeInTheDocument();
     expect(screen.getAllByRole("link").find((l) => l.getAttribute("aria-current") === "page")).toHaveAttribute(
       "href",
-      "/projects/PRY-EJ-001/phase/3",
+      "/projects/PRY-EJ-006/phase/4",
     );
     expect(screen.queryByText(/Fase cerrada/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Vista previa/)).not.toBeInTheDocument();

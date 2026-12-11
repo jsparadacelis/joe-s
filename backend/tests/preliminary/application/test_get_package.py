@@ -10,6 +10,7 @@ from unittest.mock import create_autospec
 import pytest
 
 from backend.app.access.domain.ports import ProjectRoleReader
+from backend.app.access.domain.project_roles import ProjectRole
 from backend.app.preliminary.application.get_package import GetPackage
 from backend.app.preliminary.domain.errors import PackageNotFound, ProjectNotFound
 from backend.app.preliminary.domain.ports import PreliminaryPackages
@@ -79,8 +80,6 @@ def test_reading_saves_nothing(use_case, packages):
 def test_an_editor_without_the_project_director_function_saves_but_does_not_promote(
     use_case, roles
 ):
-    from backend.app.access.domain.project_roles import ProjectRole
-
     roles.roles_of.return_value = frozenset({ProjectRole.ARCHITECT})
 
     package = use_case.read(a_context(Role.ARCHITECT), "PRY-2026-001")
@@ -120,3 +119,47 @@ def test_phase_after_3_returns_the_frozen_version_read_only(use_case, packages):
     assert package.completeness.complete is True
     assert (package.permissions.can_edit, package.permissions.can_promote) == (False, False)
     packages.get_frozen.assert_called_once_with("project-1", 3)
+
+
+def test_a_partner_edits_but_does_not_inherit_the_promotion(use_case, roles):
+    roles.roles_of.return_value = frozenset()
+
+    package = use_case.read(a_context(Role.PARTNER), "PRY-2026-001")
+
+    assert (package.permissions.can_edit, package.permissions.can_promote) == (True, False)
+
+
+def test_the_project_is_read_without_a_lock(use_case, packages):
+    use_case.read(a_context(), "PRY-2026-001")
+
+    assert packages.get_project.call_count == 1
+    assert packages.get_project.call_args.kwargs.get("lock", False) is False
+
+
+def test_the_frozen_version_is_returned_as_frozen_not_rebuilt_from_the_draft(use_case, packages):
+    packages.get_project.return_value = a_project(5)
+    packages.get_frozen.return_value = {"preliminary_package": dict(FIELDS)}
+    packages.get_package.return_value = {"alternatives": ["Changed afterwards (sample)"]}
+
+    package = use_case.read(a_context(), "PRY-2026-001")
+
+    assert package.fields["alternatives"] == FIELDS["alternatives"]
+
+
+def test_after_phase_3_without_a_frozen_package_the_draft_is_shown_read_only(use_case, packages):
+    """Projects that left phase 3 before RGB-35 (generic promotion) have no frozen package: like
+    the brief, the stored draft (or an empty package) is shown, never editable."""
+    packages.get_project.return_value = a_project(4)
+    packages.get_frozen.return_value = {"other": 1}
+    packages.get_package.return_value = {}
+
+    package = use_case.read(a_context(), "PRY-2026-001")
+
+    assert package.frozen_version is None
+    assert package.fields == {
+        "alternatives": [],
+        "target_cost": None,
+        "materiality_links": [],
+        "client_approval": None,
+    }
+    assert (package.permissions.can_edit, package.permissions.can_promote) == (False, False)
