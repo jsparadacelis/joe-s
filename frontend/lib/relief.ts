@@ -34,6 +34,11 @@ export interface Relief {
   source: string;
   /** Cells that came without data and were estimated from their neighbours (0 or absent when none). */
   noDataCells?: number;
+  /**
+   * Each height is the value at the centre of its cell (the WCS convention), not at the edges of the window.
+   * The outer half-cell margin is read as the nearest centre. Absent/false keeps the edge-to-edge synthetic grid.
+   */
+  cellCentered?: boolean;
 }
 
 export const MARGINS: readonly Margin[] = [0, 10, 25, 50, 100];

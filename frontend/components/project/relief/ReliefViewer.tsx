@@ -8,7 +8,7 @@ import { Panel } from "@/components/ui/Panel";
 import { ApiError } from "@/lib/api";
 import { isSampleProject } from "@/lib/projects";
 import { reliefFetcherFor } from "@/lib/relief-api";
-import { validateCadastralReference } from "@/lib/cadastral-reference";
+import { sameCadastralReference, validateCadastralReference } from "@/lib/cadastral-reference";
 import { type Exaggeration, type MaxSide, type Margin, type Relief, type ReliefOptions } from "@/lib/relief";
 import { readSceneColors } from "@/lib/relief-colors";
 import type { ReliefScene } from "@/lib/relief-scene";
@@ -32,7 +32,9 @@ const RURAL_REFERENCE = "08187A005001230000OK";
 const RESIDENTIAL_REFERENCE = "9876543DF3897N0001XY";
 const REFERENCE_ERROR_ID = "relief-reference-error";
 const GENERIC_ERROR = "No se pudo obtener el relieve. Inténtalo de nuevo.";
+const CATASTRO_UNAVAILABLE = "No se pudo consultar el Catastro. Inténtalo de nuevo más tarde.";
 const KEYBOARD_HINT = "Usa las flechas para girar; los botones + y − acercan y alejan";
+const LOADED_ANNOUNCEMENT = "Relieve cargado.";
 
 export function ReliefViewer({ projectCode, initialReference, fetcher: injectedFetcher }: ReliefViewerProps) {
   const fetcher = useMemo(() => injectedFetcher ?? reliefFetcherFor(projectCode), [injectedFetcher, projectCode]);
@@ -73,10 +75,18 @@ export function ReliefViewer({ projectCode, initialReference, fetcher: injectedF
         setRelief(next);
       } catch (error) {
         if (id !== requestId.current) return;
+        // Never leave a relief of another reference (or of another window) under the new controls.
+        setRelief(null);
         if (error instanceof ApiError && (error.status === 422 || error.status === 404)) {
           setReferenceError(error.message);
         } else {
-          setServiceError(error instanceof ApiError ? error.message : GENERIC_ERROR);
+          const message =
+            error instanceof ApiError
+              ? error.code === "cadastre_unavailable"
+                ? CATASTRO_UNAVAILABLE
+                : error.message
+              : GENERIC_ERROR;
+          setServiceError(message);
         }
         setState("error");
       }
@@ -129,12 +139,24 @@ export function ReliefViewer({ projectCode, initialReference, fetcher: injectedF
     void query({ reference: validated.value, margin, maxSide });
   };
 
-  // With a relief shown, changing the margin or the side asks the service again.
+  // With a relief shown, changing the margin or the side asks the service again for the reference typed in the
+  // field (not the one drawn), so the field and the drawing never end up showing different plots.
   const changeViewWindow = (next: { margin: Margin; maxSide: MaxSide }) => {
     setMargin(next.margin);
     setMaxSide(next.maxSide);
-    if (relief) void query({ reference: relief.reference, ...next });
+    if (!relief) return;
+    const validated = validateCadastralReference(reference);
+    if (!validated.valid) {
+      setReferenceError(validated.message);
+      setServiceError(null);
+      return;
+    }
+    setReference(validated.value);
+    void query({ reference: validated.value, ...next });
   };
+
+  // The field holds another reference than the one drawn (being typed, or invalid): say which plot is shown.
+  const staleReference = relief !== null && !sameCadastralReference(reference, relief.reference) ? relief.reference : null;
 
   // The simulated references only exist in the synthetic terrain, not in Catastro.
   const shortcuts: readonly ReliefShortcut[] = [
@@ -173,6 +195,10 @@ export function ReliefViewer({ projectCode, initialReference, fetcher: injectedF
           </div>
         ) : null}
         {state === "loading" ? <Notice>Cargando relieve…</Notice> : null}
+        {state === "ready" ? <p className="sr-only">{LOADED_ANNOUNCEMENT}</p> : null}
+        {staleReference !== null ? (
+          <Notice tone="warn">{`El relieve mostrado es de ${staleReference}. Para consultar otra referencia, pulsa «Ver relieve».`}</Notice>
+        ) : null}
         {serviceError !== null ? <Notice tone="bad">{serviceError}</Notice> : null}
         {state === "no-webgl" ? (
           <Notice tone="warn">Este navegador no puede mostrar el modelo 3D (WebGL no disponible).</Notice>
@@ -217,7 +243,12 @@ export function ReliefViewer({ projectCode, initialReference, fetcher: injectedF
 
       {relief ? (
         <>
-          <ReliefReadings readings={readings} viewWindow={relief.viewWindow} exaggeration={exaggeration} />
+          <ReliefReadings
+            readings={readings}
+            viewWindow={relief.viewWindow}
+            exaggeration={exaggeration}
+            plotClipped={relief.plotClipped}
+          />
           <ReliefNotices
             clamped={relief.clamped}
             plotClipped={relief.plotClipped}
