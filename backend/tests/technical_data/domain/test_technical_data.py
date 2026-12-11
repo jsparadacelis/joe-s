@@ -153,3 +153,109 @@ class TestRefresh:
         outcome = sheet.refresh({})
 
         assert outcome.sheet == sheet
+
+
+def a_slope_sheet(slope="12", slope_type="Moderada (10–20 %)", **slope_type_overrides):
+    """Slope and its type as the terrain query left them (both calculated)."""
+    return a_sheet(
+        a_queried_row("slope", slope, source=Source.CALCULATED),
+        a_queried_row("slopeType", slope_type, source=Source.CALCULATED, **slope_type_overrides),
+    )
+
+
+def a_hand_typed_slope_type_sheet():
+    return a_sheet(
+        a_queried_row("slope", "12", source=Source.CALCULATED),
+        TechnicalDatum(field_id="slopeType", value="Llana (< 3 %)", source=Source.MANUAL),
+    )
+
+
+class TestSlopeType:
+    """E5 · RGB-28: the slope type follows the slope unless a person chose it."""
+
+    def test_editing_the_slope_recalculates_its_type(self):
+        sheet = a_slope_sheet(verified=True)
+
+        edited = sheet.edit("slope", "5")
+
+        slope_type = edited.get("slopeType")
+        assert slope_type.value == "Suave (3–10 %)"
+        assert slope_type.original == "Suave (3–10 %)"
+        assert slope_type.source is Source.CALCULATED
+        assert not slope_type.verified
+
+    def test_restoring_the_slope_recalculates_its_type_from_the_original(self):
+        sheet = a_slope_sheet().edit("slope", "5")
+
+        restored = sheet.restore("slope")
+
+        assert restored.get("slope").value == "12"
+        assert restored.get("slopeType").value == "Moderada (10–20 %)"
+        assert not restored.get("slopeType").edited
+
+    @pytest.mark.parametrize(
+        ("slope", "expected"),
+        [
+            ("2,9", "Llana (< 3 %)"),
+            ("3", "Suave (3–10 %)"),
+            ("35", "Pronunciada (20–35 %)"),
+            ("35,1", "Muy pronunciada (> 35 %)"),
+        ],
+    )
+    def test_the_limits_of_the_categories_are_the_terrain_rule(self, slope, expected):
+        assert a_slope_sheet().edit("slope", slope).get("slopeType").value == expected
+
+    def test_an_edited_slope_type_is_kept(self):
+        sheet = a_slope_sheet().edit("slopeType", "Pronunciada (20–35 %)")
+
+        edited = sheet.edit("slope", "5")
+
+        assert edited.get("slopeType") == sheet.get("slopeType")
+
+    def test_a_slope_type_typed_in_by_hand_is_kept(self):
+        sheet = a_hand_typed_slope_type_sheet()
+
+        edited = sheet.edit("slope", "5")
+
+        assert edited.get("slopeType") == sheet.get("slopeType")
+
+    def test_a_slope_typed_in_by_hand_fills_a_blank_type(self):
+        edited = a_sheet().edit("slope", "25")
+
+        assert edited.get("slopeType").value == "Pronunciada (20–35 %)"
+
+    def test_the_same_slope_changes_nothing(self):
+        sheet = a_slope_sheet(slope_type="Suave (3–10 %)", verified=True)
+
+        edited = sheet.edit("slope", "12")
+
+        assert edited.get("slopeType") == sheet.get("slopeType")
+
+    def test_editing_another_datum_does_not_touch_the_type(self):
+        sheet = a_slope_sheet(slope_type="Suave (3–10 %)")
+
+        edited = sheet.edit("altitude", "40")
+
+        assert edited.get("slopeType") == sheet.get("slopeType")
+
+    def test_a_refresh_derives_the_type_from_the_slope_the_person_kept(self):
+        sheet = a_slope_sheet().edit("slope", "5")
+
+        outcome = sheet.refresh({"slope": "12", "slopeType": "Moderada (10–20 %)"})
+
+        assert outcome.sheet.get("slope").value == "5"
+        assert outcome.sheet.get("slopeType").value == "Suave (3–10 %)"
+
+    def test_a_refresh_keeps_an_edited_type(self):
+        sheet = a_slope_sheet().edit("slopeType", "Llana (< 3 %)")
+
+        outcome = sheet.refresh({"slope": "30", "slopeType": "Pronunciada (20–35 %)"})
+
+        assert outcome.sheet.get("slopeType").value == "Llana (< 3 %)"
+
+    def test_a_refresh_without_terrain_leaves_a_manual_type_alone(self):
+        sheet = a_hand_typed_slope_type_sheet()
+
+        outcome = sheet.refresh({"address": "CL EJEMPLO 1"})
+
+        assert outcome.sheet.get("slopeType") == sheet.get("slopeType")

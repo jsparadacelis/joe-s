@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 from backend.app.study.domain.context import RequestContext
 from backend.app.technical_data.domain.alerts import Alert, AlertConfig, evaluate_alerts
+from backend.app.technical_data.domain.catalog import Source
 from backend.app.technical_data.domain.errors import ProjectNotFound
 from backend.app.technical_data.domain.ports import (
     ProjectFactsReader,
@@ -44,5 +45,6 @@ class GetAlerts:
             return AlertsAnswer(error=ProjectNotFound())
         sheet = self._data.load(project.id)
         values = {d.field_id: d.value for d in sheet.data}
+        by_hand = {d.field_id for d in sheet.data if d.edited or d.source is Source.MANUAL}
         facts = self._facts.facts_of(project.id)
-        return AlertsAnswer(alerts=evaluate_alerts(values, facts, self._config))
+        return AlertsAnswer(alerts=evaluate_alerts(values, facts, self._config, by_hand))

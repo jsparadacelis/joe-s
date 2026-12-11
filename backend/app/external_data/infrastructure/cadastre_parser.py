@@ -98,6 +98,10 @@ def _property_class(value: str | None) -> PropertyClass | None:
 
 
 def _plot_area(root: Element) -> int | None:
+    """The plot's surface (`finca/dff/ss`, given for built and unbuilt plots alike); without it,
+    the sum of the subplots (`lspr`), which rustic properties may list."""
+    if root.find("bico/finca/dff/ss") is not None:
+        return _integer(root, "bico/finca/dff/ss")
     areas = [_integer(plot, "ssp") for plot in root.findall("bico/lspr/spr/dspr")]
     known = [area for area in areas if area is not None]
     return sum(known) if known else None

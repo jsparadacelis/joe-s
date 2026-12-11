@@ -112,6 +112,17 @@ def test_project_sheet_domain_is_pure_and_the_adapter_is_wired_by_the_compositio
     assert wiring_violations == []
 
 
+def test_the_slope_category_rule_lives_in_the_shared_kernel():
+    """E5 · RGB-28: the technical data derive the slope type again when a person changes the
+    slope, with the same rule as the terrain profile; neither context imports the other."""
+    assert "backend.app.shared.domain.slope" in _imports(
+        APP / "external_data" / "domain" / "terrain.py"
+    )
+    sheet_imports = _imports(APP / "technical_data" / "domain" / "technical_data.py")
+    assert "backend.app.shared.domain.slope" in sheet_imports
+    assert not [name for name in sheet_imports if "external_data" in name]
+
+
 def test_the_sheet_reuses_the_cadastral_reference_rules_from_the_shared_kernel():
     """RGB-18 review: the reference format is shared, so the opportunity domain imports the
     shared kernel instead of reaching into another bounded context (external_data)."""
@@ -315,7 +326,8 @@ def test_the_technical_data_domain_is_pure_and_its_adapters_are_wired_by_the_com
         if name.split(".")[0] in EXTERNAL
         or name.startswith("backend.app.")
         and (
-            not name.startswith("backend.app.technical_data.") and name != "backend.app.shared.text"
+            not name.startswith("backend.app.technical_data.")
+            and name not in ("backend.app.shared.text", "backend.app.shared.domain.slope")
         )
     ]
     wiring_violations = [

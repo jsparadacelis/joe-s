@@ -7,6 +7,8 @@ import pytest
 from backend.app.study.domain.context import Role
 from backend.app.technical_data.application.get_alerts import GetAlerts
 from backend.app.technical_data.domain.alerts import AlertConfig, ProjectFacts
+from backend.app.technical_data.domain.catalog import Source
+from backend.app.technical_data.domain.datum import TechnicalDatum
 from backend.app.technical_data.domain.errors import ProjectNotFound
 from backend.app.technical_data.domain.ports import ProjectFactsReader
 from backend.tests.technical_data.application.support import a_context, a_project, a_row, a_sheet
@@ -36,6 +38,29 @@ def test_uses_the_edited_value_so_a_fixed_datum_clears_its_alert(projects, data,
     answer = GetAlerts(projects, data, facts).execute(a_context(), "X")
 
     assert answer.alerts == []
+
+
+def test_a_surface_a_person_edited_or_typed_in_is_named_as_such(projects, data, facts):
+    data.load.return_value = a_sheet(
+        a_row("cadastralPlotArea", "90", value="100"),
+        TechnicalDatum(field_id="polygonPlotArea", value="110", source=Source.MANUAL),
+    )
+
+    (alert,) = GetAlerts(projects, data, facts).execute(a_context(), "X").alerts
+
+    assert "superficie catastral introducida a mano (100 m²)" in alert.message
+    assert "la del polígono introducida a mano (110 m²)" in alert.message
+
+
+def test_queried_surfaces_are_named_by_their_origin(projects, data, facts):
+    data.load.return_value = a_sheet(
+        a_row("cadastralPlotArea", "100"),
+        a_row("polygonPlotArea", "110", source=Source.INSPIRE),
+    )
+
+    (alert,) = GetAlerts(projects, data, facts).execute(a_context(), "X").alerts
+
+    assert alert.message.startswith("La superficie del Catastro (100 m²) y la del polígono (")
 
 
 def test_the_configuration_is_used(projects, data, facts):

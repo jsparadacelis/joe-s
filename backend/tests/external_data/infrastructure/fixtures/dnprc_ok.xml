@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<consulta_dnp xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://www.catastro.meh.es/">
+<consulta_dnp xmlns="http://www.catastro.meh.es/" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <control>
     <cudnp>1</cudnp>
     <cucons>3</cucons>
@@ -54,6 +54,16 @@
         <ant>1980</ant>
       </debi>
     </bi>
+    <finca>
+      <ldt>CL EJEMPLO 1  MUNICIPIO DE EJEMPLO (PROVINCIA DE EJEMPLO)</ldt>
+      <ltp>Parcela construida sin división horizontal</ltp>
+      <dff>
+        <ss>397</ss>
+      </dff>
+      <infgraf>
+        <igraf>https://example.invalid/mapa</igraf>
+      </infgraf>
+    </finca>
     <lcons>
       <cons>
         <lcd>VIVIENDA</lcd>
@@ -68,6 +78,9 @@
         <dfcons>
           <stl>109</stl>
         </dfcons>
+        <dvcons>
+          <dtip>VIVIENDA UNIFAMILIAR</dtip>
+        </dvcons>
       </cons>
       <cons>
         <lcd>ALMACEN</lcd>
@@ -82,6 +95,9 @@
         <dfcons>
           <stl>187</stl>
         </dfcons>
+        <dvcons>
+          <dtip>ANEJOS DE VIVIENDA Y LOCALES EN ESTRUCTURA</dtip>
+        </dvcons>
       </cons>
       <cons>
         <lcd>OTROS USOS</lcd>
@@ -96,6 +112,9 @@
         <dfcons>
           <stl>12</stl>
         </dfcons>
+        <dvcons>
+          <dtip>ANEJOS DE VIVIENDA Y LOCALES EN ESTRUCTURA</dtip>
+        </dvcons>
       </cons>
     </lcons>
   </bico>

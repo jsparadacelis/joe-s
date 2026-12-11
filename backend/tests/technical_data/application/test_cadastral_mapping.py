@@ -1,9 +1,13 @@
 """From what the Catastro says about a property to values for the catalog."""
 
+import pytest
+
 from backend.app.external_data.domain.cadastral_property import PropertyClass
+from backend.app.external_data.infrastructure.cadastre_parser import parse_property
 from backend.app.technical_data.application.cadastral_mapping import CADASTRE_FIELDS, map_property
 from backend.app.technical_data.domain.catalog import CATALOG, DataGroup, Source
-from backend.tests.external_data.domain.test_cadastral_property import a_property
+from backend.tests.external_data.domain.test_cadastral_property import REFERENCE, a_property
+from backend.tests.external_data.infrastructure.recorded import fixture
 
 
 def test_maps_the_property_to_catalog_values_in_the_format_of_the_screen():
@@ -39,6 +43,35 @@ def test_a_use_is_matched_with_the_options_ignoring_case_and_written_as_the_opti
 
 def test_a_use_outside_the_options_is_not_mapped():
     assert "use" not in map_property(a_property(use="Mixed uses"))
+
+
+@pytest.mark.parametrize(
+    ("catastro", "option"),
+    [
+        ("Obras de urbanización y jardineria, suelos sin edificar", "Suelo sin edificar"),
+        ("Almacén-Estacionamiento", "Almacén y estacionamiento"),
+        ("Almacen-Estacionamiento", "Almacén y estacionamiento"),
+        ("Ocio y Hosteleria", "Ocio y hostelería"),
+        ("SANIDAD Y BENEFICENCIA", "Sanidad y beneficencia"),
+    ],
+)
+def test_the_catastros_own_wording_of_a_use_is_mapped_to_its_option(catastro, option):
+    """E5 · RGB-24: the Catastro writes some uses its own way (an unbuilt plot, above all)."""
+    assert map_property(a_property(use=catastro))["use"] == option
+
+
+def test_the_recorded_unbuilt_plot_maps_its_use_and_plot_area():
+    found = parse_property(REFERENCE, fixture("dnprc_unbuilt_ok.xml"))
+
+    mapped = map_property(found)
+
+    assert mapped["use"] == "Suelo sin edificar"
+    assert mapped["cadastralPlotArea"] == "1420"
+
+
+@pytest.mark.parametrize("use", ["Agrario", "Industrial agrario", "Almacén agrario"])
+def test_agrarian_uses_have_no_option_and_are_not_mapped(use):
+    assert "use" not in map_property(a_property(use=use))
 
 
 def test_what_the_catastro_does_not_give_is_not_mapped():

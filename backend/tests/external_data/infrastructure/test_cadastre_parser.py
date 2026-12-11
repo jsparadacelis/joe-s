@@ -26,7 +26,7 @@ class TestProperty:
         assert result.use == "Residencial"
         assert result.construction_year == 1980
         assert result.built_area_m2 == 308
-        assert result.plot_area_m2 is None
+        assert result.plot_area_m2 == 397  # `finca/dff/ss` of the REST service (E5 · RGB-24)
         assert result.units == (
             BuildingUnit(use="VIVIENDA", floor="00", area_m2=109),
             BuildingUnit(use="ALMACEN", floor="00", area_m2=187),
@@ -34,18 +34,32 @@ class TestProperty:
         )
         assert result.latitude is None and result.longitude is None
 
-    def test_a_rustic_class_and_a_plot_area_are_read(self):
-        xml = (
-            fixture("dnprc_ok.xml")
-            .decode()
-            .replace("<cn>UR</cn>", "<cn>RU</cn>")
-            .replace("</lcons>", "</lcons><lspr><spr><dspr><ssp>250</ssp></dspr></spr></lspr>")
+    def test_an_unbuilt_plot_has_its_use_and_plot_area(self):
+        """E5 · RGB-24: a solar has no units and its surface is only in `finca/dff/ss`."""
+        result = parse_property(REFERENCE, fixture("dnprc_unbuilt_ok.xml"))
+
+        assert result.use == "Obras de urbanización y jardineria, suelos sin edificar"
+        assert result.plot_area_m2 == 1420
+        assert result.built_area_m2 == 0
+        assert result.units == ()
+        assert result.construction_year is None
+
+    def test_without_the_plot_node_the_subplots_give_the_area(self):
+        xml = fixture("dnprc_ok.xml").decode()
+        xml = xml[: xml.index("<finca>")] + xml[xml.index("</finca>") + len("</finca>") :]
+        xml = xml.replace("<cn>UR</cn>", "<cn>RU</cn>").replace(
+            "</lcons>", "</lcons><lspr><spr><dspr><ssp>250</ssp></dspr></spr></lspr>"
         )
 
         result = parse_property(REFERENCE, xml.encode())
 
         assert result.property_class is PropertyClass.RUSTIC
         assert result.plot_area_m2 == 250
+
+    def test_a_non_numeric_plot_surface_is_no_area(self):
+        xml = fixture("dnprc_unbuilt_ok.xml").decode().replace("<ss>1420</ss>", "<ss>n/d</ss>")
+
+        assert parse_property(REFERENCE, xml.encode()).plot_area_m2 is None
 
     def test_optional_fields_may_be_missing(self):
         xml = (
