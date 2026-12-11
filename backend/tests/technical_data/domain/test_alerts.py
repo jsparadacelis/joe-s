@@ -74,6 +74,40 @@ def test_the_area_rule_needs_two_valid_numbers(values):
     assert codes(values) == []
 
 
+AREAS = {"cadastralPlotArea": "100", "polygonPlotArea": "110"}
+
+
+@pytest.mark.parametrize(
+    ("by_hand", "message"),
+    [
+        (
+            frozenset(),
+            "La superficie del Catastro (100 m²) y la del polígono (110 m²) difieren un 10,0 %.",
+        ),
+        (
+            frozenset({"cadastralPlotArea"}),
+            "La superficie catastral introducida a mano (100 m²) y la del polígono (110 m²) "
+            "difieren un 10,0 %.",
+        ),
+        (
+            frozenset({"polygonPlotArea"}),
+            "La superficie del Catastro (100 m²) y la del polígono introducida a mano (110 m²) "
+            "difieren un 10,0 %.",
+        ),
+        (
+            frozenset({"cadastralPlotArea", "polygonPlotArea"}),
+            "La superficie catastral introducida a mano (100 m²) y la del polígono introducida "
+            "a mano (110 m²) difieren un 10,0 %.",
+        ),
+    ],
+)
+def test_the_area_message_names_where_each_surface_comes_from(by_hand, message):
+    """E5 · RGB-28: a surface a person typed in is not «del Catastro»."""
+    (alert,) = evaluate_alerts(AREAS, NO_FACTS, AlertConfig(), by_hand=by_hand)
+
+    assert alert.message == message
+
+
 def test_the_area_threshold_is_configurable():
     values = {"cadastralPlotArea": "100", "polygonPlotArea": "105"}
     assert codes(values) == ["area_mismatch"]

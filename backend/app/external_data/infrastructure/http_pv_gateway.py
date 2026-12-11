@@ -23,12 +23,15 @@ class HttpPvGateway:
     def __init__(
         self, base_url: str = BASE_URL, transport: httpx.BaseTransport | None = None
     ) -> None:
-        self._client = build_client(base_url, transport)
+        # httpx ends a base URL with "/", so an empty path would ask for `.../PVcalc/`, which
+        # PVGIS answers with a 404: the tool name goes in the path instead.
+        directory, _, self._tool = base_url.rpartition("/")
+        self._client = build_client(f"{directory}/", transport)
 
     def fetch(self, location: PvLocation) -> PvYield:
         body = get_body(
             self._client,
-            "",
+            self._tool,
             {
                 "lat": location.latitude,
                 "lon": location.longitude,

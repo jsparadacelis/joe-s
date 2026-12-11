@@ -8,6 +8,7 @@ from backend.app.technical_data.application.edit_datum import EditDatum
 from backend.app.technical_data.application.restore_datum import RestoreDatum
 from backend.app.technical_data.application.verify_all import VerifyAll
 from backend.app.technical_data.application.verify_datum import VerifyDatum
+from backend.app.technical_data.domain.catalog import Source
 from backend.app.technical_data.domain.errors import (
     EmptyDatum,
     InvalidDatumValue,
@@ -192,6 +193,62 @@ class TestRestoreDatum:
 
     def test_an_unknown_datum_is_rejected(self, restore):
         assert isinstance(restore("owner").error, UnknownDatum)
+
+
+def a_slope_sheet(slope_value="12", slope_type="Moderada (10–20 %)", slope_type_value=None):
+    """Queried slope 12 %; `slope_type` is the calculated type, `slope_type_value` a person's."""
+    return a_sheet(
+        a_row("slope", "12", source=Source.CALCULATED, value=slope_value),
+        a_row(
+            "slopeType",
+            slope_type,
+            source=Source.CALCULATED,
+            value=slope_type_value or slope_type,
+            verified=True,
+        ),
+    )
+
+
+class TestSlopeTypeFollowsTheSlope:
+    """E5 · RGB-28: a slope type recalculated because the slope changed is saved and audited."""
+
+    def test_editing_the_slope_saves_and_audits_the_recalculated_type(self, edit, data, audit_log):
+        data.load.return_value = a_slope_sheet()
+
+        result = edit("slope", "5")
+
+        assert result.sheet.get("slopeType").value == "Suave (3–10 %)"
+        assert [d.field_id for d in data.save.call_args.args[1]] == ["slope", "slopeType"]
+        slope_event, type_event = ok_events(audit_log)
+        assert (slope_event.entity_id, slope_event.action) == ("PRY-T-001/slope", "edit")
+        assert (type_event.entity, type_event.entity_id, type_event.action) == (
+            "technical_datum",
+            "PRY-T-001/slopeType",
+            "recalculate",
+        )
+        assert type_event.old_value == {"value": "Moderada (10–20 %)", "verified": True}
+        assert type_event.new_value == {
+            "value": "Suave (3–10 %)",
+            "verified": False,
+            "derived_from": "slope",
+        }
+
+    def test_restoring_the_slope_recalculates_and_audits_the_type(self, restore, data, audit_log):
+        data.load.return_value = a_slope_sheet("5", slope_type="Suave (3–10 %)")
+
+        result = restore("slope")
+
+        assert result.sheet.get("slopeType").value == "Moderada (10–20 %)"
+        assert [e.action for e in ok_events(audit_log)] == ["restore", "recalculate"]
+
+    def test_an_edited_type_is_kept_and_only_the_slope_is_audited(self, edit, data, audit_log):
+        data.load.return_value = a_slope_sheet(slope_type_value="Llana (< 3 %)")
+
+        result = edit("slope", "25")
+
+        assert result.sheet.get("slopeType").value == "Llana (< 3 %)"
+        assert [d.field_id for d in data.save.call_args.args[1]] == ["slope"]
+        assert [e.action for e in ok_events(audit_log)] == ["edit"]
 
 
 class TestVerifyDatum:
