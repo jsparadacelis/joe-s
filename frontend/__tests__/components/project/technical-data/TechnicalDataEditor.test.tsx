@@ -225,7 +225,7 @@ describe("TechnicalDataEditor · query", () => {
     const { container } = await queried();
     const liveRegions = Array.from(container.querySelectorAll("[aria-live]"));
     expect(liveRegions.length).toBeGreaterThan(0);
-    expect(liveRegions.some((el) => /26 sin verificar/.test(el.textContent ?? ""))).toBe(true);
+    expect(liveRegions.some((el) => /19 sin verificar/.test(el.textContent ?? ""))).toBe(true);
   });
 
   it("with `initial` it shows the data without querying", () => {
@@ -311,14 +311,14 @@ describe("TechnicalDataEditor · edit and restore", () => {
 describe("TechnicalDataEditor · verification", () => {
   it("ticking «Verificado» updates the counter; a verified datum cannot be unticked (the API has no un-verify)", async () => {
     const { user } = await queried();
-    expect(screen.getByText("26 sin verificar")).toBeInTheDocument();
+    expect(screen.getByText("19 sin verificar")).toBeInTheDocument();
     await user.click(checkbox("Dirección"));
     expect(checkbox("Dirección")).toBeChecked();
-    expect(screen.getByText("25 sin verificar")).toBeInTheDocument();
+    expect(screen.getByText("18 sin verificar")).toBeInTheDocument();
     expect(checkbox("Dirección")).toBeDisabled();
     await user.click(checkbox("Dirección"));
     expect(checkbox("Dirección")).toBeChecked();
-    expect(screen.getByText("25 sin verificar")).toBeInTheDocument();
+    expect(screen.getByText("18 sin verificar")).toBeInTheDocument();
   });
 
   it("verifying all 26 one by one shows «Todo verificado»", async () => {
@@ -343,7 +343,7 @@ describe("TechnicalDataEditor · verification", () => {
     await typeInto(user, "Municipio", "OTRO");
     expect(checkbox("Municipio")).not.toBeChecked();
     expect(checkbox("Municipio")).toBeEnabled();
-    expect(screen.getByText("26 sin verificar")).toBeInTheDocument();
+    expect(screen.getByText("19 sin verificar")).toBeInTheDocument();
   });
 
   it("with `initial` already verified it shows «Todo verificado»", () => {
@@ -519,7 +519,7 @@ describe.each(["read-only", "preview"] as const)("TechnicalDataEditor · %s mode
       expect(todo).toBeDisabled();
       await user.click(todo);
     }
-    expect(screen.getByText("26 sin verificar")).toBeInTheDocument();
+    expect(screen.getByText("19 sin verificar")).toBeInTheDocument();
   });
 
   it("cannot be queried without data: button disabled and `query` is not called", async () => {
@@ -612,6 +612,6 @@ describe("TechnicalDataEditor · accessibility", () => {
     expect(checkbox("Dirección")).toHaveFocus();
     await user.keyboard(" ");
     expect(checkbox("Dirección")).toBeChecked();
-    expect(screen.getByText("25 sin verificar")).toBeInTheDocument();
+    expect(screen.getByText("18 sin verificar")).toBeInTheDocument();
   });
 });

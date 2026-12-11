@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { StatusChip } from "@/components/ui/StatusChip";
-import { isEdited, type TechnicalDatum, type DatumDefinition } from "@/lib/technical-data";
+import { isEdited, isEstimate, originLabel, type TechnicalDatum, type DatumDefinition } from "@/lib/technical-data";
 
 export type DatumRowProps = {
   definition: DatumDefinition;
@@ -20,15 +20,22 @@ export type DatumRowProps = {
   onEditStart: (id: string) => void;
 };
 
+const ESTIMATE_NOTE = "Estimación con una malla de unos 90 m; puede no reflejar parcelas pequeñas.";
+
 const CONTROL =
   "w-full rounded-base border bg-surface px-2.5 py-1.5 text-s text-ink tabular-nums disabled:bg-surface-2 disabled:text-muted";
 
 function DatumRowBase({ definition, datum, disabled, saving, error, onValueChange, onVerify, onRestore, onEditStart }: DatumRowProps) {
-  const { id, label, origin, unit, type, options } = definition;
+  const { id, label, unit, type, options } = definition;
   const edited = isEdited(datum);
+  // RGB-28: the datum's real source (a value typed in by hand is «Manual»), not only the catalog's.
+  const origin = originLabel(definition, datum);
+  // RGB-26: the automatic slope comes from a coarse grid; say so.
+  const estimate = isEstimate(definition, datum);
   const controlId = `datum-${id}`;
   const originId = `datum-${id}-origin`;
   const errorId = `datum-${id}-error`;
+  const estimateId = `datum-${id}-estimate`;
   const border = error ? "border-bad" : datum.verified ? "border-ok" : edited ? "border-warn" : "border-hair";
   const locked = disabled || saving;
 
@@ -67,7 +74,7 @@ function DatumRowBase({ definition, datum, disabled, saving, error, onValueChang
     else void save(draft);
   }
 
-  const describedBy = error ? `${originId} ${errorId}` : originId;
+  const describedBy = [originId, estimate ? estimateId : null, error ? errorId : null].filter(Boolean).join(" ");
   const invalid = error ? true : undefined;
 
   return (
@@ -75,7 +82,7 @@ function DatumRowBase({ definition, datum, disabled, saving, error, onValueChang
       <div className="flex flex-col gap-0.5 text-s">
         <label htmlFor={controlId}>{label}</label>
         <span id={originId} className="text-xs text-muted">
-          {origin}
+          {estimate ? `${origin} · estimación` : origin}
         </span>
       </div>
 
@@ -145,6 +152,12 @@ function DatumRowBase({ definition, datum, disabled, saving, error, onValueChang
           Verificado<span className="sr-only"> {label}</span>
         </label>
       </div>
+
+      {estimate ? (
+        <p id={estimateId} className="col-span-2 col-start-2 text-xs text-muted">
+          {ESTIMATE_NOTE}
+        </p>
+      ) : null}
 
       {error ? (
         <p id={errorId} role="alert" className="col-span-2 col-start-2 text-xs text-bad">

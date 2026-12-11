@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { Panel } from "@/components/ui/Panel";
 import { ApiError } from "@/lib/api";
-import { validateCadastralReference } from "@/lib/cadastral-reference";
+import { normalizeCadastralReference, sameCadastralReference, validateCadastralReference } from "@/lib/cadastral-reference";
 import type { Alert } from "@/lib/alerts-api";
 import { calculateCapacity } from "@/lib/capacity";
 import type { CapacityAnswer } from "@/lib/capacity-api";
@@ -14,8 +14,10 @@ import {
   DEFINITIONS,
   DATA_GROUPS,
   countEdited,
+  countEmpty,
   countPending,
   hasTechnicalData,
+  unfilledAfterQuery,
   type TechnicalDatum,
   type TechnicalData,
 } from "@/lib/technical-data";
@@ -24,6 +26,7 @@ import type { PhaseMode } from "@/lib/phases";
 import { AlertsPanel } from "./AlertsPanel";
 import { CapacityPanel } from "./CapacityPanel";
 import { GroupPanel } from "./GroupPanel";
+import { useTechnicalDataChanged } from "./TechnicalDataSync";
 import { VerificationSummary } from "./VerificationSummary";
 
 export type TechnicalDataEditorProps = {
@@ -33,6 +36,8 @@ export type TechnicalDataEditorProps = {
   /** `undefined`: the editor loads the sheet from the API; `null` or data: used as given, nothing is loaded. */
   initial?: TechnicalData | null;
   mode: PhaseMode;
+  /** Cadastral reference of the project sheet; when given, a different reference in use is pointed out (not blocked). */
+  sheetReference?: string;
   /** By default, the API of the project (the sample one for the fictitious projects). */
   api?: TechnicalDataApi;
 };
@@ -44,6 +49,11 @@ const FAILURE_NOTICE = "No se pudo consultar. Puedes introducir los datos manual
 const SAVE_FAILURE = "No se pudo guardar. Inténtalo de nuevo.";
 const NO_AUTHORITY_OR_PHASE = new Set([403, 409]);
 const LABELS = new Map(DEFINITIONS.map((d) => [d.id, d.label]));
+const DESCRIPTIONS: Record<PhaseMode, string> = {
+  edit: "Todos editables. Un dato cambiado conserva su valor de origen, y cada dato se puede marcar como verificado.",
+  "read-only": "Solo lectura: la fase está cerrada o no tienes permiso para cambiarlos. Un dato cambiado conserva su valor de origen.",
+  preview: "Vista previa: se podrán editar cuando el proyecto llegue a esta fase.",
+};
 
 function readableDate(iso: string): string {
   const [a, m, d] = iso.split("-").map(Number);
@@ -71,7 +81,7 @@ function giveFocusBack(ref: { current: HTMLButtonElement | null }) {
 
 const replaceDatum = (data: TechnicalDatum[], datum: TechnicalDatum) => data.map((d) => (d.id === datum.id ? datum : d));
 
-export function TechnicalDataEditor({ projectCode, cadastralReference, initial, mode, api }: TechnicalDataEditorProps) {
+export function TechnicalDataEditor({ projectCode, cadastralReference, initial, mode, sheetReference = "", api }: TechnicalDataEditorProps) {
   const referenceId = useId();
   const client = useMemo(() => api ?? technicalDataApiFor(projectCode), [api, projectCode]);
   const [needsLoad] = useState(initial === undefined);
@@ -81,6 +91,8 @@ export function TechnicalDataEditor({ projectCode, cadastralReference, initial, 
   const [reference, setReference] = useState(cadastralReference || initial?.cadastralReference || "");
   const [data, setData] = useState<TechnicalDatum[] | null>(initial && hasTechnicalData(initial) ? initial.data : null);
   const [queriedOn, setQueriedOn] = useState<string | null>(initial?.queriedOn ?? null);
+  // Reference of the last saved query (it may not be the one in the field).
+  const [queriedReference, setQueriedReference] = useState(initial?.cadastralReference ?? "");
 
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
@@ -100,6 +112,7 @@ export function TechnicalDataEditor({ projectCode, cadastralReference, initial, 
   const noticeRef = useRef<HTMLDivElement>(null);
   const queryButtonRef = useRef<HTMLButtonElement>(null);
   const markAllRef = useRef<HTMLButtonElement>(null);
+  const technicalDataChanged = useTechnicalDataChanged();
 
   const editable = mode === "edit" && !locked;
   const busy = saving.size > 0 || querying || verifyingAll;
@@ -113,6 +126,7 @@ export function TechnicalDataEditor({ projectCode, cadastralReference, initial, 
         if (cancelled) return;
         setData(hasTechnicalData(sheet) ? sheet.data : null);
         setQueriedOn(sheet.queriedOn);
+        setQueriedReference(sheet.cadastralReference);
         setReference((current) => current || sheet.cadastralReference);
         setLoading(false);
       })
@@ -163,7 +177,11 @@ export function TechnicalDataEditor({ projectCode, cadastralReference, initial, 
     };
   }, [hasData, sample, serverVersion, client, projectCode]);
 
-  const reloadServerData = useCallback(() => setServerVersion((n) => n + 1), []);
+  // After every change the server accepted: alerts and capacity are read again, and the brief is told.
+  const reloadServerData = useCallback(() => {
+    setServerVersion((n) => n + 1);
+    technicalDataChanged();
+  }, [technicalDataChanged]);
 
   // A new general error takes the focus so it is announced and reachable.
   useEffect(() => {
@@ -252,6 +270,7 @@ export function TechnicalDataEditor({ projectCode, cadastralReference, initial, 
       const result = await client.refresh(projectCode, checked.value);
       setData(result.data);
       setQueriedOn(result.queriedOn);
+      setQueriedReference(result.cadastralReference);
       setUnmapped(result.unmapped);
       setUnavailable(result.unavailable ?? []);
       reloadServerData();
@@ -300,13 +319,23 @@ export function TechnicalDataEditor({ projectCode, cadastralReference, initial, 
     );
   }
 
-  const unmappedLabels = unmapped.map((id) => LABELS.get(id) ?? id);
+  // Derived from the data (not only from the last answer) so it is still there after a reload.
+  const unfilled =
+    data && queriedOn && editable
+      ? [...new Set([...unfilledAfterQuery(data), ...unmapped.filter((id) => byId?.get(id)?.value === "")])]
+      : [];
+  const unmappedLabels = unfilled.map((id) => LABELS.get(id) ?? id);
+  const sheetRef = normalizeCadastralReference(sheetReference);
+  // Only a complete reference is compared: half-typed ones would flash the notice at every key.
+  const fieldDiffers = sheetRef !== "" && validateCadastralReference(reference).valid && !sameCadastralReference(reference, sheetRef);
+  const queryDiffers =
+    sheetRef !== "" && data !== null && queriedOn !== null && queriedReference !== "" && !sameCadastralReference(queriedReference, sheetRef);
   const unavailableLabels = unavailable.map((id) => SOURCE_LABELS[id] ?? id);
 
   return (
     <Panel
       title="Datos técnicos del inmueble"
-      description="Todos editables. Un dato cambiado conserva su valor de origen, y cada dato se puede marcar como verificado."
+      description={DESCRIPTIONS[locked ? "read-only" : mode]}
     >
       <div className="flex flex-wrap items-end gap-2">
         <div className="flex min-w-56 flex-1 flex-col gap-1.5">
@@ -335,6 +364,12 @@ export function TechnicalDataEditor({ projectCode, cadastralReference, initial, 
 
       <div aria-live="polite" className="flex flex-col gap-2">
         {notice?.kind === "reference" ? <Notice tone="warn">{notice.message}</Notice> : null}
+        {fieldDiffers ? (
+          <Notice tone="warn">{`La referencia consultada no coincide con la de la ficha: ${sheetRef}.`}</Notice>
+        ) : null}
+        {queryDiffers && !fieldDiffers ? (
+          <Notice tone="warn">{`Los datos se consultaron con la referencia ${normalizeCadastralReference(queriedReference)}, que no coincide con la de la ficha: ${sheetRef}.`}</Notice>
+        ) : null}
         {notice?.kind === "error" ? (
           <Notice tone="bad" ref={noticeRef} tabIndex={-1}>
             <span className="flex flex-wrap items-center gap-3">
@@ -368,6 +403,7 @@ export function TechnicalDataEditor({ projectCode, cadastralReference, initial, 
         <>
           <VerificationSummary
             pending={countPending(data)}
+            empty={countEmpty(data)}
             edited={countEdited(data)}
             disabled={!editable || busy}
             verifying={verifyingAll}

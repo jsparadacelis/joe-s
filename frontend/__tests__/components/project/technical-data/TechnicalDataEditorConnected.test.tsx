@@ -44,6 +44,11 @@ const FILLED = sheet({
   builtArea: { value: "100", original: "100" },
 });
 
+/** Every automatic (non-planning) datum with a value, so no «No se pudieron rellenar» is derived. */
+const AUTO_FILLED = sheet(
+  Object.fromEntries(DEFINITIONS.filter((d) => d.group !== "planning").map((d) => [d.id, { value: d.options?.[0] ?? "1", original: d.options?.[0] ?? "1" }])),
+);
+
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const control = (label: string) => screen.getByLabelText(new RegExp(`^${escapeRegex(label)}`));
 function rowOf(label: string): HTMLElement {
@@ -306,7 +311,8 @@ describe("restore and verify", () => {
     expect(api.verify).toHaveBeenCalledWith(CODE, "municipality");
     await waitFor(() => expect(checkbox("Municipio")).toBeChecked());
     expect(checkbox("Municipio")).toBeDisabled();
-    expect(screen.getByText("25 sin verificar")).toBeInTheDocument();
+    // E5: empty data are not pending verification; FILLED has 4 data with a value.
+    expect(screen.getByText("3 sin verificar")).toBeInTheDocument();
   });
 
   it("the checkbox is not ticked until the server answers", async () => {
@@ -331,11 +337,12 @@ describe("restore and verify", () => {
     expect(api.verifyAll).toHaveBeenCalledWith(CODE);
     expect(screen.getByRole("button", { name: "Verificando…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Volver a consultar" })).toBeDisabled();
-    // the server verifies everything but the buildability: that is what must be painted
-    d.resolve({ ...FILLED, data: FILLED.data.map((x) => ({ ...x, verified: x.id !== "buildability" })) });
+    // the server verifies everything but the built area: that is what must be painted (E5: a datum with a value,
+    // since an empty one is no longer counted as pending verification)
+    d.resolve({ ...FILLED, data: FILLED.data.map((x) => ({ ...x, verified: x.id !== "builtArea" })) });
     await waitFor(() => expect(screen.queryByRole("button", { name: "Verificando…" })).not.toBeInTheDocument());
     expect(checkbox("Dirección")).toBeChecked();
-    expect(checkbox("Edificabilidad")).not.toBeChecked();
+    expect(checkbox("Superficie construida")).not.toBeChecked();
     expect(screen.getByText("1 sin verificar")).toBeInTheDocument();
   });
 });
@@ -392,10 +399,13 @@ describe("query (refresh from the Catastro)", () => {
     expect(api.refresh).not.toHaveBeenCalled();
   });
 
-  it("warns of the data the Catastro could not map, by label, and the warning disappears on the next query", async () => {
-    const api = fakeTechnicalDataApi({ initial: FILLED });
-    api.refresh.mockResolvedValueOnce({ ...FILLED, unmapped: ["use", "year"] }).mockResolvedValueOnce({ ...FILLED, unmapped: [] });
-    const { user } = mount({ api });
+  // E5: the warning is derived from the data (automatic data still empty after a query) so it survives a reload; the
+  // server's `unmapped` ids are still listed while empty. These tests now use sheets whose automatic data are filled.
+  it("warns of the data the Catastro could not map, by label, and the warning disappears once a query fills them", async () => {
+    const api = fakeTechnicalDataApi({ initial: AUTO_FILLED });
+    const missing = { ...AUTO_FILLED, data: AUTO_FILLED.data.map((x) => (x.id === "use" || x.id === "year" ? { ...x, value: "", original: "" } : x)) };
+    api.refresh.mockResolvedValueOnce({ ...missing, unmapped: ["use", "year"] }).mockResolvedValueOnce({ ...AUTO_FILLED, unmapped: [] });
+    const { user } = mount({ api, initial: AUTO_FILLED });
     await user.click(screen.getByRole("button", { name: "Volver a consultar" }));
     const warning = await screen.findByText(/No se pudieron rellenar/);
     expect(warning).toHaveTextContent(/Uso catastral/);
@@ -405,9 +415,9 @@ describe("query (refresh from the Catastro)", () => {
   });
 
   it("with nothing unmapped there is no warning", async () => {
-    const api = fakeTechnicalDataApi({ initial: FILLED });
-    api.refresh.mockResolvedValue({ ...FILLED, unmapped: [] });
-    const { user } = mount({ api });
+    const api = fakeTechnicalDataApi({ initial: AUTO_FILLED });
+    api.refresh.mockResolvedValue({ ...AUTO_FILLED, unmapped: [] });
+    const { user } = mount({ api, initial: AUTO_FILLED });
     await user.click(screen.getByRole("button", { name: "Volver a consultar" }));
     await waitFor(() => expect(api.refresh).toHaveBeenCalled());
     expect(screen.queryByText(/No se pudieron rellenar/)).not.toBeInTheDocument();
