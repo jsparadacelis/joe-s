@@ -35,3 +35,60 @@ Decisión a revisar: si al cambiar Recorte/Lado el campo tiene una referencia no
 | `npx next build --webpack` | OK |
 
 Pantallazos: pendientes del Tester (`docs/plans/RGB-52/screenshots/e6-*`).
+
+## Tester
+
+Veredicto: **sin bloqueantes**. Los 7 puntos se comportan como dice el plan en el build real. Quedan tres hallazgos de gravedad baja y varios informativos (abajo). No se tocó código de producción ni tests.
+
+### Montaje
+
+- `NEXT_PUBLIC_API_URL=http://localhost:8061 NEXT_PUBLIC_AUTH_MODE=dev npx next build --webpack` y `npx next start -p 3061` (Turbopack sigue fallando por el `node_modules` enlazado).
+- API simulada en 8061 (script en el scratchpad, fuera del repo): sirve un proyecto ficticio `PRY-2026-901` en fase 3 sin ficha y responde `/api/cadastre/{ref}/relief` con el **caso de uso real** `GetRelief` y los gateways HTTP reales (`HttpPlotGateway`, `HttpReliefGateway`) sobre `httpx.MockTransport`, así que se ejercitan el plan de ventana, los parsers y `to_dict` reales. El WFS devuelve `wfs_parcel_ok.xml` escalado o girado según la referencia ficticia: `1234567DG3413S0001AB` es la fixture tal cual, `7654321AB1234C0001XY` es la parcela al 60 % y girada, y `9999999ZZ9999Z0001AB` es la parcela ×10, cortada por la ventana. Cualquier otra referencia devuelve `wfs_parcel_not_found.xml`. El WCS muestrea `wcs_arcgrid_ok.asc` en el centro de cada celda pedida; para la ventana de la fixture devuelve exactamente sus valores. La caché es nula. Nunca hubo red hacia Catastro, IGN ni IDEE.
+- Chromium (Playwright, Python) con WebGL por software (SwiftShader). `page.route` registra cada petición a `/api/cadastre/**` y la deja pasar. Los errores (503 `cadastre_unavailable` y `relief_unavailable`, 404, 422, 502 con cuerpo raro) y los retrasos se encolan en la API simulada; el fallo de red se fuerza con `route.abort()`. `axe-core` se inyecta en la página.
+- Resultado: **156 comprobaciones, 0 fallos** (78 en claro y 78 en oscuro).
+
+### Qué se probó, por punto
+
+1. **Referencia escrita frente a dibujada.**
+   - Escribir otra referencia válida sin pulsar nada: aparece al momento el aviso «El relieve mostrado es de 1234567DG3413S0001AB…» (`role=status`, en la región viva, sin robar el foco) y el lienzo sigue etiquetado con la referencia dibujada.
+   - Cambiar Recorte pide `7654321AB1234C0001XY/relief?margin=50&max_side=200`, es decir, la escrita. El aviso desaparece y el lienzo pasa a la nueva referencia.
+   - La misma referencia en minúsculas y con espacios no muestra aviso. Al cambiar Lado se consulta normalizada (`…max_side=300`) y el campo queda normalizado.
+   - La exageración no hace ninguna petición.
+   - Con el teclado (Tab hasta Recorte y flecha abajo) también se consulta la referencia escrita, y el foco se queda en el select.
+2. **Referencia no válida y cambio de Recorte o Lado.** Con 14 caracteres, o con un guion, no sale ninguna petición. Aparece el error local junto al campo (`aria-invalid`, `aria-describedby=relief-reference-error`) además del aviso de referencia anterior. Al corregir el campo y volver a cambiar Lado, se consulta con los controles actuales y los avisos desaparecen.
+3. **Error al reconsultar.** Con relieve en pantalla se cambió Recorte forzando, por turnos, 503 Catastro, 503 relieve, 404, 422, 502 y fallo de red.
+   - En los seis casos se retira el terreno (no queda lienzo ni lecturas), no queda «Relieve cargado.» y aparece el mensaje que toca. 404 y 422 aparecen junto al campo.
+   - «Ver relieve» vuelve a funcionar después.
+   - Carreras: un error lento obsoleto no retira el relieve vigente, y un éxito lento obsoleto no vuelve a dibujar tras el último error. Las dos se descartan bien.
+4. **Ventana limitada con la parcela entera.** `1234567DG3413S0001AB` con margen 100 y lado 200 da `clipped=true` y `parcel_clipped=false`. Solo sale «La vista se ha limitado al lado máximo: la parcela cabe entera…», ni «Parcela mayor» ni «El borde se corta», y las etiquetas son las de la parcela entera.
+5. **503 del Catastro.** Sale «No se pudo consultar el Catastro. Inténtalo de nuevo más tarde.» y en ningún caso aparece «a mano» en el visor. `relief_unavailable` conserva el texto del servidor.
+6. **Media celda.** Con la ventana de la fixture, el visor muestra 30,9–40,9 m, 10,0 m y 23,7 %. Un cálculo aparte con la misma respuesta (port de `calculateReadings` a Python) da 31,0–40,6 m / 9,6 m / 22,5 % sin `cellCentered` y 30,9–40,9 m / 10,0 m / 23,7 % con él. La corrección está activa en el build, en las lecturas y en la malla, porque las dos usan `heightAt`.
+7. **Anuncio.** La región viva pasa por «Cargando relieve…» y luego «Relieve cargado.» en cada reconsulta. El texto es `sr-only` (1 × 1 px).
+- **axe** (wcag2a, wcag2aa y wcag21aa) en los estados de aviso de referencia anterior, error tras reconsultar, ventana limitada y parcela cortada: 0 violaciones en claro y en oscuro.
+- `npm run lint`: 0 errores (los 2 avisos de siempre en `__tests__/lib/auth.test.ts`). `npm run typecheck`: OK. `npm test`: 153 suites y 3402 tests en verde.
+- Consola: solo los «Failed to load resource» de los errores forzados y los 404 de `/api/me`, `/api/notices` y `/api/to-promote`, que la API simulada no implementa (el shell los tolera).
+
+### Hallazgos
+
+1. **Baja. Referencia no válida y cambio de recorte: controles y dibujo muestran ventanas distintas.**
+   - Reproducción: con un relieve dibujado (Recorte 50, Lado 300), escribe 14 caracteres y pasa Recorte a «Parcela + 10 m».
+   - Resultado: el select dice 10 m, pero el dibujo y la lectura «Vista» (154 × 137 m) siguen siendo de la ventana anterior, y el aviso solo nombra la referencia.
+   - Ya lo señaló el Desarrollador como decisión a revisar. Pantallazo `e6-referencia-invalida-recorte-*`.
+2. **Baja. Tras un error, cambiar Recorte o Lado ya no reintenta.**
+   - Al retirar el relieve en el `catch`, `changeViewWindow` sale por `if (!relief) return`. Medido: 0 peticiones al cambiar Lado tras el 503.
+   - El mensaje dice «Inténtalo de nuevo más tarde» y quien reintente cambiando el recorte no ve que pase nada. Solo «Ver relieve» reintenta.
+   - Es coherente con el plan, pero no se dice en pantalla.
+3. **Baja. Con la parcela cortada, «Pendiente media» también es de la parte visible y la etiqueta no lo dice.** Las nuevas etiquetas solo cubren Altitud y Desnivel (como pide el plan); la pendiente sale de las mismas muestras dentro del perímetro recortado. Pantallazo `e6-parte-visible-*`.
+4. **Info. El punto 6 cambia los valores de la pendiente y del desnivel.** Con los mismos datos, la pendiente pasa de 22,5 % a 23,7 % y el desnivel de 9,6 m a 10,0 m. El plan dice que «la inclinación y la pendiente no cambian»: es cierto del cálculo, no del resultado. Además, la media celda exterior queda plana (acotada al centro), así que a menos de 2,5 m del borde de la ventana el gradiente sale reducido. Solo afecta a parcelas cortadas.
+5. **Info.** No se verificó el anillo de foco del lienzo: con el foco puesto por script, `outline` vale `none`. Es heredado de RGB-34 y queda fuera de este encargo.
+6. **Info.** En los pantallazos de página completa la barra lateral fija no llega al pie; es un artefacto de la captura, no de la interfaz.
+
+### Pantallazos
+
+En [`screenshots/`](screenshots/), a 1280 px, página completa, con WebGL real por software y datos ficticios:
+
+- `e6-referencia-distinta-{claro,oscuro}.png`: otra referencia escrita y aviso del relieve mostrado.
+- `e6-referencia-invalida-recorte-{claro,oscuro}.png`: 14 caracteres y Recorte cambiado; error local, aviso y dibujo anterior (hallazgo 1).
+- `e6-error-reconsulta-{claro,oscuro}.png`: 503 del Catastro al reconsultar; terreno retirado y mensaje propio.
+- `e6-ventana-margen-{claro,oscuro}.png`: ventana limitada por el margen con la parcela entera.
+- `e6-parte-visible-{claro,oscuro}.png`: parcela cortada; «Altitud en la parte visible» y «Desnivel de la parte visible».
