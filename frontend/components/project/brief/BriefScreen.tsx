@@ -40,7 +40,10 @@ export function BriefScreen({ brief: initial, save, promote, reload }: BriefScre
   const technicalDataVersion = useTechnicalDataVersion();
   const code = brief.code;
   const reloadRef = useRef(reload);
-  reloadRef.current = reload;
+  // Keep the latest fetcher without re-running the effect below (the version is what triggers the reload).
+  useEffect(() => {
+    reloadRef.current = reload;
+  }, [reload]);
   useEffect(() => {
     if (technicalDataVersion === 0 || frozen) return;
     let cancelled = false;
