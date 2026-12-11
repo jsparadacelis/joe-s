@@ -6,6 +6,8 @@ import { isEdited, isEstimate, originLabel, type TechnicalDatum, type DatumDefin
 export type DatumRowProps = {
   definition: DatumDefinition;
   datum: TechnicalDatum;
+  /** Current slope, for the slope type's estimate note (RGB-28). */
+  slope?: TechnicalDatum;
   /** The whole screen (or the whole row) cannot be changed. */
   disabled: boolean;
   /** A request for this datum is pending. */
@@ -25,13 +27,13 @@ const ESTIMATE_NOTE = "Estimación con una malla de unos 90 m; puede no reflejar
 const CONTROL =
   "w-full rounded-base border bg-surface px-2.5 py-1.5 text-s text-ink tabular-nums disabled:bg-surface-2 disabled:text-muted";
 
-function DatumRowBase({ definition, datum, disabled, saving, error, onValueChange, onVerify, onRestore, onEditStart }: DatumRowProps) {
+function DatumRowBase({ definition, datum, slope, disabled, saving, error, onValueChange, onVerify, onRestore, onEditStart }: DatumRowProps) {
   const { id, label, unit, type, options } = definition;
   const edited = isEdited(datum);
   // RGB-28: the datum's real source (a value typed in by hand is «Manual»), not only the catalog's.
   const origin = originLabel(definition, datum);
   // RGB-26: the automatic slope comes from a coarse grid; say so.
-  const estimate = isEstimate(definition, datum);
+  const estimate = isEstimate(definition, datum, slope);
   const controlId = `datum-${id}`;
   const originId = `datum-${id}-origin`;
   const errorId = `datum-${id}-error`;

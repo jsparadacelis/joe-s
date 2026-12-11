@@ -198,15 +198,27 @@ export function TechnicalDataEditor({ projectCode, cadastralReference, initial, 
     }
   }, []);
 
+  /** After the slope changes the server derives its type: read the sheet again and paint only that datum. */
+  const syncDerivedSlopeType = useCallback(async () => {
+    try {
+      const sheet = await client.load(projectCode);
+      const slopeType = sheet.data.find((d) => d.id === "slopeType");
+      if (slopeType) setData((prev) => (prev ? replaceDatum(prev, slopeType) : prev));
+    } catch {
+      // The slope is already saved; the derived type will show on the next load.
+    }
+  }, [client, projectCode]);
+
   /** Runs a request about one datum and paints the datum the server returns. */
   const runDatum = useCallback(
-    async (id: string, operation: () => Promise<TechnicalDatum>): Promise<boolean> => {
+    async (id: string, operation: () => Promise<TechnicalDatum>, reloadSlopeType = false): Promise<boolean> => {
       setNotice(null);
       setRowErrors((prev) => withoutKey(prev, id));
       setSaving((prev) => new Set(prev).add(id));
       try {
         const datum = await operation();
         setData((prev) => (prev ? replaceDatum(prev, datum) : prev));
+        if (reloadSlopeType && id === "slope") await syncDerivedSlopeType();
         reloadServerData();
         return true;
       } catch (error) {
@@ -224,15 +236,18 @@ export function TechnicalDataEditor({ projectCode, cadastralReference, initial, 
         });
       }
     },
-    [failGeneral, reloadServerData],
+    [failGeneral, reloadServerData, syncDerivedSlopeType],
   );
 
   const onValueChange = useCallback(
-    (id: string, value: string) => runDatum(id, () => client.edit(projectCode, id, value)),
+    (id: string, value: string) => runDatum(id, () => client.edit(projectCode, id, value), true),
     [runDatum, client, projectCode],
   );
   const onVerify = useCallback((id: string) => void runDatum(id, () => client.verify(projectCode, id)), [runDatum, client, projectCode]);
-  const onRestore = useCallback((id: string) => void runDatum(id, () => client.restore(projectCode, id)), [runDatum, client, projectCode]);
+  const onRestore = useCallback(
+    (id: string) => void runDatum(id, () => client.restore(projectCode, id), true),
+    [runDatum, client, projectCode],
+  );
   const onEditStart = useCallback((id: string) => {
     setRowErrors((prev) => withoutKey(prev, id));
   }, []);

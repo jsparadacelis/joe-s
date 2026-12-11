@@ -7,7 +7,7 @@
 import { calculateCapacity } from "@/lib/capacity";
 import type { Alert } from "@/lib/alerts-api";
 import type { CapacityAnswer } from "@/lib/capacity-api";
-import { DEFINITIONS, requery, type TechnicalData, type TechnicalDatum } from "@/lib/technical-data";
+import { DEFINITIONS, requery, withDerivedSlopeType, type TechnicalData, type TechnicalDatum } from "@/lib/technical-data";
 import type { TechnicalDataApi } from "@/lib/technical-data-api";
 
 type Mocked = { [K in keyof TechnicalDataApi]: jest.Mock<ReturnType<TechnicalDataApi[K]>, Parameters<TechnicalDataApi[K]>> } & {
@@ -34,7 +34,10 @@ export function fakeTechnicalDataApi(
   const sheet = (): TechnicalData => current ?? { cadastralReference: "", queriedOn: null, data: emptyCatalog() };
   const change = (id: string, fn: (d: TechnicalDatum) => TechnicalDatum): TechnicalDatum => {
     const base = sheet();
-    const data = base.data.map((d) => (d.id === id ? withEdited(fn(d)) : d));
+    const previousSlope = base.data.find((d) => d.id === "slope")?.value;
+    let data = base.data.map((d) => (d.id === id ? withEdited(fn(d)) : d));
+    // RGB-28: the server derives the slope type again when the slope value changes.
+    if (id === "slope" && data.find((d) => d.id === "slope")?.value !== previousSlope) data = withDerivedSlopeType(data);
     current = { ...base, data };
     return data.find((d) => d.id === id)!;
   };

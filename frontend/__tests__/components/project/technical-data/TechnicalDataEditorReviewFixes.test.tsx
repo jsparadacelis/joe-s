@@ -2,6 +2,9 @@
  * E5 · fixes from the 2026-12-03 audit on `<TechnicalDataEditor>` (RGB-26, RGB-28, RGB-32, RGB-51):
  *  - the row shows the datum's real source (a manual datum on a Catastro field says «Manual»);
  *  - an automatic slope says «Calculado · estimación» with the grid explanation in its description;
+ *  - the slope type only says «estimación» while the current slope is also an estimate (RGB-28);
+ *  - after editing or restoring the slope, the editor asks for the sheet again and shows the derived
+ *    slope type without touching the rest of the data or a draft in another row (RGB-28);
  *  - new prop `sheetReference`: a non-blocking notice when the reference in the field, or the one of the last saved
  *    query, differs from the sheet's (normalized comparison);
  *  - «No se pudieron rellenar» is derived from the loaded data, so it survives a reload (edit mode only);
@@ -9,7 +12,7 @@
  *  - the panel description follows the mode (edit, read-only, preview);
  *  - every change the server accepts notifies `TechnicalDataSync` (the brief panel listens).
  */
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TechnicalDataEditor } from "@/components/project/technical-data/TechnicalDataEditor";
 import { TechnicalDataSync, useTechnicalDataVersion } from "@/components/project/technical-data/TechnicalDataSync";
@@ -87,6 +90,98 @@ describe("slope estimate (RGB-26)", () => {
     await loaded();
     expect(within(rowOf("Pendiente")).queryByText("Calculado · estimación")).not.toBeInTheDocument();
     expect(control("Pendiente")).not.toHaveAccessibleDescription(/malla/);
+  });
+
+  it("the slope type is an estimate while the current slope is too", async () => {
+    mount({}, sheet({ slope: { value: "4", original: "4" }, slopeType: { value: "Suave (3–10 %)", original: "Suave (3–10 %)" } }));
+    await loaded();
+    expect(within(rowOf("Tipo de pendiente")).getByText("Calculado · estimación")).toBeInTheDocument();
+  });
+
+  it("a slope type next to a slope edited by hand is not an estimate", async () => {
+    mount(
+      {},
+      sheet({
+        slope: { value: "15", original: "4", edited: true },
+        slopeType: { value: "Moderada (10–20 %)", original: "Moderada (10–20 %)" },
+      }),
+    );
+    await loaded();
+    expect(within(rowOf("Tipo de pendiente")).queryByText("Calculado · estimación")).not.toBeInTheDocument();
+  });
+});
+
+describe("slope type follows the slope (RGB-28)", () => {
+  const SLOPE_SHEET = sheet({
+    municipality: { value: "MUNI TEST", original: "MUNI TEST" },
+    slope: { value: "2", original: "2" },
+    slopeType: { value: "Llana (< 3 %)", original: "Llana (< 3 %)" },
+  });
+  const EDITED_SLOPE = sheet({
+    municipality: { value: "MUNI TEST", original: "MUNI TEST" },
+    slope: { value: "15", original: "2", edited: true },
+    slopeType: { value: "Moderada (10–20 %)", original: "Moderada (10–20 %)" },
+  });
+
+  async function setSlope(user: ReturnType<typeof mount>["user"], value: string) {
+    const slope = control("Pendiente");
+    await user.clear(slope);
+    await user.type(slope, value);
+    await user.tab();
+  }
+
+  it("after editing the slope it asks for the sheet again and shows the derived type", async () => {
+    const { user, api } = mount({}, SLOPE_SHEET);
+    await loaded();
+    expect(control("Tipo de pendiente")).toHaveValue("Llana (< 3 %)");
+
+    await setSlope(user, "15");
+
+    await waitFor(() => expect(control("Tipo de pendiente")).toHaveValue("Moderada (10–20 %)"));
+    expect(api.load).toHaveBeenCalledWith(CODE);
+  });
+
+  it("after restoring the slope it shows the type derived from the original value", async () => {
+    const { user, api } = mount({}, EDITED_SLOPE);
+    await loaded();
+    await user.click(within(rowOf("Pendiente")).getByRole("button", { name: /Restaurar/ }));
+
+    await waitFor(() => expect(control("Tipo de pendiente")).toHaveValue("Llana (< 3 %)"));
+    expect(api.load).toHaveBeenCalledWith(CODE);
+  });
+
+  it("replaces only the slope type with the reloaded sheet", async () => {
+    const { user, api } = mount({}, SLOPE_SHEET);
+    await loaded();
+    const serverSheet: TechnicalData = {
+      ...SLOPE_SHEET,
+      data: SLOPE_SHEET.data.map((d) => {
+        if (d.id === "municipality") return { ...d, value: "MUNI SERVIDOR" };
+        if (d.id === "slopeType") return { ...d, value: "Moderada (10–20 %)", original: "Moderada (10–20 %)" };
+        return d;
+      }),
+    };
+    api.load.mockResolvedValueOnce(serverSheet);
+
+    await setSlope(user, "15");
+
+    await waitFor(() => expect(control("Tipo de pendiente")).toHaveValue("Moderada (10–20 %)"));
+    expect(control("Municipio")).toHaveValue("MUNI TEST");
+  });
+
+  it("does not overwrite a draft being typed in another row", async () => {
+    const { user } = mount({}, SLOPE_SHEET);
+    await loaded();
+    const municipality = control("Municipio");
+    await user.click(municipality);
+    await user.type(municipality, " OTRO");
+
+    // The slope is saved while the other field still has an unsaved draft.
+    fireEvent.change(control("Pendiente"), { target: { value: "15" } });
+    fireEvent.keyDown(control("Pendiente"), { key: "Enter" });
+
+    await waitFor(() => expect(control("Tipo de pendiente")).toHaveValue("Moderada (10–20 %)"));
+    expect(municipality).toHaveValue("MUNI TEST OTRO");
   });
 });
 

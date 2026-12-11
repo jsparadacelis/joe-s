@@ -19,6 +19,7 @@ export type GroupPanelProps = {
 };
 
 export function GroupPanel({ group, definitions, data, disabled, saving, errors, onValueChange, onVerify, onRestore, onEditStart }: GroupPanelProps) {
+  const slope = data.get("slope");
   return (
     <Panel title={group.name} description={group.description} headingLevel={3}>
       <ul className="flex flex-col">
@@ -29,6 +30,7 @@ export function GroupPanel({ group, definitions, data, disabled, saving, errors,
               key={definition.id}
               definition={definition}
               datum={datum}
+              slope={slope}
               disabled={disabled}
               saving={saving.has(definition.id)}
               error={errors[definition.id]}
