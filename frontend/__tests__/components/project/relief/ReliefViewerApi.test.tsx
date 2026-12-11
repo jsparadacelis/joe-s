@@ -296,16 +296,40 @@ describe("ReliefViewer · errors from the service", () => {
     expect(screen.getByRole("heading", { name: "Relieve 3D del terreno" })).toBeInTheDocument();
   });
 
-  it("503 cadastre_unavailable and a network error also show their own message", async () => {
+  it("503 cadastre_unavailable shows the viewer's own message, not the manual-entry one", async () => {
     const user = userEvent.setup();
-    api.mockRejectedValueOnce(new ApiError(503, "cadastre_unavailable", "Catastro no está disponible ahora mismo."));
+    api.mockRejectedValueOnce(
+      new ApiError(503, "cadastre_unavailable", "No se pudo consultar el Catastro. Introduce los datos a mano."),
+    );
     render(<ReliefViewer projectCode={REAL} initialReference={API_REFERENCE} />);
     await user.click(viewButton());
-    expect(await screen.findByText("Catastro no está disponible ahora mismo.")).toBeInTheDocument();
+    expect(await screen.findByText("No se pudo consultar el Catastro. Inténtalo de nuevo más tarde.")).toBeInTheDocument();
+    expect(screen.queryByText(/Introduce los datos a mano/)).not.toBeInTheDocument();
+  });
+
+  it("a network error keeps its own message", async () => {
+    const user = userEvent.setup();
     api.mockRejectedValueOnce(new ApiError(0, "network_error", "No se pudo conectar con el servidor."));
+    render(<ReliefViewer projectCode={REAL} initialReference={API_REFERENCE} />);
     await user.click(viewButton());
     expect(await screen.findByText("No se pudo conectar con el servidor.")).toBeInTheDocument();
-    expect(screen.queryByText("Catastro no está disponible ahora mismo.")).not.toBeInTheDocument();
+  });
+
+  it("a failed requery removes the previous relief instead of leaving it with the new controls", async () => {
+    const user = userEvent.setup();
+    api.mockResolvedValueOnce(apiReliefJson());
+    const failure = new ApiError(503, "relief_unavailable", "No se pudo obtener el relieve. Puedes seguir sin el visor 3D.");
+    api.mockRejectedValueOnce(failure);
+    render(<ReliefViewer projectCode={REAL} initialReference={API_REFERENCE} />);
+    await user.click(viewButton());
+    await waitFor(() => expect(mount).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("img", { name: `Relieve 3D del terreno de ${API_REFERENCE}` })).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Recorte"), "Parcela + 50 m");
+    expect(await screen.findByText(failure.message)).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /Relieve 3D del terreno/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Altitud en la parcela")).not.toBeInTheDocument();
+    expect(mount).toHaveBeenCalledTimes(1);
   });
 
   it("a malformed response shows the invalid-response message and mounts nothing", async () => {

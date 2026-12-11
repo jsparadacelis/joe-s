@@ -52,6 +52,10 @@ describe("reliefFromResponse · window and grid", () => {
     expect(r.heights).toEqual([10, 11, 12, 20, 21, 22]);
   });
 
+  it("marks the grid as cell-centred (the WCS gives each value at the centre of its cell)", () => {
+    expect(reliefFromResponse(apiReliefJson(), OPTIONS).cellCentered).toBe(true);
+  });
+
   it("the reference is the requested 20-character one, not the 14-character parcel reference of the response", () => {
     // The viewer asks again with `relief.reference` when the margin changes: a 14-character one would be a 422.
     expect(reliefFromResponse(apiReliefJson(), OPTIONS).reference).toBe(API_REFERENCE);
