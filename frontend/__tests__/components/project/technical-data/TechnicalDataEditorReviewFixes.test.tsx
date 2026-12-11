@@ -94,10 +94,18 @@ describe("reference differs from the sheet's (RGB-51)", () => {
   const MISMATCH = /La referencia consultada no coincide con la de la ficha/;
 
   it("no notice when the field matches the sheet after normalizing", async () => {
+    const { user } = mount({ sheetReference: " 1234567 DG3413S0001AB " });
+    await loaded();
+    await user.clear(screen.getByLabelText(/Referencia catastral/));
+    await user.type(screen.getByLabelText(/Referencia catastral/), "1234567dg3413s0001ab");
+    expect(screen.queryByText(MISMATCH)).not.toBeInTheDocument();
+  });
+
+  it("no notice while the reference is still being typed (incomplete)", async () => {
     const { user } = mount();
     await loaded();
     await user.clear(screen.getByLabelText(/Referencia catastral/));
-    await user.type(screen.getByLabelText(/Referencia catastral/), " 1234567dg3413s0001ab");
+    await user.type(screen.getByLabelText(/Referencia catastral/), "9999999");
     expect(screen.queryByText(MISMATCH)).not.toBeInTheDocument();
   });
 

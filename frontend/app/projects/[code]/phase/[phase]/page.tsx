@@ -8,6 +8,7 @@ import { ModeBanner } from "@/components/project/ModeBanner";
 import { PhaseTimeline } from "@/components/project/PhaseTimeline";
 import { ReliefViewer } from "@/components/project/relief/ReliefViewer";
 import { TechnicalDataEditor } from "@/components/project/technical-data/TechnicalDataEditor";
+import { TechnicalDataSync } from "@/components/project/technical-data/TechnicalDataSync";
 import { BriefScreen } from "@/components/project/brief/BriefScreen";
 import { ProjectSheet } from "@/components/project/sheet/ProjectSheet";
 import { FrozenStartSummary } from "@/components/scoring/FrozenStartSummary";
@@ -141,15 +142,19 @@ export default async function Page({ params }: Props) {
       {referenceState && "error" in referenceState ? (
         <Notice tone="bad">No se pudo cargar la referencia catastral de la ficha. {referenceState.error}</Notice>
       ) : null}
-      {viewedPhase === 2 ? (
-        <TechnicalDataEditor
-          projectCode={project.code}
-          cadastralReference={savedSample?.cadastralReference ?? sheetReference}
-          initial={isSampleProject(project.code) ? savedSample : undefined}
-          mode={mode}
-        />
-      ) : null}
-      {briefState && "brief" in briefState ? <BriefScreen brief={briefState.brief} /> : null}
+      {/* The brief's promote panel follows the technical data changed in the editor, without a reload. */}
+      <TechnicalDataSync>
+        {viewedPhase === 2 ? (
+          <TechnicalDataEditor
+            projectCode={project.code}
+            cadastralReference={savedSample?.cadastralReference ?? sheetReference}
+            sheetReference={sheetReference}
+            initial={isSampleProject(project.code) ? savedSample : undefined}
+            mode={mode}
+          />
+        ) : null}
+        {briefState && "brief" in briefState ? <BriefScreen brief={briefState.brief} /> : null}
+      </TechnicalDataSync>
       {briefState && "empty" in briefState ? <Notice>Todavía no hay brief para este proyecto.</Notice> : null}
       {briefState && "error" in briefState ? <Notice tone="bad">No se pudo cargar el brief. {briefState.error}</Notice> : null}
       {viewedPhase === 3 ? <ReliefViewer projectCode={project.code} initialReference={sheetReference} /> : null}

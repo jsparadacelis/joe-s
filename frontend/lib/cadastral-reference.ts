@@ -25,6 +25,11 @@ export function normalizeCadastralReference(raw: string): string {
   return raw.replace(IGNORED, "").toUpperCase();
 }
 
+/** Same reference once trimmed, upper cased and without spaces. */
+export function sameCadastralReference(a: string, b: string): boolean {
+  return normalizeCadastralReference(a) === normalizeCadastralReference(b);
+}
+
 export function validateCadastralReference(raw: string): CadastralReferenceResult {
   const compact = typeof raw === "string" ? raw.replace(IGNORED, "") : "";
   if (compact === "") {
