@@ -92,3 +92,31 @@ En [`screenshots/`](screenshots/), a 1280 px, página completa, con WebGL real p
 - `e6-error-reconsulta-{claro,oscuro}.png`: 503 del Catastro al reconsultar; terreno retirado y mensaje propio.
 - `e6-ventana-margen-{claro,oscuro}.png`: ventana limitada por el margen con la parcela entera.
 - `e6-parte-visible-{claro,oscuro}.png`: parcela cortada; «Altitud en la parte visible» y «Desnivel de la parte visible».
+
+## Juez
+
+Veredicto: **APROBADO**.
+
+### Comprobaciones
+
+- **TDD.** Los tests nuevos de la rama, corridos contra el código de `origin/main` (worktree temporal), fallan en 10 casos que cubren los 7 puntos: referencia escrita al cambiar Recorte y aviso de referencia anterior (1), etiquetas de parte visible (2), retirada del terreno al fallar (3), texto de ventana limitada por el margen (4), mensaje propio de `cadastre_unavailable` (5), `heightAt` en centros de celda y `cellCentered` en la respuesta (6) y «Relieve cargado.» en la región viva (7). Con el código de la rama, todos en verde.
+- **Tests cambiados.** Dos, ninguno debilitado: el de `clamped` documentaba el comportamiento erróneo (`clamped` sin `plotClipped` es solo el margen) y ahora además exige que no salga «Parcela mayor…»; el de 503 + red se parte en dos, el 503 pasa a exigir el texto propio y la ausencia de «Introduce los datos a mano», y el de red conserva su aserción. La justificación del segundo no estaba en el log del Desarrollador: queda aquí.
+- **Reglas.** Código, tests y comentarios en inglés; textos de interfaz en español; solo datos ficticios (`PRY-2026-901`, referencias inventadas). Sin cambios en `backend/` (diff vacío). Los avisos usan `Notice` con sus tonos (sin colores sueltos) y llevan texto además del color; aviso y anuncio dentro de la región `aria-live`, «Relieve cargado.» `sr-only`. El Tester pasó axe sin violaciones en claro y oscuro.
+- **Pendiente.** `calculateReadings` no cambia; la fórmula sigue igual. El punto 6 solo corrige dónde se lee cada altura (registro de media celda del WCS), y lo hace en lecturas y malla a la vez porque ambas usan `heightAt`. Que los valores cambien (22,5 % → 23,7 %, 9,6 → 10,0 m con la fixture) es la consecuencia esperable de leer cada valor en su sitio, no un cambio de criterio: lo acepto como corrección geométrica. Lo que no puede quedar es la frase del plan «la inclinación y la pendiente no cambian»; debe leerse como «el cálculo no cambia; los valores sí, por la corrección».
+- **Pantallazos.** Los 10 de `screenshots/e6-*` existen, en claro y oscuro, con build real y datos ficticios, y corresponden a cada caso: aviso de referencia distinta, referencia no válida con recorte cambiado, 503 con terreno retirado, ventana limitada por el margen y parcela cortada con «parte visible».
+- **Comandos (en `frontend/`).** `npm run lint`: 0 errores (los 2 avisos de siempre en `__tests__/lib/auth.test.ts`). `npm run typecheck`: OK. `npm test`: 153 suites, 3402 tests en verde.
+
+### Hallazgos bajos del Tester
+
+Ninguno bloquea: los tres dejan la pantalla en un estado que se entiende o se recupera con «Ver relieve», y ninguno vuelve a mostrar en silencio una parcela distinta de la escrita, que era el fallo importante.
+
+1. Referencia no válida y cambio de recorte: el dibujo sigue siendo de la ventana anterior. Hay error local y aviso, así que no es silencioso. Seguimiento: que el aviso nombre también el recorte, o que el select no cambie si no se puede consultar.
+2. Tras un error, cambiar Recorte o Lado no reintenta. Seguimiento: reintentar con la referencia escrita si es válida, o añadir al mensaje «pulsa «Ver relieve» para reintentar».
+3. «Pendiente media» de parcela cortada sin «parte visible». Seguimiento: añadir la marca junto con la decisión de producto de la pendiente (RGB-26), para no tocar ahora esa etiqueta dos veces.
+
+### Seguimientos
+
+- Los tres anteriores.
+- Avisar a producto (RGB-26) de que los valores de pendiente y desnivel cambian algo con la corrección de media celda.
+- La media celda exterior queda plana (acotada al centro), y el gradiente sale menor a menos de 2,5 m del borde de la ventana. Solo afecta a parcelas cortadas; valorar extrapolar en vez de acotar.
+- Anillo de foco del lienzo (heredado de RGB-34).
