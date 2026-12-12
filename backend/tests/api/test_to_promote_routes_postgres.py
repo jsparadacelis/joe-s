@@ -65,9 +65,7 @@ COMPLETE_PRELIMINARY_PACKAGE = {
 
 
 def finalize(admin, code, phase):
-    content = (
-        Jsonb({"preliminary_package": COMPLETE_PRELIMINARY_PACKAGE}) if phase == 3 else None
-    )
+    content = Jsonb({"preliminary_package": COMPLETE_PRELIMINARY_PACKAGE}) if phase == 3 else None
     admin.execute(
         "INSERT INTO exit_deliverables (study_id, project_id, phase, content, complete, approved) "
         "SELECT study_id, id, %s, %s, true, true FROM projects WHERE code = %s",
