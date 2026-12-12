@@ -17,4 +17,5 @@ class Action(str, Enum):
     SCORE = "score"
     CREATE_OPPORTUNITY = "create_opportunity"
     EDIT_NEXT_MILESTONE = "edit_next_milestone"
+    EDIT_PROJECT = "edit_project"
     READ = "read"

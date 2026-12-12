@@ -31,10 +31,22 @@ _LABELS = {
     Role.PARTNER: "Socio",
     Role.DIRECTOR: "Director",
     ProjectRole.PROJECT_DIRECTOR: "Director de proyecto",
+    ProjectRole.TECHNICAL_LEAD: "Líder técnico",
+    ProjectRole.ARCHITECT: "Arquitecto",
+    ProjectRole.SITE_COLLABORATOR: "Colaborador de obra",
     ProjectRole.LICENSED_SIGNATORY: "Firmante habilitado",
     ProjectRole.SITE_MANAGEMENT: "Dirección facultativa",
     ProjectRole.SPONSOR: "Sponsor",
 }
+
+# Functions in a project that edit it (RGB-35). The signing functions are left out on purpose:
+# they promote late phases but do not edit the project unless RGB asks for it.
+_EDITING_FUNCTIONS = (
+    ProjectRole.PROJECT_DIRECTOR,
+    ProjectRole.TECHNICAL_LEAD,
+    ProjectRole.ARCHITECT,
+    ProjectRole.SITE_COLLABORATOR,
+)
 
 _PHASE_ACTIONS = frozenset({Action.PROMOTE, Action.APPROVE_DELIVERABLE, Action.EDIT_DELIVERABLE})
 _PROJECT_RUNNING = frozenset({Action.PAUSE, Action.RESUME, Action.MANAGE_PROJECT_MEMBERS})
@@ -68,6 +80,8 @@ def can(actor: Actor, action: Action, resource: Resource) -> Decision:
         return _flag(_is_management(actor))
     if action is Action.EDIT_NEXT_MILESTONE:
         return _project_steering(actor)
+    if action is Action.EDIT_PROJECT:
+        return _project_edition(actor)
     if action is Action.CREATE_OPPORTUNITY:
         return _flag(_is_management(actor) or actor.study_role is Role.PROJECT_DIRECTOR)
     return Decision(False)
@@ -91,6 +105,20 @@ def _project_steering(actor: PersonActor) -> Decision:
     return Decision(
         False,
         (_LABELS[Role.PARTNER], _LABELS[Role.DIRECTOR], _LABELS[ProjectRole.PROJECT_DIRECTOR]),
+    )
+
+
+def _project_edition(actor: PersonActor) -> Decision:
+    """Management or an editing function in the project, in any phase; a refusal says who."""
+    if _is_management(actor) or any(f in actor.project_roles for f in _EDITING_FUNCTIONS):
+        return Decision(True)
+    return Decision(
+        False,
+        (
+            _LABELS[Role.PARTNER],
+            _LABELS[Role.DIRECTOR],
+            *(_LABELS[function] for function in _EDITING_FUNCTIONS),
+        ),
     )
 
 

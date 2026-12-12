@@ -263,7 +263,15 @@ def test_only_the_composition_root_wires_the_study_adapters(adapter):
 
 
 # Contexts whose use cases ask the central policy (`access`) instead of looking at roles.
-POLICY_CLIENTS = ("lifecycle", "opportunity", "timing", "portfolio", "technical_data", "briefing")
+POLICY_CLIENTS = (
+    "lifecycle",
+    "opportunity",
+    "timing",
+    "portfolio",
+    "technical_data",
+    "briefing",
+    "preliminary",
+)
 
 
 def test_use_cases_do_not_decide_permissions_by_role():
@@ -476,3 +484,92 @@ def test_the_traffic_light_rule_is_pure_python():
     ]
 
     assert violations == []
+
+
+def test_the_preliminary_package_domain_is_pure():
+    """RGB-35: the package rules import no driver, framework, other layer of the context nor
+    another context's infrastructure or application."""
+    domain = APP / "preliminary" / "domain"
+    for module in ("preliminary_package.py", "errors.py", "ports.py", "validator.py"):
+        assert (domain / module).exists(), module
+    violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in domain.rglob("*.py")
+        for name in _imports(p)
+        if name.split(".")[0] in (*EXTERNAL, "pydantic", "urllib3")
+        or "infrastructure" in name
+        or "application" in name
+        or name.startswith("backend.app.api")
+    ]
+
+    assert violations == []
+
+
+def test_the_preliminary_adapter_is_wired_by_the_composition_root_only():
+    """RGB-35: the Postgres adapter of the package is imported by `api/dependencies` alone."""
+    assert (APP / "preliminary/infrastructure/postgres_preliminary_packages.py").exists()
+    violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in APP.rglob("*.py")
+        for name in _imports(p)
+        if name.endswith("postgres_preliminary_packages")
+        and p.relative_to(APP).as_posix() not in COMPOSITION_ROOTS
+    ]
+
+    assert violations == []
+
+
+def test_the_package_promotion_changes_the_phase_only_through_the_promotion_service():
+    """RGB-35: only `PromotePackage` reaches the lifecycle, and only through PromotionService;
+    reading and saving the package never touch the lifecycle at all."""
+    application = APP / "preliminary" / "application"
+    promote = _imports(application / "promote_package.py")
+
+    assert "backend.app.lifecycle.application.promotion_service" in promote
+    assert not [name for name in promote if "lifecycle.infrastructure" in name]
+    assert not [name for name in promote if "lifecycle.domain.ports" in name]
+    for module in ("get_package.py", "update_package.py", "view.py"):
+        imports = _imports(application / module)
+        assert not [name for name in imports if "promotion_service" in name], module
+        assert not [name for name in imports if "lifecycle.infrastructure" in name], module
+
+
+def test_no_ai_action_writes_the_preliminary_package_or_promotes_it():
+    """RGB-35, PRD rule: no AI action changes the state of a project nor writes the package. The
+    AI and report packages import nothing from the preliminary context, and no module outside
+    the context, its route and the composition root reaches the write use cases."""
+    writers = (
+        "backend.app.preliminary.application.update_package",
+        "backend.app.preliminary.application.promote_package",
+        "backend.app.preliminary.infrastructure",
+    )
+    allowed = {"api/dependencies.py", "api/preliminary_routes.py"}
+    ai_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for pkg in ("ai", "report")
+        for p in APP.rglob("*.py")
+        if pkg in p.relative_to(APP).parts
+        for name in _imports(p)
+        if "preliminary" in name or "promotion_service" in name
+    ]
+    writer_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in APP.rglob("*.py")
+        if p.relative_to(APP).parts[0] != "preliminary"
+        and p.relative_to(APP).as_posix() not in allowed
+        for name in _imports(p)
+        if name.startswith(writers)
+    ]
+
+    assert (APP / "api" / "preliminary_routes.py").exists()
+    assert ai_violations == []
+    assert writer_violations == []
+
+
+def test_the_preliminary_routes_expose_no_ai_path():
+    """RGB-35: the package routes are GET, PUT and POST /promote only; none of them mentions an
+    AI actor, a suggestion or a generation."""
+    source = (APP / "api" / "preliminary_routes.py").read_text().lower()
+
+    for word in ("aiactor", "suggest", "generate", "claude", "anthropic"):
+        assert word not in source, word

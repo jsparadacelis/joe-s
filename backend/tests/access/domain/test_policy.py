@@ -197,6 +197,79 @@ class TestEditNextMilestone:
         assert can(ai, Action.EDIT_NEXT_MILESTONE, at_phase(3)).allowed is False
 
 
+class TestEditProject:
+    """RGB-35: the preliminary package is saved by anyone who edits the project, not only by
+    the phase's promoter."""
+
+    @pytest.mark.parametrize("role", [Role.PARTNER, Role.DIRECTOR])
+    @pytest.mark.parametrize("phase", range(8))
+    def test_management_edits_the_project_in_any_phase(self, role, phase):
+        assert can(a_person(role), Action.EDIT_PROJECT, at_phase(phase)).allowed is True
+
+    @pytest.mark.parametrize(
+        "function",
+        [
+            ProjectRole.PROJECT_DIRECTOR,
+            ProjectRole.TECHNICAL_LEAD,
+            ProjectRole.ARCHITECT,
+            ProjectRole.SITE_COLLABORATOR,
+        ],
+    )
+    @pytest.mark.parametrize("phase", range(8))
+    def test_the_editing_project_functions_edit_it(self, function, phase):
+        assert can(a_person(project_roles=[function]), Action.EDIT_PROJECT, at_phase(phase)).allowed
+
+    @pytest.mark.parametrize(
+        "function",
+        [ProjectRole.LICENSED_SIGNATORY, ProjectRole.SITE_MANAGEMENT, ProjectRole.SPONSOR],
+    )
+    def test_the_signing_functions_do_not_edit_the_project(self, function):
+        assert (
+            can(a_person(project_roles=[function]), Action.EDIT_PROJECT, at_phase(3)).allowed
+            is False
+        )
+
+    @pytest.mark.parametrize(
+        "role",
+        [
+            Role.PROJECT_DIRECTOR,
+            Role.TECHNICAL_LEAD,
+            Role.ARCHITECT,
+            Role.SITE_COLLABORATOR,
+            Role.ADMINISTRATION,
+        ],
+    )
+    def test_a_person_without_a_role_in_the_project_does_not_edit_it(self, role):
+        assert can(a_person(role), Action.EDIT_PROJECT, at_phase(3)).allowed is False
+
+    def test_administration_does_not_edit_the_project_even_with_a_signing_function(self):
+        person = a_person(Role.ADMINISTRATION, project_roles=[ProjectRole.LICENSED_SIGNATORY])
+
+        assert can(person, Action.EDIT_PROJECT, at_phase(3)).allowed is False
+
+    def test_editing_the_project_is_not_promoting_it(self):
+        architect = a_person(project_roles=[ProjectRole.ARCHITECT])
+
+        assert can(architect, Action.EDIT_PROJECT, at_phase(3)).allowed is True
+        assert can(architect, Action.PROMOTE, at_phase(3)).allowed is False
+
+    def test_the_ai_actor_cannot_edit_the_project(self):
+        assert can(AiActor(name="weekly-report"), Action.EDIT_PROJECT, at_phase(3)).allowed is False
+
+    def test_a_refusal_says_who_can(self):
+        decision = can(a_person(), Action.EDIT_PROJECT, at_phase(3))
+
+        assert decision.allowed is False
+        assert decision.who == (
+            "Socio",
+            "Director",
+            "Director de proyecto",
+            "Líder técnico",
+            "Arquitecto",
+            "Colaborador de obra",
+        )
+
+
 class TestAiActor:
     @pytest.mark.parametrize("action", [a for a in Action if a is not Action.READ])
     def test_an_ai_actor_has_no_permission_to_change_anything(self, action):
