@@ -232,24 +232,40 @@ describe("unfilled data survive a reload (RGB-51)", () => {
   it("lists the empty automatic data from the loaded sheet", async () => {
     mount();
     await loaded();
-    const notice = screen.getByText(/^No se pudieron rellenar:/);
-    expect(notice).toHaveTextContent("Clase");
-    expect(notice).toHaveTextContent("Altitud");
-    expect(notice).not.toHaveTextContent("Dirección");
-    expect(notice).not.toHaveTextContent("Edificabilidad");
-    expect(notice).toHaveTextContent("Introdúcelos a mano.");
+    // Design system «Noche» («Lists, not sentences»): the count goes in the title and the data in a list,
+    // so the assertions read the list instead of one comma-separated sentence.
+    expect(screen.getByText(/^No se pudieron rellenar \d+ datos?\. Introdúcelos a mano\.$/)).toBeInTheDocument();
+    const list = screen.getByRole("list", { name: "Datos sin rellenar" });
+    expect(list).toHaveTextContent("Clase");
+    expect(list).toHaveTextContent("Altitud");
+    expect(list).not.toHaveTextContent("Dirección");
+    expect(list).not.toHaveTextContent("Edificabilidad");
+  });
+
+  it("counts the unfilled data in the title, one list item each", async () => {
+    mount();
+    await loaded();
+    const items = within(screen.getByRole("list", { name: "Datos sin rellenar" })).getAllByRole("listitem");
+    expect(screen.getByText(`No se pudieron rellenar ${items.length} datos. Introdúcelos a mano.`)).toBeInTheDocument();
+  });
+
+  it("keeps the messages at reading width and the reference field at the width of its content", async () => {
+    mount();
+    await loaded();
+    expect(screen.getByRole("list", { name: "Datos sin rellenar" }).closest("[aria-live]")).toHaveClass("max-w-3xl");
+    expect(screen.getByRole("textbox", { name: "Referencia catastral (de la ficha)" })).toHaveClass("w-[26ch]");
   });
 
   it("no notice without a query or in read-only", async () => {
     mount({}, { ...FILLED, queriedOn: null });
     await loaded();
-    expect(screen.queryByText(/^No se pudieron rellenar:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^No se pudieron rellenar/)).not.toBeInTheDocument();
   });
 
   it("read-only does not invite to type them", async () => {
     mount({ mode: "read-only" });
     await loaded();
-    expect(screen.queryByText(/^No se pudieron rellenar:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^No se pudieron rellenar/)).not.toBeInTheDocument();
   });
 });
 

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
+import { RequirementChecklist } from "@/components/ui/RequirementChecklist";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { HoldControl } from "@/components/project/HoldControl";
 import { ApiError } from "@/lib/api";
@@ -143,36 +144,32 @@ export function PreliminaryPromotePanel({ preliminaryPackage: pkg, promote, onPr
 
   return (
     <section aria-label={REGION} className={SECTION}>
-      <ul aria-label="Requisitos" className="flex flex-col gap-1 text-s">
-        {requirements.map((r) => (
-          <li key={r.label} className="flex gap-2">
-            <span className={`w-16 shrink-0 font-medium ${r.met ? "text-ok" : "text-bad"}`}>{r.met ? "Cumplido" : "Falta"}</span>
-            <span>{r.label}</span>
-          </li>
-        ))}
-      </ul>
-      <p className="text-s text-muted">Promover es una decisión de la persona; solo el director de proyecto puede tomarla.</p>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          ref={promoteRef}
-          variant="primary"
-          disabled={!pkg.permissions.can_promote || busy}
-          aria-describedby={reason ? reasonId : undefined}
-          onClick={() => {
-            setConfirming(true);
-            pending.current = "confirm";
-          }}
-        >
-          {PROMOTE_LABEL}
-        </Button>
-        {reason ? (
-          <p id={reasonId} className="text-s text-muted">
-            {reason}
-          </p>
-        ) : null}
+      {/* Design system «Noche»: checklist on the left; count, actions and reason together on the right. */}
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <RequirementChecklist items={requirements} target={`${TARGET_PHASE.id} · ${TARGET_PHASE.name}`} />
+        <div role="group" aria-label="Acciones de promoción" className="flex flex-col items-start gap-3 lg:border-l lg:border-hair lg:pl-5">
+          <Button
+            ref={promoteRef}
+            variant="primary"
+            disabled={!pkg.permissions.can_promote || busy}
+            aria-describedby={reason ? reasonId : undefined}
+            onClick={() => {
+              setConfirming(true);
+              pending.current = "confirm";
+            }}
+          >
+            {PROMOTE_LABEL}
+          </Button>
+          {reason ? (
+            <p id={reasonId} className="text-s text-muted">
+              {reason}
+            </p>
+          ) : null}
+          {/* The samples have no hold API: retaining is offered only for real projects, as in phases 1 and 2. */}
+          {isSampleProject(pkg.code) ? null : <HoldControl code={pkg.code} disabled={busy} />}
+          <p className="text-xs text-muted">Promover es una decisión de la persona; solo el director de proyecto puede tomarla.</p>
+        </div>
       </div>
-      {/* The samples have no hold API: retaining is offered only for real projects, as in phases 1 and 2. */}
-      {isSampleProject(pkg.code) ? null : <HoldControl code={pkg.code} disabled={busy} />}
       {confirming ? (
         <div
           role="group"

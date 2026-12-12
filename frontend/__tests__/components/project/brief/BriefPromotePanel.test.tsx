@@ -342,3 +342,23 @@ describe("<BriefPromotePanel> retención", () => {
     expect(screen.getByRole("button", { name: /^Promover a / })).toBeInTheDocument();
   });
 });
+
+describe("<BriefPromotePanel> layout (design system «Noche»: two-column action block)", () => {
+  it("titles the checklist with the count and the target phase", () => {
+    setup(API_BRIEF_INCOMPLETE);
+    expect(screen.getByText(/^Faltan \d+ de 7 requisitos para promover a 3 · Anteproyecto$/)).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Requisitos cumplidos" })).toBeInTheDocument();
+  });
+
+  it("a complete brief says every requirement is met", () => {
+    setup();
+    expect(screen.getByText("Todos los requisitos cumplidos para promover a 3 · Anteproyecto")).toBeInTheDocument();
+  });
+
+  it("keeps promote and retain together in one group of actions", () => {
+    setup();
+    const actions = screen.getByRole("group", { name: "Acciones de promoción" });
+    expect(within(actions).getByRole("button", { name: PROMOTE })).toBeInTheDocument();
+    expect(within(actions).getByRole("button", { name: "Retener" })).toBeInTheDocument();
+  });
+});

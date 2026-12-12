@@ -4,6 +4,8 @@ export type TableColumn<Row> = {
   key: string;
   header: string;
   render: (row: Row) => ReactNode;
+  /** `end` right-aligns the header and the cells, for numbers. */
+  align?: "start" | "end";
 };
 
 export type TableProps<Row> = {
@@ -35,7 +37,7 @@ export function Table<Row>({
             <th
               key={column.key}
               scope="col"
-              className="whitespace-nowrap border-b border-hair px-3.5 py-2.5 text-left text-xs font-medium tracking-wide text-muted"
+              className={`whitespace-nowrap border-b border-hair px-3.5 py-2.5 text-xs font-medium tracking-wide text-muted ${column.align === "end" ? "text-right" : "text-left"}`}
             >
               {column.header}
             </th>
@@ -53,7 +55,10 @@ export function Table<Row>({
           rows.map((row) => (
             <tr key={getRowKey(row)} className={rowClassName?.(row)}>
               {columns.map((column) => (
-                <td key={column.key} className="border-b border-hair px-3.5 py-[11px] align-middle">
+                <td
+                  key={column.key}
+                  className={`border-b border-hair px-3.5 py-[11px] align-middle ${column.align === "end" ? "text-right tabular-nums" : ""}`}
+                >
                   {column.render(row)}
                 </td>
               ))}

@@ -6,6 +6,7 @@ import { PortfolioFilters } from "@/components/portfolio/PortfolioFilters";
 import { PortfolioSummary } from "@/components/portfolio/PortfolioSummary";
 import { PortfolioTable } from "@/components/portfolio/PortfolioTable";
 import { Button } from "@/components/ui/Button";
+import { LoadingState } from "@/components/ui/LoadingState";
 import { Notice } from "@/components/ui/Notice";
 import { ApiError } from "@/lib/api";
 import {
@@ -70,7 +71,7 @@ export function PortfolioView({ fetcher = defaultFetcher, today }: PortfolioView
       </div>
     );
   }
-  if (rows === null) return <p className="text-s text-muted">Cargando la cartera…</p>;
+  if (rows === null) return <LoadingState label="Cargando la cartera…" figures={4} lines={6} />;
   if (rows.length === 0) {
     return (
       <EmptyState

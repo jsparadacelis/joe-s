@@ -43,6 +43,13 @@ describe("PortfolioView states", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
+  it("loading: draws a skeleton shaped like the summary and the table, not a lone line", () => {
+    const { container } = setup(jest.fn(() => new Promise(() => {})));
+    expect(screen.getByRole("status", { name: "Cargando la cartera…" })).toBeInTheDocument();
+    expect(container.querySelectorAll("[data-skeleton='figure']").length).toBeGreaterThan(0);
+    expect(container.querySelectorAll("[data-skeleton='row']").length).toBeGreaterThan(0);
+  });
+
   it("calls the fetcher once on mount", async () => {
     const { fetcher } = await loaded();
     expect(fetcher).toHaveBeenCalledTimes(1);
