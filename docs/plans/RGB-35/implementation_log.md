@@ -91,6 +91,68 @@ Escritor de tests); este registro empieza con el Desarrollador.
   encima; ahora comprueba que el visor queda debajo del «Paquete de anteproyecto» y que no hay panel genérico, que es
   justo lo que pide el plan.
 
+### Correcciones de esta sesión (cierre)
+
+Al rebasar sobre `origin/main` (`18fa279`) y lanzar la verificación, quedaron cuatro tests en rojo. Ninguno
+era una regresión de producto: dos tests partían de supuestos que el entorno o la regla nueva ya no cumplen.
+Se corrigen los tests (no se debilita ninguna comprobación):
+
+- `backend/tests/api/test_preliminary_routes.py` (`TestNoAiRoute`): recorría `client.app.routes` esperando
+  las rutas planas. El FastAPI instalado (0.162.0) mantiene los routers incluidos anidados
+  (`_IncludedRouter`) y `app.routes` ya no expone sus rutas, así que el conjunto salía vacío. Se lee el
+  documento OpenAPI, igual que `test_auth_modes.py`. Sigue comprobando exactamente las tres rutas
+  (GET, PUT y `POST /promote`) y nada de IA.
+- `backend/tests/api/test_to_promote_routes_postgres.py` (fixture `finalize`): creaba un entregable de fase
+  3 «completo» con contenido `{}`. Con el validador de la fase 3 (el mismo que aplica la promoción) un
+  entregable de fase 3 sin el paquete completo ya no está listo, así que `P-READY-OLD` dejaba de ser
+  «listo» y se movían el orden y el contador. Ahora el fixture de fase 3 lleva un paquete ficticio
+  completo (como `to_promote/support.py`); las aserciones de orden, contador, campos y roles no cambian.
+
 ### Comandos y resultados
 
-(ver la sección de resultados más abajo)
+Entorno: `DATABASE_URL=postgresql://rgb:rgb@localhost:54329/rgb` (Postgres 16 del `docker-compose.yml` del
+repo, `rgb:rgb`), intérprete `/home/sebastian/Projects/joe-s/.venv-back` (Python 3.10, FastAPI 0.162.0,
+PyJWT 2.15.1, ruff 0.17.2). Node 20.12.2 / npm 10.9.0; `frontend/node_modules` es el enlace simbólico
+habitual.
+
+- `git fetch origin && git rebase origin/main`: sin conflictos; la rama queda sobre `18fa279`.
+- `ruff check backend`: **All checks passed!**
+- Primera pasada de las suites pedidas
+  (`backend/tests/preliminary backend/tests/api backend/tests/access backend/tests/lifecycle
+  backend/tests/to_promote backend/tests/test_architecture.py`): **1807 pasan, 4 fallan** (los cuatro
+  corregidos arriba).
+- `pytest backend` completo con Postgres real, tras las correcciones: **4704 pasan, 0 fallan, 0
+  omitidos** (19 min 18 s). Incluye las suites pedidas y toda la integración con RLS, la carrera de dos
+  promociones y la atomicidad.
+- `npm run lint`: **0 errores**, 2 avisos preexistentes en `__tests__/lib/auth.test.ts` (`_omit` sin usar),
+  ajenos a RGB-35.
+- `npm run typecheck`: limpio.
+- `npm test`: **158 suites, 3574 tests en verde**.
+- `npx next build --webpack`: compila y genera las 9 páginas; avisos solo de Node 20 con
+  `@supabase/supabase-js` (preexistente).
+- Fallas de entorno conocidas: **ninguna en esta pasada**. El `.venv-back` trae PyJWT 2.15.1 con
+  `cryptography` (las claves EC de los tests de autenticación funcionan) y no tiene `pytest-base-url`, así
+  que no choca con la fixture `base_url`.
+
+### Pantallazos
+
+Build de producción real (`npx next build --webpack` + `npx next start -p 3035`, sin tocar el 3000) y la
+API simulada de los `PRY-EJ-*` (sin backend ni red). Datos ficticios (`ejemplo.example`,
+«usuario-ejemplo»). Tema con `localStorage['rgb-theme']` y `data-theme`. 1280 px de ancho, página completa.
+
+- Paquete incompleto: [`01-incomplete-light.png`](screenshots/01-incomplete-light.png) y
+  [`01-incomplete-dark.png`](screenshots/01-incomplete-dark.png). `PRY-EJ-001` en fase 3 con el paquete a
+  medias (alternativas y enlace, sin coste ni aprobación). La checklist marca «Cumplido»/«Falta» y el
+  botón de promover está deshabilitado con «Faltan 2 requisitos».
+- Completo y listo para promover: [`02-ready-to-promote-light.png`](screenshots/02-ready-to-promote-light.png)
+  y [`02-ready-to-promote-dark.png`](screenshots/02-ready-to-promote-dark.png). `PRY-EJ-001` tras rellenar
+  el coste objetivo (245000) y la fecha de aprobación (2026-12-01) y guardar. Los cuatro puntos en
+  «Cumplido», «Paquete guardado» y el botón «Promover a 4 · Proyecto básico» habilitado.
+- Promovido y congelado: [`03-promoted-frozen-light.png`](screenshots/03-promoted-frozen-light.png) y
+  [`03-promoted-frozen-dark.png`](screenshots/03-promoted-frozen-dark.png). `PRY-EJ-006` en fase 4
+  enseñando el entregable de la fase 3 ya promovido: «Paquete de anteproyecto v1 congelado · solo
+  lectura», los cuatro puntos en lectura y sin botón de guardar ni de promover. El visor de relieve
+  (RGB-34) sigue debajo.
+
+Los tres estados se ven en claro y en oscuro, con texto (no solo color) para «Cumplido»/«Falta» y para el
+motivo del botón deshabilitado.
