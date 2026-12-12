@@ -14,7 +14,8 @@ const COLUMNS: TableColumn<FrozenWeek>[] = [
   {
     key: "weeks",
     header: "Semanas",
-    render: (row) => <span className="tabular-nums">{row.weeks}</span>,
+    align: "end",
+    render: (row) => row.weeks,
   },
 ];
 
@@ -74,17 +75,18 @@ export function FrozenStartSummary({ scoring, plan }: FrozenStartSummaryProps) {
           {plan === null ? (
             <p className="text-s text-muted">No hay plan confirmado.</p>
           ) : (
-            <>
+            // A two-column label–value table stays narrow so each figure sits next to its phase.
+            <div className="flex max-w-md flex-col gap-2.5">
               <Table
                 caption="Plan de la línea base"
                 columns={COLUMNS}
                 rows={weeksOf(plan)}
                 getRowKey={(row) => row.phase}
               />
-              <p className="text-m font-semibold tabular-nums">
+              <p className="px-3.5 text-right text-m font-semibold tabular-nums">
                 {`Total: ${plan.total} semanas`}
               </p>
-            </>
+            </div>
           )}
         </section>
       </div>

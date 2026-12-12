@@ -407,7 +407,9 @@ describe("query (refresh from the Catastro)", () => {
     api.refresh.mockResolvedValueOnce({ ...missing, unmapped: ["use", "year"] }).mockResolvedValueOnce({ ...AUTO_FILLED, unmapped: [] });
     const { user } = mount({ api, initial: AUTO_FILLED });
     await user.click(screen.getByRole("button", { name: "Volver a consultar" }));
-    const warning = await screen.findByText(/No se pudieron rellenar/);
+    await screen.findByText(/No se pudieron rellenar/);
+    // The data are listed under the title since the «Noche» composition rules.
+    const warning = screen.getByRole("list", { name: "Datos sin rellenar" });
     expect(warning).toHaveTextContent(/Uso catastral/);
     expect(warning).toHaveTextContent(/Año de construcción/);
     await user.click(screen.getByRole("button", { name: "Volver a consultar" }));

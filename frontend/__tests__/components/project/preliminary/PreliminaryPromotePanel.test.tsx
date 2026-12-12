@@ -285,3 +285,17 @@ describe("<PreliminaryPromotePanel> accessibility", () => {
     expect(await axe(fourth.container)).toHaveNoViolations();
   });
 });
+
+describe("<PreliminaryPromotePanel> layout (design system «Noche»: two-column action block)", () => {
+  it("titles the checklist with the count and the target phase", () => {
+    setup();
+    expect(screen.getByText("Todos los requisitos cumplidos para promover a 4 · Proyecto básico")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Requisitos cumplidos" })).toBeInTheDocument();
+  });
+
+  it("puts the promote button in the group of actions", () => {
+    setup();
+    const actions = screen.getByRole("group", { name: "Acciones de promoción" });
+    expect(within(actions).getByRole("button", { name: PROMOTE })).toBeInTheDocument();
+  });
+});

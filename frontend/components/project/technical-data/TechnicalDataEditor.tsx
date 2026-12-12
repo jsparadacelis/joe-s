@@ -353,7 +353,8 @@ export function TechnicalDataEditor({ projectCode, cadastralReference, initial, 
       description={DESCRIPTIONS[locked ? "read-only" : mode]}
     >
       <div className="flex flex-wrap items-end gap-2">
-        <div className="flex min-w-56 flex-1 flex-col gap-1.5">
+        {/* Design system «Noche»: the field takes the width of a cadastral reference, its button beside it. */}
+        <div className="flex max-w-full flex-col gap-1.5">
           <label htmlFor={referenceId} className="text-s font-medium">
             Referencia catastral (de la ficha)
           </label>
@@ -369,7 +370,7 @@ export function TechnicalDataEditor({ projectCode, cadastralReference, initial, 
               setReference(e.target.value);
               if (notice?.kind === "reference") setNotice(null);
             }}
-            className="w-full rounded-base border border-hair bg-surface px-3 py-2 text-m tracking-wide text-ink tabular-nums uppercase disabled:bg-surface-2 disabled:text-muted"
+            className="w-[26ch] max-w-full rounded-base border border-control bg-surface px-3 py-2 font-mono text-m tracking-wide text-ink tabular-nums uppercase disabled:border-hair disabled:bg-surface-2 disabled:text-muted"
           />
         </div>
         <Button variant="primary" ref={queryButtonRef} disabled={!editable || busy} onClick={requestData}>
@@ -377,7 +378,11 @@ export function TechnicalDataEditor({ projectCode, cadastralReference, initial, 
         </Button>
       </div>
 
-      <div aria-live="polite" className="flex flex-col gap-2">
+      {alertsFailed ? <p className="text-xs text-muted">No se pudieron cargar las alertas de los datos.</p> : null}
+      {/* Conflicts that need a decision come first, above what the query returned. */}
+      <AlertsPanel alerts={alerts} />
+
+      <div aria-live="polite" className="flex max-w-3xl flex-col gap-2">
         {notice?.kind === "reference" ? <Notice tone="warn">{notice.message}</Notice> : null}
         {fieldDiffers ? (
           <Notice tone="warn">{`La referencia consultada no coincide con la de la ficha: ${sheetRef}.`}</Notice>
@@ -398,7 +403,16 @@ export function TechnicalDataEditor({ projectCode, cadastralReference, initial, 
           </Notice>
         ) : null}
         {unmappedLabels.length > 0 ? (
-          <Notice tone="warn">{`No se pudieron rellenar: ${unmappedLabels.join(", ")}. Introdúcelos a mano.`}</Notice>
+          <Notice tone="warn">
+            <p>{`No se pudieron rellenar ${unmappedLabels.length} ${unmappedLabels.length === 1 ? "dato" : "datos"}. Introdúcelos a mano.`}</p>
+            <ul aria-label="Datos sin rellenar" className="mt-2 flex flex-wrap gap-1.5">
+              {unmappedLabels.map((label) => (
+                <li key={label} className="rounded-base bg-surface px-2 py-1 text-xs font-semibold text-ink">
+                  {label}
+                </li>
+              ))}
+            </ul>
+          </Notice>
         ) : null}
         {unavailableLabels.length > 0 ? (
           <Notice tone="warn">{`No se pudo consultar: ${unavailableLabels.join(" · ")}. Se conservan los datos que ya había; introdúcelos a mano.`}</Notice>
@@ -410,9 +424,6 @@ export function TechnicalDataEditor({ projectCode, cadastralReference, initial, 
           </p>
         ) : null}
       </div>
-
-      {alertsFailed ? <p className="text-xs text-muted">No se pudieron cargar las alertas de los datos.</p> : null}
-      <AlertsPanel alerts={alerts} />
 
       {data && byId ? (
         <>

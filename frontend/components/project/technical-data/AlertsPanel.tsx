@@ -16,7 +16,7 @@ const SEVERITY: Record<AlertSeverity, { label: string; tone: StatusTone }> = {
 export function AlertsPanel({ alerts }: AlertsPanelProps) {
   if (alerts.length === 0) return null;
   return (
-    <section aria-label="Alertas de los datos" className="flex flex-col gap-2">
+    <section aria-label="Alertas de los datos" className="flex max-w-3xl flex-col gap-2">
       <ul className="flex flex-col gap-2">
         {alerts.map((alert) => {
           const { label, tone } = SEVERITY[alert.severity];
