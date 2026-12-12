@@ -26,6 +26,8 @@ const config = {
   },
   // three is published as ESM: it is transformed so the scene can be tested with a fake renderer.
   transformIgnorePatterns: ['/node_modules/(?!three/)'],
+  // The Playwright smoke test runs against staging with `npm run test:staging`, not with Jest.
+  testPathIgnorePatterns: ['/node_modules/', '<rootDir>/e2e/'],
   testMatch: [
     '**/__tests__/**/*.test.[jt]s?(x)',
     '**/?(*.)+(spec|test).[jt]s?(x)',
