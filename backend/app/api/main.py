@@ -25,6 +25,7 @@ from backend.app.api.notice_routes import router as notice_routes
 from backend.app.api.opportunity_routes import router as opportunity_routes
 from backend.app.api.pause_routes import router as pause_routes
 from backend.app.api.plan_routes import router as plan_routes
+from backend.app.api.preliminary_routes import router as preliminary_routes
 from backend.app.api.project_member_routes import router as project_member_routes
 from backend.app.api.promotion_routes import router as promotion_routes
 from backend.app.api.scoring_routes import router as scoring_routes
@@ -92,6 +93,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(plan_routes)
     app.include_router(opportunity_routes)
     app.include_router(brief_routes)
+    app.include_router(preliminary_routes)
     app.include_router(pause_routes)
     app.include_router(timing_routes)
     app.include_router(next_milestone_routes)

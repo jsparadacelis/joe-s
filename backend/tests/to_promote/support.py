@@ -79,7 +79,19 @@ def a_candidate(phase=0, **overrides) -> Candidate:
     return Candidate(**values)
 
 
+# RGB-35: phase 3 is validated by the preliminary package (the same rule the promotion applies),
+# so a "complete" phase 3 deliverable carries the four points filled in.
+COMPLETE_PRELIMINARY_PACKAGE = {
+    "alternatives": ["Alternative (sample)"],
+    "target_cost": 250000,
+    "materiality_links": ["https://example.test/preliminary"],
+    "client_approval": {"date": "2026-10-01", "registered_by": "demo-user"},
+}
+
+
 def a_deliverable(phase, complete=True, approved=True, content=None):
+    if content is None and phase == 3:
+        content = {"preliminary_package": COMPLETE_PRELIMINARY_PACKAGE}
     return ExitDeliverable(phase, content or {}, complete, approved)
 
 

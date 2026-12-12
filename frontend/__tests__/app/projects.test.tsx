@@ -7,8 +7,10 @@ import PlanAndTimingPage from "@/app/projects/[code]/plan-and-timing/page";
 import ProjectLayout from "@/app/projects/[code]/layout";
 import { stubProjectNotFound } from "../helpers/mock-api";
 
+// RGB-35: phase 3 renders the preliminary package, whose client components use the router (refresh after promoting).
 jest.mock("next/navigation", () => ({
   usePathname: () => "/projects",
+  useRouter: () => ({ refresh: jest.fn() }),
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
@@ -242,14 +244,15 @@ describe("/projects/[code]/phase/2 · technical data (RGB-29)", () => {
 describe("/projects/[code]/phase/3 · 3D relief viewer (RGB-34)", () => {
   const TITLE = "Relieve 3D del terreno";
 
-  it("PRY-EJ-001 (current phase): panel with the sheet's reference, below the generic deliverable", async () => {
+  // RGB-35: the deliverable of phase 3 is now the preliminary package (no generic panel); the viewer stays below it.
+  it("PRY-EJ-001 (current phase): panel with the sheet's reference, below the preliminary package", async () => {
     render(await phase("PRY-EJ-001", "3"));
     const panel = screen.getByRole("heading", { name: TITLE });
     expect(panel).toBeInTheDocument();
     expect(screen.getByLabelText("Referencia catastral")).toHaveValue("1234567DG3413S0001AB");
     expect(screen.getByRole("button", { name: "Ver relieve" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Guardar" })).toBeInTheDocument();
-    const deliverable = screen.getByRole("heading", { name: /^Entregable/ });
+    expect(screen.queryByRole("heading", { name: /^Entregable/ })).not.toBeInTheDocument();
+    const deliverable = screen.getByRole("heading", { level: 2, name: "Paquete de anteproyecto" });
     expect(deliverable.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });

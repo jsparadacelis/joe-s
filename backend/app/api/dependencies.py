@@ -65,6 +65,12 @@ from backend.app.opportunity.infrastructure.postgres_scoring import (
 )
 from backend.app.portfolio.application.queries import PortfolioQueries
 from backend.app.portfolio.infrastructure.postgres_projects import PostgresProjects
+from backend.app.preliminary.application.get_package import GetPackage
+from backend.app.preliminary.application.promote_package import PromotePackage
+from backend.app.preliminary.application.update_package import UpdatePackage
+from backend.app.preliminary.infrastructure.postgres_preliminary_packages import (
+    PostgresPreliminaryPackages,
+)
 from backend.app.shared.config import Settings
 from backend.app.shared.db import enter_study, identity_transaction, study_transaction
 from backend.app.study.application.authenticate import Authenticate, check_token
@@ -675,6 +681,73 @@ def promote_brief_unit_of_work(
             yield PromoteBrief(
                 PostgresBriefs(conn),
                 PostgresTechnicalData(conn),
+                roles,
+                PromotionService(PostgresLifecycle(conn), audit_log, VALIDATORS_BY_PHASE, roles),
+                audit_log,
+            )
+
+    return open_unit
+
+
+PreliminaryPackageUnitOfWork = Callable[[RequestContext], AbstractContextManager[GetPackage]]
+
+
+def preliminary_package_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> PreliminaryPackageUnitOfWork:
+    """Composition root for reading the preliminary package: one RLS-scoped transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[GetPackage]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield GetPackage(
+                PostgresPreliminaryPackages(conn), project_roles(conn, settings, context)
+            )
+
+    return open_unit
+
+
+UpdatePreliminaryPackageUnitOfWork = Callable[
+    [RequestContext], AbstractContextManager[UpdatePackage]
+]
+
+
+def update_preliminary_package_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> UpdatePreliminaryPackageUnitOfWork:
+    """Composition root for saving the preliminary package: draft and audit in one
+    transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[UpdatePackage]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield UpdatePackage(
+                PostgresPreliminaryPackages(conn),
+                project_roles(conn, settings, context),
+                PostgresAuditLog(conn),
+            )
+
+    return open_unit
+
+
+PromotePreliminaryPackageUnitOfWork = Callable[
+    [RequestContext], AbstractContextManager[PromotePackage]
+]
+
+
+def promote_preliminary_package_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> PromotePreliminaryPackageUnitOfWork:
+    """Composition root for promoting from phase 3: finalized content, frozen version, phase
+    change, next deliverable and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[PromotePackage]:
+        with study_transaction(settings.database_url, context) as conn:
+            audit_log = PostgresAuditLog(conn)
+            roles = project_roles(conn, settings, context)
+            yield PromotePackage(
+                PostgresPreliminaryPackages(conn),
                 roles,
                 PromotionService(PostgresLifecycle(conn), audit_log, VALIDATORS_BY_PHASE, roles),
                 audit_log,

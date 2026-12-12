@@ -65,7 +65,7 @@ def test_phase_3_returns_the_live_package_with_permissions(use_case):
     package = use_case.read(a_context(), "PRY-2026-001")
 
     assert (package.code, package.phase, package.frozen_version) == ("PRY-2026-001", 3, None)
-    assert package.fields["alternatives"] == ["Rehabilitation (sample)"]
+    assert package.fields["alternatives"] == FIELDS["alternatives"]
     assert package.fields["target_cost"] == 250000
     assert package.completeness.complete is True
     assert (package.permissions.can_edit, package.permissions.can_promote) == (True, True)
@@ -115,7 +115,7 @@ def test_phase_after_3_returns_the_frozen_version_read_only(use_case, packages):
     package = use_case.read(a_context(), "PRY-2026-001")
 
     assert (package.phase, package.frozen_version) == (4, 1)
-    assert package.fields["alternatives"] == ["Rehabilitation (sample)"]
+    assert package.fields["alternatives"] == FIELDS["alternatives"]
     assert package.completeness.complete is True
     assert (package.permissions.can_edit, package.permissions.can_promote) == (False, False)
     packages.get_frozen.assert_called_once_with("project-1", 3)

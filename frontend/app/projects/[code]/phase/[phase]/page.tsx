@@ -10,11 +10,13 @@ import { ReliefViewer } from "@/components/project/relief/ReliefViewer";
 import { TechnicalDataEditor } from "@/components/project/technical-data/TechnicalDataEditor";
 import { TechnicalDataSync } from "@/components/project/technical-data/TechnicalDataSync";
 import { BriefScreen } from "@/components/project/brief/BriefScreen";
+import { PreliminaryScreen } from "@/components/project/preliminary/PreliminaryScreen";
 import { ProjectSheet } from "@/components/project/sheet/ProjectSheet";
 import { FrozenStartSummary } from "@/components/scoring/FrozenStartSummary";
 import { Notice } from "@/components/ui/Notice";
 import { ApiError } from "@/lib/api";
 import { getBrief, type Brief } from "@/lib/brief";
+import { createSamplePreliminaryApi, getPreliminaryPackage, type PreliminaryPackage } from "@/lib/preliminary";
 import { fetchScoring, type Scoring } from "@/lib/scoring";
 import { fetchProjectPlan, type ConfirmedPlan } from "@/lib/start";
 import { fetchProjectSheet, type ProjectSheet as ProjectSheetModel } from "@/lib/sheet";
@@ -64,6 +66,23 @@ async function loadBrief(code: string): Promise<BriefState> {
   }
 }
 
+type PackageState = { pkg: PreliminaryPackage } | { empty: true } | { error: string };
+
+/**
+ * RGB-35: the preliminary package never takes the page down: no package yet (404 `package_not_found`, a preview before
+ * phase 3) and API failures become messages. The PRY-EJ samples read it from the simulated API, never the network.
+ */
+async function loadPackage(code: string): Promise<PackageState> {
+  try {
+    const pkg = isSampleProject(code) ? await createSamplePreliminaryApi().get(code) : await getPreliminaryPackage(code);
+    return { pkg };
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    if (error.status === 404 && error.code === "package_not_found") return { empty: true };
+    return { error: error.message };
+  }
+}
+
 type FrozenStartState = { scoring: Scoring | null; plan: ConfirmedPlan | null } | { error: string };
 
 /** RGB-16: the scoring and the baseline plan the promotion froze; an API failure becomes a message. */
@@ -104,6 +123,9 @@ export default async function Page({ params }: Props) {
   // RGB-32b: the brief belongs to phase 2 and only exists for real projects; no brief yet is not an error.
   const briefState = viewedPhase === 2 && !isSampleProject(project.code) ? await loadBrief(project.code) : undefined;
 
+  // RGB-35: phase 3 shows the preliminary package instead of the generic deliverable panel.
+  const packageState = viewedPhase === 3 ? await loadPackage(project.code) : undefined;
+
   // RGB-16 audit fix: with phase 0 closed (already promoted) the frozen scoring and plan stay readable.
   const frozenStart =
     viewedPhase === 0 && currentPhase > 0 && !isSampleProject(project.code)
@@ -125,9 +147,11 @@ export default async function Page({ params }: Props) {
       />
       <PhaseTimeline code={project.code} currentPhase={currentPhase} viewedPhase={viewedPhase} />
       <ModeBanner code={project.code} currentPhase={currentPhase} viewedPhase={viewedPhase} />
-      <Panel title={`Entregable · ${phase.name}`} description={`${phase.deliverable}. Autoridad para promover: ${phase.promoter}.`}>
-        <PhaseDeliverableForm deliverable={deliverable} mode={mode} />
-      </Panel>
+      {packageState ? null : (
+        <Panel title={`Entregable · ${phase.name}`} description={`${phase.deliverable}. Autoridad para promover: ${phase.promoter}.`}>
+          <PhaseDeliverableForm deliverable={deliverable} mode={mode} />
+        </Panel>
+      )}
       {frozenStart && "error" in frozenStart ? (
         <Notice tone="bad">
           No se pudieron cargar el scoring y el plan congelados. {frozenStart.error}
@@ -157,6 +181,11 @@ export default async function Page({ params }: Props) {
       </TechnicalDataSync>
       {briefState && "empty" in briefState ? <Notice>Todavía no hay brief para este proyecto.</Notice> : null}
       {briefState && "error" in briefState ? <Notice tone="bad">No se pudo cargar el brief. {briefState.error}</Notice> : null}
+      {packageState && "pkg" in packageState ? <PreliminaryScreen preliminaryPackage={packageState.pkg} /> : null}
+      {packageState && "empty" in packageState ? <Notice>Todavía no hay paquete de anteproyecto para este proyecto.</Notice> : null}
+      {packageState && "error" in packageState ? (
+        <Notice tone="bad">No se pudo cargar el paquete de anteproyecto. {packageState.error}</Notice>
+      ) : null}
       {viewedPhase === 3 ? <ReliefViewer projectCode={project.code} initialReference={sheetReference} /> : null}
     </>
   );

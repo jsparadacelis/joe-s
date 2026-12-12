@@ -334,8 +334,14 @@ def _finalize_deliverable(
 
 
 _LATE_DELIVERABLES: dict[int, dict[str, Any]] = {
+    # RGB-35: the phase 3 validator asks for the four points of the preliminary package.
     3: {
-        "package": {"title": "Paquete de anteproyecto (ficticio)", "status": "approved"},
+        "preliminary_package": {
+            "alternatives": ["Alternativa A (ficticia)", "Alternativa B (ficticia)"],
+            "target_cost": 350000,
+            "materiality_links": ["https://ejemplo.example/anteproyecto/carpeta"],
+            "client_approval": {"date": "2026-06-15", "registered_by": SEED_USER},
+        },
         "relief_viewer": {"used": True},
     },
     4: {
