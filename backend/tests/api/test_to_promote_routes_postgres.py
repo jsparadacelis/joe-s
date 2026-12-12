@@ -6,6 +6,7 @@ from collections import Counter
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from psycopg.types.json import Jsonb
 
 from backend.app.api.dependencies import get_settings
 from backend.app.api.main import create_app
@@ -53,11 +54,24 @@ def score(admin, code):
     )
 
 
+# RGB-35: phase 3 is validated by the preliminary package (the same rule the promotion applies),
+# so a complete phase 3 deliverable carries the four points filled in. Fictitious data.
+COMPLETE_PRELIMINARY_PACKAGE = {
+    "alternatives": ["Alternative (sample)"],
+    "target_cost": 250000,
+    "materiality_links": ["https://example.test/preliminary"],
+    "client_approval": {"date": "2026-10-01", "registered_by": "user-1"},
+}
+
+
 def finalize(admin, code, phase):
+    content = (
+        Jsonb({"preliminary_package": COMPLETE_PRELIMINARY_PACKAGE}) if phase == 3 else None
+    )
     admin.execute(
-        "INSERT INTO exit_deliverables (study_id, project_id, phase, complete, approved) "
-        "SELECT study_id, id, %s, true, true FROM projects WHERE code = %s",
-        (phase, code),
+        "INSERT INTO exit_deliverables (study_id, project_id, phase, content, complete, approved) "
+        "SELECT study_id, id, %s, %s, true, true FROM projects WHERE code = %s",
+        (phase, content, code),
     )
 
 

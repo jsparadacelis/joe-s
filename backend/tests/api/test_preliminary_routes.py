@@ -369,11 +369,13 @@ class TestPromote:
 
 class TestNoAiRoute:
     def test_only_get_put_and_promote_exist_under_the_package(self, client):
+        # Read from the OpenAPI document: this FastAPI keeps included routers nested, so
+        # `app.routes` does not list their paths (same approach as test_auth_modes).
         routes = {
-            (method, route.path)
-            for route in client.app.routes
-            if getattr(route, "path", "").startswith("/api/projects/{code}/preliminary-package")
-            for method in getattr(route, "methods", set())
+            (method.upper(), path)
+            for path, operations in client.app.openapi()["paths"].items()
+            if path.startswith("/api/projects/{code}/preliminary-package")
+            for method in operations
         }
 
         assert routes == {
