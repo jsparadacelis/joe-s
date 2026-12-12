@@ -29,9 +29,10 @@ Tener una copia desechable de la plataforma (base de datos + API + front) separa
    nombre de base, porque el identificador de Supabase viaja en el usuario del pooler
    (`postgres.<ref>`). `ENVIRONMENT=production` o `RGB_ENV=production` se rechazan siempre.
 3. **Modo dev en un servidor público.** La API se niega a arrancar con `AUTH_MODE=dev` si
-   `RGB_ENV` o `ENVIRONMENT` son de producción, o si corre en Cloud Run (`K_SERVICE`) sin
-   `RGB_ENV=staging`/`RGB_ENV=local`. Así `rgb-api` no puede quedarse en dev por error. En local no
-   cambia nada.
+   `RGB_ENV=production`, o si corre en Cloud Run (`K_SERVICE`) sin `RGB_ENV=staging`/`RGB_ENV=local`.
+   Así `rgb-api` no puede quedarse en dev por error. `ENVIRONMENT` no decide el modo de acceso (la
+   vuelta atrás de emergencia en producción exige un opt-in explícito con `RGB_ENV=local`). En
+   local no cambia nada.
 4. **Tráfico explícito.** El despliegue de staging crea la revisión con `--no-traffic`, ejecuta el
    Job de migraciones y mueve el 100 % con `update-traffic --to-revisions <revisión>=100`. El
    proyecto ya ha visto quedarse el tráfico fijado a la revisión anterior.
@@ -44,9 +45,10 @@ Tener una copia desechable de la plataforma (base de datos + API + front) separa
 
 - `backend/app/shared/seed_dev.py`
   - `SeedingForbidden` (base de `NonLocalDatabase` y de las negativas de staging).
-  - `database_hosts` / identidad de la base (host, usuario, nombre) sin filtrar credenciales.
+  - `database_identity()`: host, usuario y nombre de la base sin filtrar credenciales.
   - `production_db_markers()`: lista configurable (`PRODUCTION_DB_MARKERS`, por defecto el
     identificador de producción).
+  - `assert_not_production_database()`: producción se rechaza también en el camino de `--force`.
   - `assert_staging_database()`: exige `RGB_ENV=staging`, rechaza entornos de producción y
     cualquier cadena que contenga un marcador de producción.
   - CLI con `--staging` (y `--force` como hasta ahora).
@@ -55,8 +57,9 @@ Tener una copia desechable de la plataforma (base de datos + API + front) separa
     usa la guarda anterior; la rama normal conserva exactamente su comportamiento.
   - CLI con `--staging`.
 - `backend/app/shared/reset_staging.py` (nuevo)
-  - Vacía todas las tablas del esquema actual salvo `schema_migrations`, desactivando los disparadores
-    de inmutabilidad de forma temporal, y vuelve a sembrar `seed_dev` + `seed_demo`.
+  - Vacía todas las tablas del esquema actual salvo `schema_migrations` y `phase_config` (filas de
+    referencia de la migración 004), desactivando los disparadores de inmutabilidad de forma
+    temporal, y vuelve a sembrar `seed_dev` + `seed_demo`.
   - Solo se ejecuta con la guarda de staging. No toca producción.
 - `backend/app/shared/config.py`
   - `rgb_env` (`RGB_ENV`) y `production_db_markers` (`PRODUCTION_DB_MARKERS`, separados por comas).
