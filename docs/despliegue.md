@@ -365,6 +365,15 @@ No se borra nada: la pantalla `/login/mfa` y los factores TOTP de Supabase sigue
 - **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00018-bb5=100`.
 - **Front:** Vercel publicó `main` con los PRs #124 (botón de tema), #125 y #127.
 
+### Despliegue del 2026-12-12 (E6: RGB-35 y arreglos del visor)
+
+- **Qué entra:** PR #130 (RGB-35, paquete de anteproyecto como entregable de salida de la fase 3 y su promoción a 4 · Proyecto básico) y PR #129 (arreglos del visor de relieve, solo front).
+- **Migraciones:** `022_preliminary_packages` aplicada con el MCP de Supabase y registrada en `schema_migrations` (`022_preliminary_packages.sql`). Comprobado: RLS forzada con su política, `rgb_app` con SELECT/INSERT/UPDATE y sin DELETE, como las demás tablas de negocio.
+- **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1` desde la rama del PR #130 (`ce33d95`, igual a lo mergeado en `main` `29cc86c`), revisión `rgb-api-00020-r8k`. El tráfico seguía fijado a `rgb-api-00019-jrz`; se movió con `update-traffic --to-revisions rgb-api-00020-r8k=100`. `/api/health` 200; `/api/projects/PRY-2026-003/preliminary-package` y `/api/portfolio` 401 sin sesión.
+- **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00019-jrz=100`. La 022 solo añade una tabla; con la API anterior el front de la fase 3 fallaría al pedir el paquete, así que revertir el back implica revertir también el front (Vercel) a antes del PR #130.
+- **Front:** Vercel publicó `main` (`29cc86c`).
+- **Sin verificar en el navegador:** la extensión de Chrome no estaba conectada; queda probar la fase 3 de PRY-2026-003 con sesión.
+
 ## Orden recomendado
 
 1. Supabase y probar migraciones.
