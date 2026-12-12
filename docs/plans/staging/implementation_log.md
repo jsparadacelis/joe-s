@@ -49,6 +49,10 @@ Google Cloud, Vercel, Supabase, Notion o producción: solo código, scripts y do
 - `backend/tests/shared/test_reset_staging.py` (integración con Postgres real): vaciado, conservación
   de `schema_migrations` y `phase_config`, reactivación de la inmutabilidad, idempotencia y negativas.
 - `backend/tests/shared/test_config.py`: `RGB_ENV` y lista de marcadores.
+- `backend/tests/test_architecture.py`: la semilla de demostración sigue siendo la única raíz de
+  composición extra; el reset de staging queda como su único importador permitido por ser otro punto
+  de entrada de línea de comandos, y se comprueba que ni `api/` ni ningún
+  `domain`/`application`/`infrastructure` la importan.
 - `backend/tests/api/test_dev_mode_guard.py` (nuevo) y `backend/tests/api/test_auth_modes.py`: la
   guarda en `create_app`, Cloud Run sin marcador, staging/local y el opt-in de emergencia.
 
@@ -95,6 +99,7 @@ Todos con `set -euo pipefail`, `bash -n` y `shellcheck -x` en verde, sin secreto
 | `ruff format --check backend` (0.17.7) | 516 archivos ya formateados |
 | pytest de lo tocado (config, semillas, reset, guarda dev, auth) | 171 pasan |
 | pytest `backend/tests/shared` + `backend/tests/api` | 1254 pasan (8:44) |
+| pytest `backend/tests/test_architecture.py` + `backend/tests/shared` | 31 + 160 pasan (99 de integración omitidos sin Postgres local) |
 | `shellcheck -x scripts/staging/*.sh` + `bash -n` | sin avisos |
 | `npm run lint` / `npm run typecheck` | sin errores (2 avisos previos en `auth.test.ts`) |
 | Jest (`npx jest`) | 158 suites y 3574 pruebas pasan (los 158 tests de Jest no incluyen `e2e/`) |
@@ -116,6 +121,13 @@ Playwright. Los scripts de staging no se han ejecutado contra la nube.
 - **El reset desactiva los disparadores `USER`.** Las tablas de auditoría, versiones congeladas y
   promociones tienen disparadores de inmutabilidad que también bloquean `TRUNCATE`; se desactivan y
   se reactivan dentro de la misma transacción.
+- **El reset de staging puede importar la semilla de demostración.** RGB-7 declara la semilla como
+  raíz de composición de línea de comandos y prohíbe que el código de aplicación la importe. El
+  reset de staging también es un punto de entrada de línea de comandos (solo corre tras la guarda
+  de staging) y reutiliza `seed_demo` después de vaciar la base; el test de arquitectura lo admite
+  como único importador permitido y sigue exigiendo que ni `api/` ni ningún
+  `domain`/`application`/`infrastructure` la importen. No se añade a `COMPOSITION_ROOTS` porque no
+  cablea ningún adaptador: trunca con psycopg y delega en las dos semillas.
 - **El Job y el servicio comparten cuenta de servicio.** `create-resources.sh` resuelve la cuenta
   de Compute, le da acceso a los dos secretos y la fija en ambos recursos.
 

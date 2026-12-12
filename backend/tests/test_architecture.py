@@ -15,8 +15,11 @@ FORBIDDEN = {
 EXTERNAL = ("fastapi", "psycopg", "requests", "httpx", "pydantic_settings")
 # Where the Postgres adapters may be wired to use cases. The request path has one root; the demo
 # seed (RGB-7) is a script entry point that runs the real use cases offline, so it is the second
-# and last one. Nothing else may be added without an explicit decision.
+# and last one. The staging reset reuses the seed but wires no adapter, so it is not a root.
+# Nothing else may be added without an explicit decision.
 COMPOSITION_ROOTS = ("api/dependencies.py", "shared/seed_demo.py")
+# Command line entry points allowed to import the seed: the seed itself and the staging reset.
+SEED_ENTRY_POINTS = ("shared/seed_demo.py", "shared/reset_staging.py")
 
 
 def _imports(path: Path) -> list[str]:
@@ -392,18 +395,42 @@ def test_the_brief_domain_is_pure_and_its_adapter_is_wired_by_the_composition_ro
     assert not [name for name in promote if "lifecycle.domain.ports" in name]
 
 
-def test_the_demo_seed_is_the_only_extra_composition_root_and_nothing_imports_it():
+def test_the_demo_seed_is_the_only_extra_composition_root_and_only_cli_entry_points_import_it():
     """RGB-7: the seed wires adapters like the API does, so it is a composition root, but it is
-    a command line entry point: no application code (API included) may import it."""
-    assert COMPOSITION_ROOTS == ("api/dependencies.py", "shared/seed_demo.py")
+    a command line entry point: no application code (the API included) may import it.
+
+    The staging reset (`shared/reset_staging.py`) is the only allowed importer: it is another
+    command line entry point that empties the database and then delegates to the two seeds. It is
+    deliberately not in COMPOSITION_ROOTS because it wires no adapter (it truncates with psycopg
+    and calls `seed_dev`/`seed_demo`); it only needs the seed's entry point. Any other importer,
+    and any `api`/`domain`/`application`/`infrastructure` module, breaks the rule.
+    """
+    reset = APP / "shared/reset_staging.py"
+    reset_source = reset.read_text()
+    reset_imports = _imports(reset)
     violations = [
         f"{p.relative_to(APP)} importa {name}"
         for p in APP.rglob("*.py")
         for name in _imports(p)
-        if name.endswith("shared.seed_demo") and p.name != "seed_demo.py"
+        if name.endswith("shared.seed_demo")
+        and p.relative_to(APP).as_posix() not in SEED_ENTRY_POINTS
+    ]
+    layer_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for layer in ("api", "domain", "application", "infrastructure")
+        for p in _layer_files(layer)
+        for name in _imports(p)
+        if name.endswith("shared.seed_demo")
     ]
 
+    assert COMPOSITION_ROOTS == ("api/dependencies.py", "shared/seed_demo.py")
+    # The exception is real: the reset imports the seed and is a command line entry point.
+    assert "backend.app.shared.seed_demo" in reset_imports
+    assert "def main(" in reset_source
+    assert 'if __name__ == "__main__":' in reset_source
+    assert not [name for name in reset_imports if ".infrastructure" in name]
     assert violations == []
+    assert layer_violations == []
 
 
 def test_the_portfolio_and_to_promote_reuse_the_lifecycle_do_not_pursue_rule():
