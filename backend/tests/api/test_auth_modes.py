@@ -76,11 +76,11 @@ class TestDevMode:
     def test_health_works(self):
         assert client_with(dev_settings()).get("/api/health").status_code == 200
 
-    def test_a_production_environment_in_dev_mode_logs_a_warning(self, caplog):
-        with caplog.at_level("WARNING"):
-            create_app(dev_settings(environment="production"))
+    def test_a_production_marker_in_dev_mode_is_refused(self):
+        from backend.app.shared.config import UnsafeDevMode
 
-        assert "AUTH_MODE=dev" in caplog.text
+        with pytest.raises(UnsafeDevMode):
+            create_app(dev_settings(rgb_env="production"))
 
     def test_a_non_production_environment_in_dev_mode_does_not_warn(self, caplog):
         with caplog.at_level("WARNING"):

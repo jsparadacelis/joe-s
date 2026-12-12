@@ -2,10 +2,21 @@
 
 from __future__ import annotations
 
+import os
 from typing import Annotated, Literal
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+# Explicit environment marker for staging-only operations and for the dev-mode guard.
+STAGING_ENV = "staging"
+PRODUCTION_ENVIRONMENTS = frozenset({"production", "prod"})
+# Values of RGB_ENV that allow AUTH_MODE=dev on a public Cloud Run service.
+SAFE_DEV_CLOUD_ENVIRONMENTS = frozenset({"staging", "local"})
+
+
+class UnsafeDevMode(RuntimeError):
+    """AUTH_MODE=dev was configured in a place where it could expose a public API."""
 
 
 class Settings(BaseSettings):
@@ -25,6 +36,10 @@ class Settings(BaseSettings):
     auth_mode: Literal["dev", "supabase"] = "dev"
     supabase_url: str = ""
     environment: str = "development"
+    # Explicit marker for staging: the seed, the reset and the dev-mode guard require it.
+    rgb_env: str = ""
+    # Identifiers that always mean the production database (comma-separated).
+    production_db_markers: Annotated[list[str], NoDecode] = []
     # Second factor for the roles that need it (RGB-58). `false` lets them in with Google alone.
     mfa_required: bool = True
 
@@ -45,9 +60,28 @@ class Settings(BaseSettings):
             return text == "true"
         return value
 
-    @field_validator("cors_origins", "dev_qualifications", mode="before")
+    @field_validator("cors_origins", "dev_qualifications", "production_db_markers", mode="before")
     @classmethod
     def _split_origins(cls, value):
         if isinstance(value, str):
             return [o.strip() for o in value.split(",") if o.strip()]
         return value
+
+
+def assert_dev_mode_is_safe(settings: Settings, *, cloud_run: bool | None = None) -> None:
+    """Refuse AUTH_MODE=dev where it could expose a public API.
+
+    `RGB_ENV=production` is refused always. On Cloud Run (`K_SERVICE` is set by the platform) dev
+    is only allowed when the service is explicitly marked as staging or local, so the production
+    service cannot be left in dev by accident. A development laptop has no `K_SERVICE`, so local
+    work is unchanged.
+    """
+    if settings.auth_mode != "dev":
+        return
+    rgb_env = settings.rgb_env.strip().lower()
+    if rgb_env in PRODUCTION_ENVIRONMENTS:
+        raise UnsafeDevMode("AUTH_MODE=dev no puede arrancar con RGB_ENV=production.")
+    if cloud_run is None:
+        cloud_run = bool(os.environ.get("K_SERVICE", "").strip())
+    if cloud_run and rgb_env not in SAFE_DEV_CLOUD_ENVIRONMENTS:
+        raise UnsafeDevMode("AUTH_MODE=dev en Cloud Run exige RGB_ENV=staging o RGB_ENV=local.")

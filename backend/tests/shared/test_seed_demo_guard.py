@@ -13,6 +13,13 @@ SUPABASE_POOLER = (
     "postgresql://postgres.abcdefgh:s3cr3tpass@aws-0-eu-west-1.pooler.supabase.com:5432/postgres"
 )
 SUPABASE_DIRECT = "postgresql://postgres:s3cr3tpass@db.abcdefgh.supabase.co:5432/postgres"
+STAGING_POOLER = (
+    "postgresql://postgres.stagingref:s3cr3tpass@aws-0-eu-west-1.pooler.supabase.com:5432/postgres"
+)
+PRODUCTION_POOLER = (
+    "postgresql://postgres.teiegxepgraxxsuisgtb:s3cr3tpass"
+    "@aws-0-eu-west-1.pooler.supabase.com:5432/postgres"
+)
 
 
 class TestAcceptedTargets:
@@ -57,6 +64,57 @@ class TestAlwaysRefused:
         with pytest.raises(DemoSeedForbidden):
             assert_demo_target(SUPABASE_DIRECT, "production", force=True)
 
+    def test_a_production_marker_is_refused_even_with_force_on_another_host(self):
+        url = "postgresql://u:s3cr3tpass@staging.example.com:5432/teiegxepgraxxsuisgtb"
+
+        with pytest.raises(DemoSeedForbidden):
+            assert_demo_target(url, "development", force=True)
+
+
+class TestStagingTargets:
+    def test_accepts_a_non_production_supabase_host_with_the_explicit_marker(self):
+        assert_demo_target(
+            STAGING_POOLER, "staging", staging=True, rgb_env="staging", production_markers=[]
+        )
+
+    def test_staging_requires_the_rgb_env_marker(self):
+        with pytest.raises(DemoSeedForbidden):
+            assert_demo_target(STAGING_POOLER, "staging", staging=True, rgb_env="development")
+
+    @pytest.mark.parametrize("environment", ["production", "PRODUCTION", "prod"])
+    def test_staging_refuses_a_production_environment(self, environment):
+        with pytest.raises(DemoSeedForbidden):
+            assert_demo_target(
+                STAGING_POOLER,
+                environment,
+                staging=True,
+                rgb_env="staging",
+                production_markers=[],
+            )
+
+    def test_staging_refuses_the_production_database(self):
+        with pytest.raises(DemoSeedForbidden) as error:
+            assert_demo_target(
+                PRODUCTION_POOLER,
+                "staging",
+                staging=True,
+                rgb_env="staging",
+                production_markers=["teiegxepgraxxsuisgtb"],
+            )
+
+        assert "s3cr3tpass" not in str(error.value)
+
+    def test_staging_refuses_supabase_production_even_with_force(self):
+        with pytest.raises(DemoSeedForbidden):
+            assert_demo_target(
+                PRODUCTION_POOLER,
+                "staging",
+                staging=True,
+                rgb_env="staging",
+                production_markers=["teiegxepgraxxsuisgtb"],
+                force=True,
+            )
+
 
 class TestMessagesNeverLeakSecrets:
     @pytest.mark.parametrize(
@@ -95,7 +153,13 @@ class TestCommandLine:
     def run(self, monkeypatch, capsys, argv=(), **env):
         from backend.app.shared.seed_demo import main
 
-        for name in ("DATABASE_URL", "ENVIRONMENT", "DEV_STUDY_ID"):
+        for name in (
+            "DATABASE_URL",
+            "ENVIRONMENT",
+            "RGB_ENV",
+            "PRODUCTION_DB_MARKERS",
+            "DEV_STUDY_ID",
+        ):
             monkeypatch.delenv(name, raising=False)
         for name, value in env.items():
             monkeypatch.setenv(name, value)
@@ -177,6 +241,67 @@ class TestCommandLine:
             DATABASE_URL=LOCAL,
             ENVIRONMENT="development",
             DEV_STUDY_ID=DEMO_STUDY_ID,
+        )
+
+        assert code == 1
+        assert self.calls == []
+
+    def test_staging_seeds_when_the_marker_and_the_target_are_safe(self, monkeypatch, capsys):
+        from types import SimpleNamespace
+
+        calls = []
+        monkeypatch.setattr(
+            "backend.app.shared.seed_demo.seed_demo",
+            lambda *args, **kwargs: calls.append(args) or SimpleNamespace(created=True),
+        )
+
+        code, out = self.run(
+            monkeypatch,
+            capsys,
+            ["--staging"],
+            DATABASE_URL=STAGING_POOLER,
+            ENVIRONMENT="staging",
+            RGB_ENV="staging",
+        )
+
+        assert code == 0
+        assert calls
+        assert "s3cr3tpass" not in out.out + out.err
+
+    def test_staging_refuses_without_the_rgb_env_marker(self, monkeypatch, capsys):
+        code, _ = self.run(
+            monkeypatch,
+            capsys,
+            ["--staging"],
+            DATABASE_URL=STAGING_POOLER,
+            ENVIRONMENT="staging",
+        )
+
+        assert code == 1
+        assert self.calls == []
+
+    def test_staging_refuses_the_production_database(self, monkeypatch, capsys):
+        code, out = self.run(
+            monkeypatch,
+            capsys,
+            ["--staging"],
+            DATABASE_URL=PRODUCTION_POOLER,
+            ENVIRONMENT="staging",
+            RGB_ENV="staging",
+        )
+
+        assert code == 1
+        assert self.calls == []
+        assert "s3cr3tpass" not in out.out + out.err
+
+    def test_staging_refuses_a_production_environment(self, monkeypatch, capsys):
+        code, _ = self.run(
+            monkeypatch,
+            capsys,
+            ["--staging"],
+            DATABASE_URL=STAGING_POOLER,
+            ENVIRONMENT="production",
+            RGB_ENV="staging",
         )
 
         assert code == 1
