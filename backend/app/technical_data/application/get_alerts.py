@@ -10,7 +10,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from backend.app.study.domain.context import RequestContext
-from backend.app.technical_data.domain.alerts import Alert, AlertConfig, evaluate_alerts
+from backend.app.technical_data.domain.alerts import (
+    Alert,
+    AlertConfig,
+    ProjectFacts,
+    evaluate_alerts,
+)
 from backend.app.technical_data.domain.catalog import Source
 from backend.app.technical_data.domain.errors import ProjectNotFound
 from backend.app.technical_data.domain.ports import (
@@ -18,6 +23,16 @@ from backend.app.technical_data.domain.ports import (
     TechnicalDataRepository,
     TechnicalProjects,
 )
+from backend.app.technical_data.domain.technical_data import TechnicalData
+
+
+def sheet_alerts(
+    sheet: TechnicalData, facts: ProjectFacts, config: AlertConfig | None = None
+) -> list[Alert]:
+    """The alerts in force for a project, from its saved data and what its sheet says."""
+    values = {d.field_id: d.value for d in sheet.data}
+    by_hand = {d.field_id for d in sheet.data if d.edited or d.source is Source.MANUAL}
+    return evaluate_alerts(values, facts, config or AlertConfig(), by_hand)
 
 
 @dataclass(frozen=True)
@@ -44,7 +59,5 @@ class GetAlerts:
         if project is None:
             return AlertsAnswer(error=ProjectNotFound())
         sheet = self._data.load(project.id)
-        values = {d.field_id: d.value for d in sheet.data}
-        by_hand = {d.field_id for d in sheet.data if d.edited or d.source is Source.MANUAL}
         facts = self._facts.facts_of(project.id)
-        return AlertsAnswer(alerts=evaluate_alerts(values, facts, self._config, by_hand))
+        return AlertsAnswer(alerts=sheet_alerts(sheet, facts, self._config))

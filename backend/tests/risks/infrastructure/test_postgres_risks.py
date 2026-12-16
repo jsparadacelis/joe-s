@@ -131,13 +131,14 @@ def insert_raw(url, values):
         )
 
 
-def raw(owner_id, **changes):
+def raw(owner, **changes):
+    """A row of study A owned by `owner`; `changes` may override any column, `owner_id` too."""
     values = {
         "kind": "risk",
         "status": "open",
         "description": DESCRIPTION,
         "impact": "high",
-        "owner_id": owner_id,
+        "owner_id": owner,
         "version": 1,
     }
     values.update(changes)
