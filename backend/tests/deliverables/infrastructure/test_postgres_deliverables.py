@@ -115,7 +115,13 @@ class TestMigration:
 
     def test_the_status_is_one_of_the_lifecycle(self, url):
         with pytest.raises(psycopg.errors.CheckViolation):
-            add(url, status="published")
+            with psycopg.connect(url, autocommit=True) as admin:
+                admin.execute(
+                    "INSERT INTO deliverables (study_id, project_id, name, phase, status, "
+                    "author, folder_link) SELECT study_id, id, 'x', 4, 'published', "
+                    "'demo-user', %s FROM projects WHERE code = %s",
+                    (LINK, CODE),
+                )
 
     def test_the_version_starts_at_1(self, url):
         with pytest.raises(psycopg.errors.CheckViolation):

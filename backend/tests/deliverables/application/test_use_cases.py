@@ -443,15 +443,15 @@ class TestList:
         assert views[0].permissions.actions == ("return_to_draft", "archive")
         assert views[1].permissions.actions == ("archive",)
 
-    def test_the_technical_lead_sees_approve_but_not_issue_nor_edit(self, repo, roles):
+    def test_the_technical_lead_sees_approve_and_the_edition_it_holds(self, repo, roles):
         repo.get_project.return_value = PROJECT
         repo.list.return_value = [a_deliverable(DocumentStatus.IN_REVIEW)]
         roles.roles_of.return_value = TECHNICAL_LEAD
 
         (view,) = ListDeliverables(repo, roles).read(a_context(), CODE)
 
-        assert view.permissions.actions == ("approve",)
-        assert view.permissions.can_edit is False
+        assert view.permissions.actions == ("return_to_draft", "approve", "archive")
+        assert view.permissions.can_edit is True
 
     def test_the_signatory_sees_issue_on_an_approved_deliverable(self, repo, roles):
         repo.get_project.return_value = PROJECT

@@ -39,7 +39,7 @@ ALLOWED = {
     },
     DocumentStatus.APPROVED: {Transition.ISSUE, Transition.ARCHIVE},
     DocumentStatus.ISSUED: {Transition.CORRECT, Transition.FINALIZE},
-    DocumentStatus.CORRECTED: {Transition.SUBMIT, Transition.ARCHIVE},
+    DocumentStatus.CORRECTED: {Transition.SUBMIT},
     DocumentStatus.FINAL: {Transition.ARCHIVE},
     DocumentStatus.ARCHIVED: set(),
 }
@@ -283,7 +283,7 @@ class TestPermissions:
             (DocumentStatus.IN_REVIEW, ("return_to_draft", "approve", "archive")),
             (DocumentStatus.APPROVED, ("issue", "archive")),
             (DocumentStatus.ISSUED, ("correct", "finalize")),
-            (DocumentStatus.CORRECTED, ("submit", "archive")),
+            (DocumentStatus.CORRECTED, ("submit",)),
             (DocumentStatus.FINAL, ("archive",)),
             (DocumentStatus.ARCHIVED, ()),
         ],

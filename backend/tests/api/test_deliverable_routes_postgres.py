@@ -181,7 +181,7 @@ class TestFlow:
         assert body[0]["permissions"] == {"can_edit": True, "actions": ["submit", "archive"]}
 
     def test_a_rejected_permission_is_audited(self, url, client_for):
-        signatory = client_for(url, role="architect", qualifications=("licensed_signatory",))
+        signatory = client_for(url, role="administration", qualifications=("licensed_signatory",))
 
         response = create(signatory)
 
@@ -210,7 +210,6 @@ class TestPermissions:
             ("director", ()),
             ("project_director", ()),
             ("architect", ()),
-            ("technical_lead", ()),
             ("administration", ("licensed_signatory",)),
         ],
     )
