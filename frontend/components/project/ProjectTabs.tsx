@@ -17,8 +17,10 @@ export function ProjectTabs({ code, currentPhase }: ProjectTabsProps) {
     { text: "Plan y tiempos", href: `${base}/plan-and-timing`, active: path === `${base}/plan-and-timing` },
     { text: "Equipo", href: `${base}/team`, active: path === `${base}/team` },
     { text: "Entregables", href: `${base}/deliverables`, active: path === `${base}/deliverables` },
+    { text: "Riesgos", href: `${base}/risks`, active: path === `${base}/risks` },
   ];
   return (
+    // With more tabs than fit in a narrow window the row scrolls sideways instead of widening the page.
     <nav aria-label="Secciones del proyecto" className="overflow-x-auto">
       <ul className="flex w-max min-w-full gap-1 border-b border-hair">
         {tabs.map(({ text, href, active }) => (

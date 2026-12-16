@@ -97,3 +97,47 @@ Los tests en rojo se escribieron antes de implementar (commit `6886af4`).
 1. **Fecha de una decisión en UTC:** entre las 00:00 y la 01:00/02:00 (hora de Madrid) una decisión tomada «hoy» se
    rechaza como futura. Si importa, hay que añadir `tzdata` a la imagen y usar `Europe/Madrid`, o tolerar un día.
 2. Las del plan siguen abiertas (permisos de aceptar/descartar, impacto sin probabilidad, sin reabrir).
+
+## Front · Desarrollador
+
+Rama `rgb-39/front`. Parte de los tests en rojo del Escritor de tests (`69c3977`).
+
+### Qué se hizo
+- `frontend/lib/risks.ts`: tipos del contrato, cliente HTTP con comprobación de forma (`invalid_risks_response`,
+  `invalid_decisions_response`), etiquetas, `validActions`, motivos (`ACTION_REASONS`, `EDIT_REASON`,
+  `OWNER_REQUIRED_TO_ACCEPT`, `lockReason`, `supersedeReason`), `ownerLabel`, validación espejo del servidor y la API
+  simulada de los `PRY-EJ-*` (`createSampleRisksApi`, `risksApiFor`): PRY-EJ-001 con todos los estados, dos alertas
+  (una ya propuesta) y una cadena de tres decisiones; PRY-EJ-002 de solo lectura (403 al escribir); el resto vacíos.
+- `frontend/components/risks/`: `RisksScreen` (contenedor y estado), `RiskTable`, `RiskDetail` (con el formulario de
+  edición y las confirmaciones de Descartar, Cerrar y Ha ocurrido), `NewRiskForm`, `ActiveAlerts`, `DecisionsRegister`
+  y `fields.tsx` (campo con etiqueta y error, campos comunes de riesgo, `placeError` e `isRepeatClick`).
+- `frontend/app/projects/[code]/risks/page.tsx`: página servidor; carga riesgos, decisiones, miembros y alertas con
+  `Promise.allSettled` (riesgos o decisiones fallidos: aviso; miembros fallidos: lista vacía; alertas fallidas: `null`).
+- `ProjectTabs`: pestaña «Riesgos» y la fila con `overflow-x-auto` (`w-max min-w-full`, pestañas `whitespace-nowrap`).
+
+### Decisiones
+- Los avisos de éxito y error van dentro del formulario que los provoca (los tests los buscan con `within(form)`);
+  los de las transiciones, en el detalle. El aviso «Decisión registrada» vive en el registro porque el formulario se
+  vuelve a montar en blanco tras cada registro.
+- Tras registrar una decisión el registro se actualiza en local con la respuesta (la nueva queda vigente y la
+  sustituida pasa a «Sustituida» sin poder sustituirse); no se vuelve a leer `listDecisions`.
+- «Ha ocurrido» sí vuelve a leer la lista (`api.list`) para traer la incidencia nueva; si falla, queda el riesgo
+  cerrado y la incidencia aparece en la siguiente carga.
+- Mientras se confirma una acción (Descartar, Cerrar, Ha ocurrido) los botones de acción se sustituyen por el grupo de
+  confirmación, para que no haya dos caminos a la vez.
+- El propietario actual que ya no se puede elegir (acceso retirado o desconocido) sigue apareciendo como opción en la
+  edición, para no vaciar el campo sin querer.
+
+### Tests corregidos (justificación)
+- Ninguno.
+
+### Verificación
+- `npm run lint`: sin errores (2 avisos previos en `__tests__/lib/auth.test.ts`, ajenos a esta tarea).
+- `npm run typecheck`: limpio, con `@playwright/test`, `playwright` y `playwright-core` enlazados temporalmente desde
+  el worktree `staging` (enlaces borrados al terminar).
+- `npm test`: 165 suites, 3721 tests en verde (incluidos los 6 archivos de RGB-39).
+
+### Dudas
+- `today` de la pantalla se calcula en el cliente con la fecha local si la página no lo pasa; en un despliegue con el
+  servidor en otra zona horaria, el valor por defecto de «Fecha de la decisión» puede diferir un día cerca de la
+  medianoche (el servidor tiene la última palabra).
