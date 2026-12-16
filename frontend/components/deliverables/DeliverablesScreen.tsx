@@ -31,6 +31,19 @@ export function DeliverablesScreen({ code, currentPhase, deliverables: initial, 
   const api = given ?? fallbackApi;
   const [deliverables, setDeliverables] = useState<readonly Deliverable[]>(initial);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Bumped when the person opens a document from the table, so the detail takes the focus; a creation keeps it on
+  // the form's notice.
+  const [focusKey, setFocusKey] = useState<number | null>(null);
+
+  function open(deliverable: Deliverable) {
+    setSelectedId(deliverable.id);
+    setFocusKey((previous) => (previous ?? 0) + 1);
+  }
+
+  function opened(deliverable: Deliverable) {
+    setFocusKey(null);
+    setSelectedId(deliverable.id);
+  }
 
   function replace(updated: Deliverable) {
     setDeliverables((previous) => previous.map((deliverable) => (deliverable.id === updated.id ? updated : deliverable)));
@@ -50,9 +63,9 @@ export function DeliverablesScreen({ code, currentPhase, deliverables: initial, 
         title="Entregables"
         description="Documentos de trabajo del proyecto, con su estado documental y el enlace a la carpeta oficial."
       >
-        <DeliverableTable deliverables={deliverables} onOpen={(deliverable) => setSelectedId(deliverable.id)} />
+        <DeliverableTable deliverables={deliverables} onOpen={open} />
       </Panel>
-      <NewDeliverableForm currentPhase={currentPhase} create={create} onCreated={(deliverable) => setSelectedId(deliverable.id)} />
+      <NewDeliverableForm currentPhase={currentPhase} create={create} onCreated={opened} />
       {selected ? (
         <DeliverableDetail
           key={selected.id}
@@ -60,6 +73,7 @@ export function DeliverablesScreen({ code, currentPhase, deliverables: initial, 
           edit={(changes: DeliverableEdit) => api.edit(code, selected.id, changes)}
           transition={(action: DeliverableAction) => api.transition(code, selected.id, action)}
           onChanged={replace}
+          focusKey={focusKey}
         />
       ) : null}
     </div>

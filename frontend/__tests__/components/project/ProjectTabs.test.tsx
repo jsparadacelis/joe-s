@@ -136,4 +136,10 @@ describe("ProjectTabs", () => {
       expect(await axe(container)).toHaveNoViolations();
     },
   );
+
+  // With the fourth tab the row measured 389 px in the build and widened every project page at 320 px.
+  it("the tabs scroll sideways instead of widening the page on a narrow window", () => {
+    render(<ProjectTabs code="PRY-EJ-001" currentPhase={3} />);
+    expect(nav()).toHaveClass("overflow-x-auto");
+  });
 });

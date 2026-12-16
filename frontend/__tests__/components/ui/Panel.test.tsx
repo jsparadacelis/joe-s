@@ -15,6 +15,13 @@ describe("Panel", () => {
     expect(screen.getByRole("heading", { level: 3 })).toBeInTheDocument();
   });
 
+  // RGB-36: a deliverable titled with a 300-character word overflowed its panel and widened the page to 3242 px.
+  it("a long title or description without spaces wraps inside the panel", () => {
+    render(<Panel title={"Documento".repeat(33)} description={"x".repeat(300)} />);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveClass("wrap-anywhere");
+    expect(screen.getByText("x".repeat(300))).toHaveClass("wrap-anywhere");
+  });
+
   it("has no accessibility violations", async () => {
     const { container } = render(<Panel title="Resumen">Texto</Panel>);
     expect(await axe(container)).toHaveNoViolations();

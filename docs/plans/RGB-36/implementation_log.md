@@ -149,3 +149,117 @@ Entorno: `DATABASE_URL=postgresql://rgb:rgb@localhost:54329/rgb` (Postgres 16 lo
   permitidas y confirmación al emitir. Consume estas rutas; el contrato ya incluye `permissions`.
 - Confirmar con RGB las decisiones 4 y 5 del plan (permisos sin suplencias y número de migración) antes de desplegar.
 - La migración `023` no se ha aplicado en Supabase ni se ha desplegado nada: queda para el despliegue.
+
+## Front · Tester
+
+Rama `rgb-36/deliverables-front`, implementación de los commits `8a7ed72`…`11bd142`. Build de producción real
+(`npx next build --webpack` + `npx next start -p 3036`, sin tocar el 3000), sin backend: los `PRY-EJ-*` responden con la
+API simulada de `lib/deliverables.ts`. Navegador: Chromium headless de Playwright (`playwright-core` + Chromium 1248),
+1280 × 900 y 320 px, tema con `localStorage['rgb-theme']` (`data-theme` comprobado en cada pasada).
+
+### Comandos y resultados
+
+- `npm run lint`: **0 errores**, los 2 avisos preexistentes de `__tests__/lib/auth.test.ts` (`_omit`).
+- `npm run typecheck`: limpio. **Falla de entorno conocida:** el `node_modules` compartido (enlace a
+  `/home/sebastian/Projects/joe-s/frontend/node_modules`) no tiene `@playwright/test` (lo añadió el PR #132 de staging),
+  así que `tsc` y el paso de tipos de `next build` fallan en `e2e/staging-smoke.spec.ts` y `playwright.config.ts`,
+  ajenos a RGB-36. Se resolvió con un `node_modules/@playwright/test` temporal en la raíz del worktree (enlace al del
+  worktree de staging, ignorado por git y borrado al terminar); con él, typecheck y build limpios.
+- `npm test`: **164 suites, 3686 tests en verde** (3680 de la implementación + 6 nuevos del Tester).
+- `npx next build --webpack`: compila; `ƒ /projects/[code]/deliverables` en la lista de rutas.
+- Consola del navegador: solo lo preexistente del shell sin backend (`favicon.ico` 404 y `localhost:8000/api/me`,
+  `/to-promote`, `/notices` rechazadas). La pestaña no hace ninguna petición de entregables a la red con los `PRY-EJ`.
+
+### Criterios verificados (build real)
+
+- **Pestaña:** «Entregables» es la cuarta de «Secciones del proyecto» y marca `aria-current` en
+  `/projects/[code]/deliverables`. ✔
+- **Tabla:** nombre (botón que abre el detalle), fase «6 · Obra», chip con texto de los siete estados (`PRY-EJ-003`),
+  versión alineada al final y «Abrir carpeta» con `target="_blank"` y `rel="noopener noreferrer"` en todas las filas.
+  Sin filas (`PRY-EJ-002`): «Aún no hay entregables…». ✔
+- **Crear:** la fase sale como dato de solo lectura («La asigna el servidor») y no se envía. Enlaces rechazados en el
+  cliente con «El enlace debe empezar por http:// o https:// e incluir el dominio.», `aria-invalid` y foco en el campo:
+  `javascript:alert(1)`, `ftp://…`, `https://`, `http://ej emplo.example`, `mailto:…`, `//ejemplo.example/x`,
+  `data:text/html,hi` y `https:///x`. Vacíos y nombre de 301 caracteres, con su mensaje. 300 caracteres sin espacios y
+  un enlace en mayúsculas con espacios alrededor se aceptan (recortados), como el servidor. Sin permiso de edición
+  (`PRY-EJ-002`) el servidor simulado responde 403 y se muestra como alerta con quién puede. ✔
+- **Detalle y edición:** estado, versión, autor, revisor, aprobador, firmante y fecha; nombre y enlace editables solo
+  con `can_edit`; un enlace `javascript:` en la edición también se rechaza junto al campo. ✔
+- **Emitido sin poder editarse:** emitido, final y archivado sin formulario ni cuadros de texto, con el motivo («El
+  entregable está emitido: el contenido queda congelado…») y el enlace en lectura (`target="_blank"`). ✔
+- **Permisos desactivados con motivo:** en `PRY-EJ-001` (director) «Aprobar» y «Emitir» desactivados con «Solo el
+  líder técnico de este proyecto puede aprobar.» / «Solo el firmante habilitado de este proyecto puede emitir.»
+  (`aria-describedby`); «Archivar» habilitado. ✔
+- **Emitir con confirmación:** «Una vez emitido no se podrá modificar…»; Escape o «Cancelar» la cierran y devuelven el
+  foco a «Emitir»; al confirmar, la fila y el detalle pasan a «Emitido» bloqueado. ✔ (tras el fallo 1)
+- **Doble clic:** en «Confirmar emisión», en «Pasar a final» y en «Crear entregable», una sola acción. ✔ (tras el fallo 1)
+- **Teclado y foco:** todo alcanzable con Tab, foco visible (`outline` sólido de `--focus`), errores y avisos con
+  `role="alert"`/`role="status"` que reciben el foco. ✔ (tras el fallo 2)
+- **Textos largos:** nombre de 300 caracteres sin espacios y enlace largo sin desbordar la página. ✔ (tras el fallo 3)
+- **320 px:** sin desplazamiento horizontal de la página; la tabla y las pestañas se desplazan dentro de su caja. ✔
+  (tras los fallos 3 y 4)
+- **Claro y oscuro:** tokens de tema en todos los estados (pantallazos). ✔
+
+### Fallos encontrados (todos con test en rojo antes del arreglo)
+
+1. **Doble clic al emitir emitía y subsanaba.** Con la API simulada (y con un servidor rápido) el primer clic de
+   «Confirmar emisión» termina antes del segundo; el aviso «Entregable actualizado» empuja los botones y el segundo
+   clic cae en «Subsanar»: el entregable quedaba en v2 «Subsanado». Igual con cualquier acción. Arreglo: los botones de
+   transición y «Confirmar emisión» ignoran el segundo clic de un doble clic (`event.detail > 1`; el teclado da 0).
+   Tests: «the second click of a double click never fires a transition» y «…on «Confirmar emisión» does not emit
+   again» (`DeliverablesScreen.test.tsx`).
+2. **Abrir un entregable no movía el foco ni la vista.** El detalle se pinta debajo del formulario de alta (en 1280 ×
+   900 empezaba en y = 1041, fuera de la pantalla) y el foco se quedaba en la tabla. Arreglo: el detalle es una región
+   «Detalle del entregable» (`tabIndex=-1`) que recibe el foco al abrirlo desde la tabla (no al crear, donde el foco va
+   al aviso «Entregable creado»). Test: «opening a deliverable from the table moves the focus to its detail».
+3. **Un nombre largo sin espacios ensanchaba la página a 3242 px** (la celda de la tabla y el título del panel). Arreglo:
+   el nombre en la tabla con `wrap-anywhere` y ancho mínimo `min-w-48` (para no partir los nombres normales a 320 px),
+   la tabla dentro de un contenedor `overflow-x-auto`, y `Panel` con `wrap-anywhere` en título y descripción. Tests:
+   «a long name without spaces wraps inside its cell and the table scrolls within its panel» y, en `Panel.test.tsx`,
+   «a long title or description without spaces wraps inside the panel». jsdom no mide, así que fijan las clases; el
+   efecto se midió en el build (1280 y 320 px, ancho de documento igual al de la ventana).
+4. **La cuarta pestaña desbordaba todas las páginas del proyecto a 320 px** (389 px de fila). Arreglo: `nav` con
+   `overflow-x-auto` y pestañas sin partir. Test en `ProjectTabs.test.tsx`: «the tabs scroll sideways instead of
+   widening the page on a narrow window».
+
+Observación sin arreglar (no es criterio): el chip de estado del detalle usa tono neutro para «Aprobado», «En revisión»,
+«Subsanado» y «Final», mientras que la tabla los colorea; el texto es el mismo, así que no afecta a la lectura.
+
+### Ajustes del implementador a los tests (justificación)
+
+- **Mensaje concreto del enlace** (`DeliverablesScreen.test.tsx`, «validates the name and the link…»): el test buscaba
+  `getByText(/https?/)`, pero el formulario lleva siempre la ayuda «Obligatorio: enlace http o https a la carpeta
+  oficial.», que también casa; `getByText` falla con varias coincidencias (y sin la ayuda el test pasaría con cualquier
+  texto que dijera «http»). Fijar el mensaje exacto del plan es más estricto, no menos.
+- **Fixture de la lista como array** (`deliverables.test.ts`, `beforeEach` de «simulated API for the PRY-EJ samples»):
+  el `fetch` falso devolvía un objeto suelto, pero `GET …/deliverables` devuelve una lista y `fetchDeliverables`
+  valida la forma. El test «deliverablesApiFor: … a real project goes through the API» llama a `list` por HTTP y habría
+  fallado por «respuesta no válida» en vez de por lo que comprueba (que la llamada sale a la red). La fixture ahora
+  imita el contrato.
+- **`fetch` por método en `createDeliverablesApi`** («createDeliverablesApi uses the given request»): con una sola
+  respuesta (un objeto) para las cuatro llamadas, `list` fallaba en la validación de forma antes de llegar a las demás.
+  El falso responde a `GET` con una lista y al resto con un entregable, como el servidor; la aserción (ruta y método de
+  las cuatro llamadas, en orden) no cambia. `init?.method` es solo el tipo de un `jest.fn` con `init` opcional.
+- Además, en «accessibility» el aprobado se deriva con id y nombre propios: con `deliverable({status: "approved"})`
+  compartía id y nombre con `API_DELIVERABLE_DRAFT` (claves repetidas y dos botones con el mismo nombre accesible).
+
+### Pantallazos
+
+Build real, datos ficticios (`ejemplo.example`, «usuario-ejemplo», «lider-ejemplo», «firmante-ejemplo»), página
+completa.
+
+- Lista con los siete estados (`PRY-EJ-003`): [`front-01-list-light.png`](screenshots/front-01-list-light.png),
+  [`front-01-list-dark.png`](screenshots/front-01-list-dark.png).
+- Crear con error de enlace (`ftp://…`, junto al campo): [`front-02-create-link-error-light.png`](screenshots/front-02-create-link-error-light.png),
+  [`front-02-create-link-error-dark.png`](screenshots/front-02-create-link-error-dark.png).
+- Creado (aviso «Entregable creado», fila nueva y detalle abierto): [`front-03-created-light.png`](screenshots/front-03-created-light.png),
+  [`front-03-created-dark.png`](screenshots/front-03-created-dark.png).
+- Detalle con acciones, «Emitir» desactivado con su motivo y «Archivar» habilitado (`PRY-EJ-001`):
+  [`front-04-detail-actions-light.png`](screenshots/front-04-detail-actions-light.png),
+  [`front-04-detail-actions-dark.png`](screenshots/front-04-detail-actions-dark.png).
+- Confirmación de emitir (`PRY-EJ-003`): [`front-05-issue-confirmation-light.png`](screenshots/front-05-issue-confirmation-light.png),
+  [`front-05-issue-confirmation-dark.png`](screenshots/front-05-issue-confirmation-dark.png).
+- Emitido bloqueado con el motivo, sin formulario: [`front-06-issued-locked-light.png`](screenshots/front-06-issued-locked-light.png),
+  [`front-06-issued-locked-dark.png`](screenshots/front-06-issued-locked-dark.png).
+- 320 px con el detalle abierto: [`front-07-320px-light.png`](screenshots/front-07-320px-light.png),
+  [`front-07-320px-dark.png`](screenshots/front-07-320px-dark.png).

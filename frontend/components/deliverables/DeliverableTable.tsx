@@ -35,7 +35,7 @@ export function DeliverableTable({ deliverables, onOpen }: DeliverableTableProps
         <button
           type="button"
           onClick={() => onOpen(deliverable)}
-          className="text-left font-medium text-ink underline decoration-hair underline-offset-2 hover:decoration-ink"
+          className="inline-block min-w-48 wrap-anywhere text-left font-medium text-ink underline decoration-hair underline-offset-2 hover:decoration-ink"
         >
           {deliverable.name}
         </button>
@@ -74,13 +74,16 @@ export function DeliverableTable({ deliverables, onOpen }: DeliverableTableProps
     },
   ];
 
+  // The table scrolls inside its panel on a narrow window instead of widening the page.
   return (
-    <Table
-      caption="Entregables del proyecto"
-      columns={columns}
-      rows={deliverables}
-      getRowKey={(deliverable) => deliverable.id}
-      emptyMessage="Aún no hay entregables. Crea el primero con el formulario de abajo."
-    />
+    <div className="min-w-0 overflow-x-auto">
+      <Table
+        caption="Entregables del proyecto"
+        columns={columns}
+        rows={deliverables}
+        getRowKey={(deliverable) => deliverable.id}
+        emptyMessage="Aún no hay entregables. Crea el primero con el formulario de abajo."
+      />
+    </div>
   );
 }

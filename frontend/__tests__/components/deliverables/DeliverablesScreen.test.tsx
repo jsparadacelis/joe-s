@@ -12,7 +12,7 @@
  *       otherwise disabled with the reason (who can). Emitting asks for confirmation («Una vez emitido no se podrá
  *       modificar»), and after the transition the server's answer replaces the row and the detail.
  */
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { DeliverablesScreen } from "@/components/deliverables/DeliverablesScreen";
@@ -281,5 +281,49 @@ describe("accessibility", () => {
     const panel = detail(/Entregable: Documento listo para emitir/);
     await user.click(within(panel).getByRole("button", { name: "Emitir" }));
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("tester findings (built app)", () => {
+  // In the real build a double click on «Confirmar emisión» issued the document and, once the notice pushed the
+  // buttons down, its second click landed on «Subsanar»: the document was issued and corrected at once.
+  it("the second click of a double click never fires a transition", async () => {
+    const issued = deliverable({ ...API_DELIVERABLE_ISSUED, permissions: { can_edit: false, actions: ["correct", "finalize"] } });
+    const { user, api } = setup([issued]);
+    await user.click(screen.getByRole("button", { name: issued.name }));
+    const panel = detail(/Entregable: /);
+    fireEvent.click(within(panel).getByRole("button", { name: "Subsanar" }), { detail: 2 });
+    fireEvent.click(within(panel).getByRole("button", { name: "Pasar a final" }), { detail: 3 });
+    expect(api.transition).not.toHaveBeenCalled();
+    fireEvent.click(within(panel).getByRole("button", { name: "Pasar a final" }), { detail: 1 });
+    await waitFor(() => expect(api.transition).toHaveBeenCalledTimes(1));
+    expect(api.transition).toHaveBeenCalledWith(CODE, issued.id, "finalize");
+  });
+
+  it("the second click of a double click on «Confirmar emisión» does not emit again", async () => {
+    const approved = deliverable({ status: "approved", permissions: { can_edit: true, actions: ["issue", "archive"] } });
+    const { user, api } = setup([approved]);
+    await user.click(screen.getByRole("button", { name: approved.name }));
+    const panel = detail(/Entregable: Memoria/);
+    await user.click(within(panel).getByRole("button", { name: "Emitir" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Confirmar emisión" }), { detail: 2 });
+    expect(api.transition).not.toHaveBeenCalled();
+  });
+
+  // The detail sits below the creation form: opening a document left the focus (and the view) on the table.
+  it("opening a deliverable from the table moves the focus to its detail", async () => {
+    const { user } = setup([API_DELIVERABLE_DRAFT, API_DELIVERABLE_IN_REVIEW]);
+    await user.click(screen.getByRole("button", { name: "Planos de planta (ejemplo)" }));
+    expect(screen.getByRole("region", { name: "Detalle del entregable" })).toHaveFocus();
+  });
+
+  // jsdom has no layout, so these pin the classes that keep a long name or a narrow window (320 px) from widening
+  // the page: measured in the build, a 300-character name without spaces made the page 3242 px wide.
+  it("a long name without spaces wraps inside its cell and the table scrolls within its panel", () => {
+    const long = deliverable({ name: "Documento".repeat(33) + "xxx" });
+    setup([long]);
+    // A minimum width keeps ordinary names whole at 320 px (the table scrolls) instead of splitting every word.
+    expect(screen.getByRole("button", { name: long.name })).toHaveClass("wrap-anywhere", "min-w-48");
+    expect(screen.getByRole("table", { name: TABLE }).parentElement).toHaveClass("overflow-x-auto");
   });
 });
