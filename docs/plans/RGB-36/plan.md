@@ -29,7 +29,47 @@ Migración `023_deliverables.sql` (la 017 ya está usada por el endurecimiento d
 - **Enlace:** `folder_link` solo admite `http`/`https`; cualquier otro esquema responde 422 `invalid_link`.
 
 ## Front
-Pestaña «Entregables» en el proyecto: tabla con estado (chip con texto), versión y enlace; panel de detalle con las acciones permitidas (botón desactivado y motivo cuando la persona no tiene el rol); confirmación al emitir («no se podrá modificar»). Todo el texto en español, solo tokens de tema.
+Pestaña «Entregables» en el proyecto, junto a «Fase y promoción», «Plan y tiempos» y «Equipo» (ruta
+`/projects/[code]/deliverables`).
+
+- **Tabla:** nombre, fase (número y nombre), estado documental como chip con texto (Borrador, En revisión, Aprobado,
+  Emitido, Subsanado, Final, Archivado), versión y enlace a la carpeta oficial. El enlace abre en pestaña nueva con
+  `target="_blank"` y `rel="noopener noreferrer"`; si no hay filas, mensaje de vacío.
+- **Crear entregable:** nombre y enlace http/https con validación en el cliente (espejo del servidor) y los errores del
+  servidor junto al campo (`invalid_field`, `invalid_link`). La fase la asigna el servidor (fase actual del proyecto) y
+  se muestra en el formulario como dato de solo lectura; no se envía en el cuerpo.
+- **Detalle y edición:** el panel muestra el estado, la versión, los intervinientes y las fechas. Nombre y enlace solo
+  son editables si `permissions.can_edit`; el servidor decide. Emitido, final y archivado se muestran bloqueados con el
+  motivo visible («El entregable está emitido o cerrado: no se puede modificar…»).
+- **Acciones de transición:** se pintan las transiciones válidas para el estado actual y cada una se habilita solo si
+  aparece en `permissions.actions` (el servidor decide). Si la persona no puede, el botón queda desactivado con el
+  motivo y quién puede hacerlo («Solo el líder técnico de este proyecto puede aprobar», «Solo el firmante habilitado
+  de este proyecto puede emitir», «Solo el equipo que edita el proyecto puede…»). Emitir pide confirmación:
+  «Una vez emitido no se podrá modificar».
+- **Simulación:** `lib/deliverables.ts` incluye una API en memoria con las mismas reglas y respuestas que el servidor
+  para los `PRY-EJ-*`, como `lib/preliminary.ts`, para pantallazos y pruebas sin backend ni red. Cada muestra tiene un
+  reparto ficticio de permisos para poder ver acciones habilitadas, una deshabilitada con motivo y el flujo de emitir.
+- **Estilo:** tokens de tema de `app/globals.css` (claro y oscuro), `Panel`, `Table` (alineación al final para versión),
+  `StatusChip`, `Notice`, `Button`, `LoadingState` y `RequirementChecklist` donde encaje; foco visible, etiquetas reales,
+  `aria-invalid`/`aria-describedby` en los campos con error y avisos `role="status"`/`role="alert"`.
+
+### Archivos del front
+- `frontend/lib/deliverables.ts`: tipos del contrato, cliente HTTP (`fetchDeliverables`, `createDeliverable`,
+  `editDeliverable`, `transitionDeliverable`), etiquetas en español, transiciones por estado, validación espejo y API
+  simulada de los `PRY-EJ-*` (`createSampleDeliverablesApi`, `deliverablesApiFor`).
+- `frontend/components/deliverables/DeliverablesScreen.tsx`: contenedor cliente (lista, selección, creación, edición y
+  transiciones; recarga desde el servidor).
+- `frontend/components/deliverables/DeliverableTable.tsx`: tabla con chip de estado, fase, versión y enlace.
+- `frontend/components/deliverables/NewDeliverableForm.tsx`: alta con validación y errores junto al campo.
+- `frontend/components/deliverables/DeliverableDetail.tsx`: detalle, edición condicionada por permisos, acciones con
+  motivo y confirmación al emitir.
+- `frontend/app/projects/[code]/deliverables/page.tsx`: página servidor (carga inicial por API o simulación, errores).
+- `frontend/components/project/ProjectTabs.tsx`: cuarta pestaña «Entregables».
+- Tests: `frontend/__tests__/lib/deliverables.test.ts`, `frontend/__tests__/helpers/deliverable-fixtures.ts`,
+  `frontend/__tests__/components/deliverables/`, `frontend/__tests__/app/deliverables-page.test.tsx` y la actualización
+  de `frontend/__tests__/components/project/ProjectTabs.test.tsx`.
+- Pantallazos en `docs/plans/RGB-36/screenshots/` (claro y oscuro): lista, crear, detalle con acciones (una
+  deshabilitada con motivo), confirmación de emitir y emitido bloqueado.
 
 ## Archivos
 Back: `backend/app/deliverables/{domain,application,infrastructure}/`, `backend/app/access/domain/{actions,policy}.py`, `backend/app/api/deliverable_routes.py`, `backend/app/api/main.py`, `backend/migrations/023_deliverables.sql`, tests en `backend/tests/`. Front: `frontend/lib/deliverables.ts`, `frontend/app/projects/[code]/deliverables/`, `frontend/components/deliverables/`, tests en `frontend/__tests__/`.

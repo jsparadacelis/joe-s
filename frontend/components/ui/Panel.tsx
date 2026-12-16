@@ -14,8 +14,8 @@ export function Panel({ title, description, headingLevel = 2, children }: PanelP
     <section className="flex min-w-0 flex-col gap-3.5 rounded-base border border-hair bg-surface p-[18px]">
       {title ? (
         <div className="flex flex-col gap-1">
-          <Heading className="text-l font-semibold">{title}</Heading>
-          {description ? <p className="text-s text-muted">{description}</p> : null}
+          <Heading className="wrap-anywhere text-l font-semibold">{title}</Heading>
+          {description ? <p className="wrap-anywhere text-s text-muted">{description}</p> : null}
         </div>
       ) : null}
       {children}
