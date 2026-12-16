@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChangeRequestDetail } from "@/components/change-requests/ChangeRequestDetail";
 import { ChangeRequestForm } from "@/components/change-requests/ChangeRequestForm";
 import { ChangeRequestTable } from "@/components/change-requests/ChangeRequestTable";
@@ -34,6 +34,18 @@ export function ChangeRequestsScreen({ code, changeRequests, deliverables, api: 
   const [creating, setCreating] = useState(false);
   const [emptyForm] = useState<FormValues>(emptyChangeRequestForm);
   const [status, setStatus] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const newButtonRef = useRef<HTMLButtonElement>(null);
+  // Where the focus goes back once the detail or the new form is gone: a change's row, or «Nuevo cambio».
+  const returnFocus = useRef<{ rowId: string } | "new" | null>(null);
+
+  useEffect(() => {
+    const target = returnFocus.current;
+    if (!target) return;
+    returnFocus.current = null;
+    if (target === "new") newButtonRef.current?.focus();
+    else listRef.current?.querySelector<HTMLElement>(`[data-change-id="${CSS.escape(target.rowId)}"]`)?.focus();
+  });
 
   const replace = (updated: ChangeRequest) => setChanges((previous) => previous.map((c) => (c.id === updated.id ? updated : c)));
   const current = selected ? changes.find((c) => c.id === selected.id) ?? null : null;
@@ -49,6 +61,7 @@ export function ChangeRequestsScreen({ code, changeRequests, deliverables, api: 
         {creating ? null : (
           <div>
             <Button
+              ref={newButtonRef}
               variant="primary"
               onClick={() => {
                 setStatus(null);
@@ -59,11 +72,13 @@ export function ChangeRequestsScreen({ code, changeRequests, deliverables, api: 
             </Button>
           </div>
         )}
-        <ChangeRequestTable
-          changeRequests={changes}
-          selectedId={current?.id ?? null}
-          onOpen={(change) => setSelected((previous) => ({ id: change.id, focusToken: (previous?.focusToken ?? 0) + 1 }))}
-        />
+        <div ref={listRef} className="min-w-0">
+          <ChangeRequestTable
+            changeRequests={changes}
+            selectedId={current?.id ?? null}
+            onOpen={(change) => setSelected((previous) => ({ id: change.id, focusToken: (previous?.focusToken ?? 0) + 1 }))}
+          />
+        </div>
       </Panel>
 
       {creating ? (
@@ -80,7 +95,10 @@ export function ChangeRequestsScreen({ code, changeRequests, deliverables, api: 
               setStatus("Cambio registrado");
               setSelected((previous) => ({ id: created.id, focusToken: (previous?.focusToken ?? 0) + 1 }));
             }}
-            onCancel={() => setCreating(false)}
+            onCancel={() => {
+              returnFocus.current = "new";
+              setCreating(false);
+            }}
           />
         </Panel>
       ) : null}
@@ -94,7 +112,10 @@ export function ChangeRequestsScreen({ code, changeRequests, deliverables, api: 
           api={api}
           focusToken={selected?.focusToken}
           onUpdated={replace}
-          onClose={() => setSelected(null)}
+          onClose={() => {
+            returnFocus.current = { rowId: current.id };
+            setSelected(null);
+          }}
         />
       ) : null}
     </>

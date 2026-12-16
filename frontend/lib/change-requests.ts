@@ -288,7 +288,7 @@ export function formOf(change: ChangeRequest): ChangeRequestForm {
 
 /** An absolute http(s) link with a host and no whitespace: the same rule as the server. */
 export function isWebLink(text: string): boolean {
-  if (/\s/.test(text) || !/^https?:\/\//i.test(text)) return false;
+  if (/\s/.test(text) || !/^https?:\/\/[^/?#\s]/i.test(text)) return false;
   try {
     const url = new URL(text);
     return (url.protocol === "http:" || url.protocol === "https:") && url.hostname !== "";

@@ -402,6 +402,18 @@ describe("client validation (mirror of the server)", () => {
     expect(isDeliverableId("DLV-EJ-001")).toBe(false);
   });
 
+  // Tester (RGB-38 front): the browser's URL parser drops extra slashes (`https:///x` -> host `x`), Python's urlsplit
+  // finds no host there and the server answers 422; the client must reject them as well.
+  it.each(["https:///x", "http:////ejemplo.example", "https:/ejemplo.example", "http:\\\\ejemplo.example"])(
+    "%j has no host for the server, so it is not a web link",
+    (link) => {
+      expect(isWebLink(link)).toBe(false);
+      expect(validateChangeRequestForm(validForm({ affected_documents: [link] })).affected_documents).toBe(
+        "Cada documento debe ser un enlace http:// o https:// o un entregable del proyecto.",
+      );
+    },
+  );
+
   describe("promoter's decision", () => {
     it("a date and a medium are valid", () => {
       expect(validateDecision({ decision_date: "2026-12-10", decision_medium: "email" })).toEqual({});

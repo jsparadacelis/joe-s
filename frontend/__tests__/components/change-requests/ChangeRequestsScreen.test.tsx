@@ -577,6 +577,14 @@ describe("tester-style guards (double click, long texts)", () => {
     const detail = await open(user, long);
     expect(within(detail).getByRole("heading", { level: 2 })).toHaveClass("wrap-anywhere");
   });
+
+  // Tester (RGB-38 front): at 320 px the origin cell shrank to a few pixels and broke every two letters; it keeps a
+  // minimum width so the table scrolls in its panel instead.
+  it("the origin keeps a minimum width and still wraps a long text", () => {
+    const long = changeRequest({ origin: "Origen".repeat(60) });
+    setup([long]);
+    expect(screen.getByText(long.origin)).toHaveClass("wrap-anywhere", "min-w-40");
+  });
 });
 
 describe("accessibility", () => {
@@ -598,5 +606,39 @@ describe("accessibility", () => {
     expect(await axe(container)).toHaveNoViolations();
     await open(user, API_CHANGE_REJECTED);
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+// Tester (RGB-38 front): the focus never falls back to the page body after closing or acting.
+describe("focus after closing or acting", () => {
+  it("«Cerrar» returns the focus to the row that opened the detail", async () => {
+    const { user } = setup([API_CHANGE_PROPOSED, API_CHANGE_APPROVED]);
+    const detail = await open(user, API_CHANGE_APPROVED);
+    await user.click(within(detail).getByRole("button", { name: "Cerrar" }));
+    expect(screen.queryByRole("region", { name: "Detalle del cambio" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: API_CHANGE_APPROVED.description })).toHaveFocus();
+  });
+
+  it("«Cancelar» of the new form returns the focus to «Nuevo cambio»", async () => {
+    const { user } = setup([API_CHANGE_PROPOSED]);
+    const form = await openCreateForm(user);
+    await user.click(within(form).getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("button", { name: "Nuevo cambio" })).toHaveFocus();
+  });
+
+  it("«Cancelar» of the decision group returns the focus to the action that opened it", async () => {
+    const { user } = setup([DECIDABLE]);
+    const { detail, group } = await openDecision(user, "Rechazar");
+    await user.click(within(group).getByRole("button", { name: "Cancelar" }));
+    expect(within(detail).getByRole("button", { name: "Rechazar" })).toHaveFocus();
+  });
+
+  it("after a transition the focus goes to «Cambio actualizado», not to the page body", async () => {
+    const { user } = setup([API_CHANGE_PROPOSED]);
+    const detail = await open(user, API_CHANGE_PROPOSED);
+    await user.click(within(detail).getByRole("button", { name: "Analizar" }));
+    const status = await within(panel()).findByRole("status");
+    expect(status).toHaveTextContent("Cambio actualizado");
+    await waitFor(() => expect(status).toHaveFocus());
   });
 });

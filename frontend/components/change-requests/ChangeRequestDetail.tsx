@@ -129,6 +129,10 @@ export function ChangeRequestDetail({ code, change, deliverables, api, focusToke
   const prefix = useId();
   const regionRef = useRef<HTMLElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
+  const statusRef = useRef<HTMLDivElement>(null);
+  const actionRefs = useRef<Partial<Record<ChangeAction, HTMLButtonElement | null>>>({});
+  // A transition may remove the button that fired it: the focus then goes to its outcome, never to the page body.
+  const [statusToken, setStatusToken] = useState(0);
   const busy = useRef(false);
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
@@ -145,6 +149,10 @@ export function ChangeRequestDetail({ code, change, deliverables, api, focusToke
   useEffect(() => {
     if (alertText) alertRef.current?.focus();
   }, [alertText]);
+
+  useEffect(() => {
+    if (statusToken) statusRef.current?.focus();
+  }, [statusToken]);
 
   const locked = lockReason(change.status);
   const readOnlyReason = locked ?? (change.permissions.can_edit ? null : EDIT_REASON);
@@ -168,6 +176,7 @@ export function ChangeRequestDetail({ code, change, deliverables, api, focusToke
         : await api.transition(code, change.id, action);
       setDeciding(null);
       setStatus("Cambio actualizado");
+      setStatusToken((token) => token + 1);
       onUpdated(updated);
     } catch (caught) {
       const field = caught instanceof ApiError ? caught.field : undefined;
@@ -241,7 +250,7 @@ export function ChangeRequestDetail({ code, change, deliverables, api, focusToke
       </div>
 
       {status ? (
-        <div role="status" className={STATUS}>
+        <div ref={statusRef} role="status" tabIndex={-1} className={STATUS}>
           {status}
         </div>
       ) : null}
@@ -259,6 +268,9 @@ export function ChangeRequestDetail({ code, change, deliverables, api, focusToke
               return (
                 <Button
                   key={action}
+                  ref={(element: HTMLButtonElement | null) => {
+                    actionRefs.current[action] = element;
+                  }}
                   variant={allowed ? "primary" : "default"}
                   disabled={!allowed || pending}
                   aria-describedby={allowed ? undefined : reasonIds.get(ACTION_REASONS[action])}
@@ -316,7 +328,15 @@ export function ChangeRequestDetail({ code, change, deliverables, api, focusToke
             <Button variant="primary" onClick={onConfirm}>
               {deciding === "approve" ? "Confirmar aprobación" : "Confirmar rechazo"}
             </Button>
-            <Button onClick={() => setDeciding(null)}>Cancelar</Button>
+            <Button
+              onClick={() => {
+                const opener = deciding;
+                setDeciding(null);
+                actionRefs.current[opener]?.focus();
+              }}
+            >
+              Cancelar
+            </Button>
           </div>
         </fieldset>
       ) : null}

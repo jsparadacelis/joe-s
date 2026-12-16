@@ -28,6 +28,7 @@ export function ChangeRequestTable({ changeRequests, selectedId, onOpen }: Chang
         <button
           type="button"
           aria-current={change.id === selectedId ? "true" : undefined}
+          data-change-id={change.id}
           onClick={() => onOpen(change)}
           className="min-w-48 text-left font-medium text-ink underline decoration-hair underline-offset-4 wrap-anywhere hover:decoration-ink focus-visible:outline-2 focus-visible:outline-point aria-[current=true]:decoration-point"
         >
@@ -35,7 +36,7 @@ export function ChangeRequestTable({ changeRequests, selectedId, onOpen }: Chang
         </button>
       ),
     },
-    { key: "origin", header: "Origen", render: (change) => <span className="wrap-anywhere text-ink-2">{change.origin}</span> },
+    { key: "origin", header: "Origen", render: (change) => <span className="block min-w-40 wrap-anywhere text-ink-2">{change.origin}</span> },
     {
       key: "status",
       header: "Estado",
