@@ -439,7 +439,7 @@ La auditoría del 2026-12-03 vio que un proyecto en pausa se podía promover y q
 - Despliegue: API `rgb-api-00011-mr2` (sin migraciones) y Vercel. Vuelta atrás de la API: `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00010-26j=100`.
 - Comprobado en producción, solo lectura: «Retener» en la ficha (PRY-2026-004) y en el brief (PRY-2026-001), y el error de motivo vacío. La retención real y el bloqueo por pausa se verificaron en local con la demo y en los tests. Capturas en `docs/plans/RGB-9/screenshots/`.
 
-## RGB-36 · Entregables con estados documentales, servidor (2026-12-16, rama `rgb-36/document-deliverables`, PR abierto)
+## RGB-36 · Entregables con estados documentales, servidor (2026-12-16, PR #134)
 
 Backend de los entregables de trabajo del proyecto (memoria, planos, informes), distintos del entregable de salida de
 cada fase. Ciclo del PRD: borrador → en revisión → aprobado → emitido → subsanado → final, y borrador / en revisión /
