@@ -107,3 +107,23 @@ en la base compartida queda un esquema de test huérfano (`t_4d43b962`, de otra 
 `plot_cache`. Falla igual al repetirlo solo y no toca nada de este cambio. El esquema no se ha borrado porque la base la
 usa otro agente. Se arregla limpiando ese esquema o filtrando por `relnamespace = current_schema()::regnamespace`, como
 hace el test de `change_requests`.
+
+## Front · Desarrollador
+
+Implementación sobre los tests en rojo de `d7b2475`, sin tocar ningún test (ninguno resultó incorrecto).
+
+- `frontend/lib/change-requests.ts`: tipos del contrato, cliente HTTP con comprobación de la forma de las respuestas,
+  etiquetas y motivos en español, validación espejo del servidor (`validateChangeRequestForm`, `validateDecision`,
+  `isWebLink`, `isDeliverableId`) y API simulada para los `PRY-EJ-*` (PRY-EJ-001 equipo que edita, PRY-EJ-003
+  director de proyecto, el resto sin cambios; entregables con UUID ficticios; mismos códigos y mensajes que el servidor).
+- `frontend/components/change-requests/`: `ChangeRequestsScreen` (contenedor), `ChangeRequestTable` (tabla con
+  `overflow-x-auto` y `wrap-anywhere`), `ChangeRequestForm` (crear y editar; la edición envía solo los campos
+  cambiados; errores 422 junto a su campo y el resto en `role="alert"`) y `ChangeRequestDetail` (región con foco al
+  abrir, campos en solo lectura, transiciones según `permissions` con el motivo como descripción accesible, doble clic
+  ignorado y grupo «Registrar decisión del promotor»).
+- `frontend/app/projects/[code]/change-requests/page.tsx` y pestaña «Cambios» en `ProjectTabs` (con `overflow-x-auto`
+  en el `<nav>` y `whitespace-nowrap` en cada pestaña).
+
+Checks en `frontend/`: `npm run lint` (0 errores; 2 avisos previos en `__tests__/lib/auth.test.ts`), `npm run typecheck`
+(en verde con `@playwright/test` enlazado temporalmente desde el worktree `staging`; enlace borrado después) y
+`npm test` (164 suites, 3716 tests en verde).
