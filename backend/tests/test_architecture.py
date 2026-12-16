@@ -274,6 +274,7 @@ POLICY_CLIENTS = (
     "technical_data",
     "briefing",
     "preliminary",
+    "deliverables",
 )
 
 
@@ -600,3 +601,63 @@ def test_the_preliminary_routes_expose_no_ai_path():
 
     for word in ("aiactor", "suggest", "generate", "claude", "anthropic"):
         assert word not in source, word
+
+
+def test_the_deliverables_domain_is_pure_and_its_adapter_is_wired_by_the_composition_root_only():
+    """RGB-36: the lifecycle rules import no driver, framework, other layer of the context nor
+    another context's infrastructure; the Postgres adapter is imported by `api/dependencies`."""
+    domain = APP / "deliverables" / "domain"
+    for module in ("deliverable.py", "errors.py", "ports.py"):
+        assert (domain / module).exists(), module
+    domain_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in domain.rglob("*.py")
+        for name in _imports(p)
+        if name.split(".")[0] in (*EXTERNAL, "pydantic", "urllib3")
+        or "infrastructure" in name
+        or "application" in name
+        or name.startswith("backend.app.api")
+    ]
+    wiring_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in APP.rglob("*.py")
+        for name in _imports(p)
+        if name.endswith("postgres_deliverables")
+        and p.relative_to(APP).as_posix() not in COMPOSITION_ROOTS
+    ]
+
+    assert domain_violations == []
+    assert wiring_violations == []
+
+
+def test_no_ai_action_changes_a_deliverable_or_its_documentary_status():
+    """RGB-36: no AI action approves, issues or otherwise changes a documentary status. The AI
+    and report packages import nothing from the deliverables context, and nobody outside the
+    context, its route and the composition root reaches the write use cases."""
+    writers = (
+        "backend.app.deliverables.application.create_deliverable",
+        "backend.app.deliverables.application.edit_deliverable",
+        "backend.app.deliverables.application.transition_deliverable",
+        "backend.app.deliverables.infrastructure",
+    )
+    allowed = {"api/dependencies.py", "api/deliverable_routes.py"}
+    ai_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for pkg in ("ai", "report")
+        for p in APP.rglob("*.py")
+        if pkg in p.relative_to(APP).parts
+        for name in _imports(p)
+        if "deliverables" in name
+    ]
+    writer_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in APP.rglob("*.py")
+        if p.relative_to(APP).parts[0] != "deliverables"
+        and p.relative_to(APP).as_posix() not in allowed
+        for name in _imports(p)
+        if name.startswith(writers)
+    ]
+
+    assert (APP / "api" / "deliverable_routes.py").exists()
+    assert ai_violations == []
+    assert writer_violations == []
