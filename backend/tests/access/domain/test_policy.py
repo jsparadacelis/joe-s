@@ -335,6 +335,49 @@ class TestDocumentActions:
         assert can(AiActor(name="weekly-report"), action, at_phase(4)).allowed is False
 
 
+class TestRecordChangeDecision:
+    """RGB-38: recording the promoter's approval or rejection of a change request belongs to
+    the project's own director, with no substitution by the studio's management (decision to
+    confirm with RGB)."""
+
+    @pytest.mark.parametrize("phase", range(8))
+    def test_the_project_director_of_the_project_records_it(self, phase):
+        person = a_person(project_roles=[ProjectRole.PROJECT_DIRECTOR])
+
+        assert can(person, Action.RECORD_CHANGE_DECISION, at_phase(phase)).allowed is True
+
+    @pytest.mark.parametrize("role", [Role.PARTNER, Role.DIRECTOR, Role.PROJECT_DIRECTOR])
+    def test_a_studio_role_without_the_function_in_the_project_cannot(self, role):
+        assert can(a_person(role), Action.RECORD_CHANGE_DECISION, at_phase(3)).allowed is False
+
+    @pytest.mark.parametrize(
+        "function", [r for r in ProjectRole if r is not ProjectRole.PROJECT_DIRECTOR]
+    )
+    def test_no_other_project_function_holds_it(self, function):
+        person = a_person(project_roles=[function])
+
+        assert can(person, Action.RECORD_CHANGE_DECISION, at_phase(3)).allowed is False
+
+    def test_a_refusal_says_who_can(self):
+        decision = can(a_person(), Action.RECORD_CHANGE_DECISION, at_phase(3))
+
+        assert decision.allowed is False
+        assert decision.who == ("Director de proyecto",)
+
+    def test_it_needs_a_project(self):
+        person = a_person(project_roles=[ProjectRole.PROJECT_DIRECTOR])
+
+        assert can(person, Action.RECORD_CHANGE_DECISION, StudyResource()).allowed is False
+
+    def test_the_ai_actor_cannot(self):
+        decision = can(AiActor(name="weekly-report"), Action.RECORD_CHANGE_DECISION, at_phase(3))
+
+        assert decision.allowed is False
+
+    def test_the_action_value(self):
+        assert Action.RECORD_CHANGE_DECISION.value == "record_change_decision"
+
+
 class TestAiActor:
     @pytest.mark.parametrize("action", [a for a in Action if a is not Action.READ])
     def test_an_ai_actor_has_no_permission_to_change_anything(self, action):

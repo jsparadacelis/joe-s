@@ -1,16 +1,30 @@
 """ChangeRequest (RGB-38) domain rules: fields, impact, documents and lifecycle.
 
-Names fixed here: `backend.app.changes.domain.change_request` with
-- `ChangeStatus` (proposed, analyzed, approved, rejected, implemented), `Transition` (analyze,
-  approve, reject, implement) and `DecisionMedium` (email, meeting, signature, other);
-- `TRANSITIONS`, `allowed_transitions(status)` and `required_permission(transition)`;
-- `ImpactArea(applies, description)` and `Impact(scope, design, regulation, schedule,
-  documentation)`;
-- `ChangeRequest.create(project_id=..., data=...)`, `edit(**fields)` and
-  `transition(transition, actor=..., decision_date=..., decision_medium=...)`;
-- `permissions_for(...)`, `is_web_link(text)` and `is_deliverable_id(text)`.
+Pure Python, no I/O. Names fixed here:
+- `backend.app.changes.domain.status`: `ChangeStatus` (proposed, analyzed, approved, rejected,
+  implemented), `Transition` (analyze, approve, reject, implement) and `DecisionMedium` (email,
+  meeting, signature, other), all `str` enums whose value is the API string.
+- `backend.app.changes.domain.change_request`:
+  - `TransitionPermission` (`EDIT_PROJECT = "edit_project"`,
+    `RECORD_CHANGE_DECISION = "record_change_decision"`), `TRANSITIONS`,
+    `allowed_transitions(status)` and `required_permission(transition)`;
+  - `ImpactArea(applies, description)` and `Impact(scope, design, regulation, schedule,
+    documentation)` with `Impact.as_dict()`;
+  - `ChangeRequest` (frozen dataclass: id, project_id, origin, cause, description, impact,
+    options, recommendation, decision, affected_documents, status, version, decision_date,
+    decision_medium, decided_by) with `ChangeRequest.create(project_id=..., data=...)` (id ""),
+    `edit(**fields)` and `transition(transition, *, actor, decision_date=None,
+    decision_medium=None)`;
+  - `ChangeRequestPermissions(can_edit, actions)`, `permissions_for(change, *,
+    can_edit_project, can_record_decision)`, `is_web_link(text)` and `is_deliverable_id(text)`.
+- `backend.app.changes.domain.errors`: `ChangeError` (base, `code`, `message`, `details()`),
+  `InvalidField(field, reason)` (`invalid_field`), `InvalidTransition(status, transition)`
+  (`invalid_transition`) and `ChangeRequestLocked(status)` (`change_request_locked`).
+
+Limits: texts up to 5000 characters, at most 20 options and 20 affected documents.
 """
 
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -27,6 +41,7 @@ from backend.app.changes.domain.change_request import (
     required_permission,
 )
 from backend.app.changes.domain.errors import (
+    ChangeError,
     ChangeRequestLocked,
     InvalidField,
     InvalidTransition,
@@ -58,12 +73,6 @@ DATA = {
 
 def a_change(**changes):
     change = ChangeRequest.create(project_id=PROJECT_ID, data=DATA)
-    return change if not changes else _replace(change, **changes)
-
-
-def _replace(change, **changes):
-    from dataclasses import replace
-
     return replace(change, **changes)
 
 
@@ -81,9 +90,13 @@ class TestCreate:
     def test_a_new_change_is_a_version_1_proposal(self):
         change = ChangeRequest.create(project_id=PROJECT_ID, data=DATA)
 
-        assert change.project_id == PROJECT_ID
+        assert (change.id, change.project_id) == ("", PROJECT_ID)
         assert (change.status, change.version) == (ChangeStatus.PROPOSED, 1)
-        assert (change.decision_date, change.decision_medium, change.decided_by) == (None, None, None)
+        assert (change.decision_date, change.decision_medium, change.decided_by) == (
+            None,
+            None,
+            None,
+        )
 
     def test_the_texts_are_trimmed(self):
         change = ChangeRequest.create(
@@ -96,10 +109,15 @@ class TestCreate:
         change = ChangeRequest.create(project_id=PROJECT_ID, data=DATA)
 
         assert isinstance(change.impact, Impact)
-        assert change.impact.scope == ImpactArea(True, "Cambia el alcance del anteproyecto (sample).")
+        assert change.impact.scope == ImpactArea(
+            True, "Cambia el alcance del anteproyecto (sample)."
+        )
         assert change.impact.regulation == ImpactArea(False, "")
         assert change.impact.as_dict() == {
-            "scope": {"applies": True, "description": "Cambia el alcance del anteproyecto (sample)."},
+            "scope": {
+                "applies": True,
+                "description": "Cambia el alcance del anteproyecto (sample).",
+            },
             "design": {"applies": True, "description": "Afecta a los planos (sample)."},
             "regulation": {"applies": False, "description": ""},
             "schedule": {"applies": False, "description": ""},
@@ -118,7 +136,8 @@ class TestCreate:
 
     def test_the_decision_starts_empty_when_it_is_not_given(self):
         change = ChangeRequest.create(
-            project_id=PROJECT_ID, data={name: value for name, value in DATA.items() if name != "decision"}
+            project_id=PROJECT_ID,
+            data={name: value for name, value in DATA.items() if name != "decision"},
         )
 
         assert change.decision == ""
@@ -128,9 +147,7 @@ class TestCreate:
 
         assert change.affected_documents == (LINK, DELIVERABLE_ID)
 
-    @pytest.mark.parametrize(
-        "field", ["origin", "cause", "description", "recommendation"]
-    )
+    @pytest.mark.parametrize("field", ["origin", "cause", "description", "recommendation"])
     def test_the_required_texts_are_required(self, field):
         with pytest.raises(InvalidField) as error:
             ChangeRequest.create(project_id=PROJECT_ID, data=data_with(**{field: "  "}))
@@ -216,6 +233,32 @@ class TestCreate:
 
         assert error.value.field == "affected_documents"
 
+    def test_affected_documents_are_trimmed_and_blank_ones_dropped(self):
+        change = ChangeRequest.create(
+            project_id=PROJECT_ID, data=data_with(affected_documents=[f"  {LINK} ", "  "])
+        )
+
+        assert change.affected_documents == (LINK,)
+
+    def test_affected_documents_may_be_empty(self):
+        change = ChangeRequest.create(project_id=PROJECT_ID, data=data_with(affected_documents=[]))
+
+        assert change.affected_documents == ()
+
+    def test_affected_documents_must_be_a_list(self):
+        with pytest.raises(InvalidField) as error:
+            ChangeRequest.create(project_id=PROJECT_ID, data=data_with(affected_documents=LINK))
+
+        assert error.value.field == "affected_documents"
+
+    def test_affected_documents_are_limited(self):
+        links = [f"https://example.test/documents/{n}" for n in range(21)]
+
+        with pytest.raises(InvalidField) as error:
+            ChangeRequest.create(project_id=PROJECT_ID, data=data_with(affected_documents=links))
+
+        assert error.value.field == "affected_documents"
+
     def test_a_free_text_is_not_an_affected_document(self):
         with pytest.raises(InvalidField):
             ChangeRequest.create(
@@ -234,6 +277,15 @@ class TestCreate:
 
         assert error.value.field == "fields"
 
+    def test_invalid_field_messages_are_spanish_and_carry_the_field(self):
+        with pytest.raises(InvalidField) as error:
+            ChangeRequest.create(project_id=PROJECT_ID, data=data_with(cause=""))
+
+        assert isinstance(error.value, ChangeError)
+        assert error.value.code == "invalid_field"
+        assert "no es válido" in error.value.message
+        assert error.value.details() == {"field": "cause"}
+
 
 class TestEdit:
     def test_an_editor_changes_one_field_and_keeps_the_rest(self):
@@ -242,7 +294,11 @@ class TestEdit:
         edited = change.edit(origin="  Otra causa (sample) ")
 
         assert edited.origin == "Otra causa (sample)"
-        assert (edited.cause, edited.status, edited.version) == (change.cause, ChangeStatus.PROPOSED, 1)
+        assert (edited.cause, edited.status, edited.version) == (
+            change.cause,
+            ChangeStatus.PROPOSED,
+            1,
+        )
 
     def test_the_impact_is_replaced_as_a_whole(self):
         change = a_change()
@@ -252,6 +308,40 @@ class TestEdit:
 
         assert edited.impact.schedule == ImpactArea(True, "Retrasa la obra (sample).")
         assert edited.impact.scope == change.impact.scope
+
+    @pytest.mark.parametrize(
+        ("field", "value", "expected"),
+        [
+            ("options", ["Tercera vía (sample)"], ("Tercera vía (sample)",)),
+            ("affected_documents", [DELIVERABLE_ID], (DELIVERABLE_ID,)),
+            (
+                "decision",
+                " Se aprueba girar la fachada (sample). ",
+                "Se aprueba girar la fachada (sample).",
+            ),
+            ("recommendation", "Mantener (sample)", "Mantener (sample)"),
+        ],
+    )
+    def test_every_form_field_can_be_edited(self, field, value, expected):
+        edited = a_change().edit(**{field: value})
+
+        assert getattr(edited, field) == expected
+
+    def test_an_analyzed_change_can_still_be_edited(self):
+        edited = a_change(status=ChangeStatus.ANALYZED, version=2).edit(cause="Otra (sample)")
+
+        assert (edited.cause, edited.status, edited.version) == (
+            "Otra (sample)",
+            ChangeStatus.ANALYZED,
+            2,
+        )
+
+    @pytest.mark.parametrize("field", ["status", "version", "decision_date", "decided_by", "id"])
+    def test_the_lifecycle_fields_are_not_editable(self, field):
+        with pytest.raises(InvalidField) as error:
+            a_change().edit(**{field: "x"})
+
+        assert error.value.field == field
 
     def test_an_edit_without_changes_is_refused(self):
         with pytest.raises(InvalidField) as error:
@@ -265,10 +355,16 @@ class TestEdit:
 
         assert error.value.field == "price"
 
-    def test_a_locked_change_is_refused(self):
-        for status in (ChangeStatus.APPROVED, ChangeStatus.REJECTED, ChangeStatus.IMPLEMENTED):
-            with pytest.raises(ChangeRequestLocked):
-                a_change(status=status).edit(origin="Otra (sample)")
+    @pytest.mark.parametrize(
+        "status", [ChangeStatus.APPROVED, ChangeStatus.REJECTED, ChangeStatus.IMPLEMENTED]
+    )
+    def test_a_decided_change_is_locked(self, status):
+        with pytest.raises(ChangeRequestLocked) as error:
+            a_change(status=status).edit(decision="Otra decisión (sample)")
+
+        assert error.value.status is status
+        assert error.value.code == "change_request_locked"
+        assert error.value.details() == {"status": status.value}
 
     def test_an_invalid_value_is_refused(self):
         with pytest.raises(InvalidField):
@@ -289,9 +385,7 @@ class TestTransitions:
         }
 
     def test_each_transition_has_its_permission(self):
-        assert {
-            transition: required_permission(transition) for transition in Transition
-        } == {
+        assert {transition: required_permission(transition) for transition in Transition} == {
             Transition.ANALYZE: TransitionPermission.EDIT_PROJECT,
             Transition.APPROVE: TransitionPermission.RECORD_CHANGE_DECISION,
             Transition.REJECT: TransitionPermission.RECORD_CHANGE_DECISION,
@@ -328,7 +422,10 @@ class TestTransitions:
         )
 
         assert (change.status, change.version) == (ChangeStatus.REJECTED, 3)
-        assert (change.decision_medium, change.decided_by) == (DecisionMedium.MEETING, "project-director")
+        assert (change.decision_medium, change.decided_by) == (
+            DecisionMedium.MEETING,
+            "project-director",
+        )
 
     @pytest.mark.parametrize("transition", [Transition.APPROVE, Transition.REJECT])
     def test_approving_and_rejecting_need_the_date(self, transition):
@@ -371,6 +468,52 @@ class TestTransitions:
 
         assert error.value.field == "decision_medium"
 
+    def test_analyzing_ignores_decision_fields(self):
+        change = a_change().transition(
+            Transition.ANALYZE,
+            actor="demo-user",
+            decision_date="2026-12-15",
+            decision_medium="email",
+        )
+
+        assert (change.decision_date, change.decision_medium, change.decided_by) == (
+            None,
+            None,
+            None,
+        )
+
+    def test_a_decision_date_object_is_accepted(self):
+        change = a_change(status=ChangeStatus.ANALYZED, version=2).transition(
+            Transition.APPROVE,
+            actor="project-director",
+            decision_date=AT,
+            decision_medium=DecisionMedium.OTHER,
+        )
+
+        assert (change.decision_date, change.decision_medium) == (AT, DecisionMedium.OTHER)
+
+    def test_the_decision_date_must_be_before_2101(self):
+        with pytest.raises(InvalidField) as error:
+            a_change(status=ChangeStatus.ANALYZED).transition(
+                Transition.REJECT,
+                actor="project-director",
+                decision_date="2101-01-01",
+                decision_medium="email",
+            )
+
+        assert error.value.field == "decision_date"
+
+    def test_the_transition_is_checked_before_the_decision_fields(self):
+        with pytest.raises(InvalidTransition):
+            a_change().transition(Transition.APPROVE, actor="project-director")
+
+    def test_a_transition_does_not_touch_the_form(self):
+        change = a_change()
+
+        analyzed = change.transition(Transition.ANALYZE, actor="demo-user")
+
+        assert replace(analyzed, status=change.status, version=change.version) == change
+
     def test_implementing_keeps_the_decision_record(self):
         approved = a_change(
             status=ChangeStatus.APPROVED,
@@ -411,21 +554,25 @@ class TestTransitions:
 
         assert error.value.status is status
         assert error.value.transition == transition.value
+        assert error.value.code == "invalid_transition"
+        assert "transición" in error.value.message
+
+    def test_a_rejected_change_is_never_implemented(self):
+        rejected = a_change(status=ChangeStatus.REJECTED, version=3)
+
+        with pytest.raises(InvalidTransition):
+            rejected.transition(Transition.IMPLEMENT, actor="demo-user")
 
 
 class TestPermissions:
     def test_a_proposal_is_edited_and_analyzed_by_the_team(self):
-        permissions = permissions_for(
-            a_change(), can_edit_project=True, can_record_decision=False
-        )
+        permissions = permissions_for(a_change(), can_edit_project=True, can_record_decision=False)
 
         assert permissions.can_edit is True
         assert permissions.actions == ("analyze",)
 
     def test_without_edition_nothing_is_possible(self):
-        permissions = permissions_for(
-            a_change(), can_edit_project=False, can_record_decision=True
-        )
+        permissions = permissions_for(a_change(), can_edit_project=False, can_record_decision=True)
 
         assert permissions.can_edit is False
         assert permissions.actions == ()
@@ -433,9 +580,10 @@ class TestPermissions:
     def test_only_the_decider_approves_or_rejects_an_analysis(self):
         analyzed = a_change(status=ChangeStatus.ANALYZED)
 
-        assert permissions_for(
-            analyzed, can_edit_project=True, can_record_decision=False
-        ).actions == ()
+        assert (
+            permissions_for(analyzed, can_edit_project=True, can_record_decision=False).actions
+            == ()
+        )
         assert permissions_for(
             analyzed, can_edit_project=True, can_record_decision=True
         ).actions == ("approve", "reject")
