@@ -1,14 +1,16 @@
 """Seed the fictitious demonstration study (RGB-7): one study, nine people and eight projects
 spread over phases 0 to 6.
 
-Development only. It is deliberately not a migration, so production and Supabase never receive
-it, and the guard below refuses to run against anything that is not a local database. Run it as
+Development and the explicit staging path only. It is deliberately not a migration, so
+production never receives it. The default guard refuses any non-local database; staging needs
+`--staging` plus `RGB_ENV=staging`, and production identifiers are refused always. Run it as
 
-    python -m backend.app.shared.seed_demo            # or: bash scripts/seed-demo.sh
+    python -m backend.app.shared.seed_demo            # local
+    python -m backend.app.shared.seed_demo --staging  # staging (RGB_ENV=staging)
 
 The people are fictitious `study_members` (`@example.com`, made-up `user_id`s): no Supabase
 account is created. To enter the demo run the API with `AUTH_MODE=dev` and the `DEV_*` values of
-one of them (see docs/despliegue.md).
+one of them (see docs/despliegue.md and docs/staging.md).
 """
 
 from __future__ import annotations
@@ -21,7 +23,6 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import psycopg
-from psycopg.conninfo import conninfo_to_dict
 from psycopg.types.json import Jsonb
 
 from backend.app.access.application.manage_project_members import ManageProjectMembers
@@ -62,7 +63,14 @@ from backend.app.shared.demo_data import (
     fictitious_cadastral_reference,
     team_for_phase,
 )
-from backend.app.shared.seed_dev import NonLocalDatabase, assert_local_database
+from backend.app.shared.seed_dev import (
+    NonLocalDatabase,
+    SeedingForbidden,
+    assert_local_database,
+    assert_not_production_database,
+    assert_staging_database,
+    database_identity,
+)
 from backend.app.study.application.manage_members import ManageMembers
 from backend.app.study.domain.context import Qualification, RequestContext, Role
 from backend.app.study.infrastructure.postgres_members import (
@@ -75,7 +83,14 @@ from backend.app.technical_data.infrastructure.postgres_technical_data import Po
 from backend.app.timing.application.pause_service import PauseService
 from backend.app.timing.infrastructure.postgres_pauses import PostgresPauses
 
-__all__ = ["DemoSeedForbidden", "NonLocalDatabase", "SeedResult", "assert_demo_target", "seed_demo"]
+__all__ = [
+    "DemoSeedForbidden",
+    "NonLocalDatabase",
+    "SeedResult",
+    "SeedingForbidden",
+    "assert_demo_target",
+    "seed_demo",
+]
 
 # Environments in which seeding demonstration data makes sense. Anything else (production,
 # staging, an empty or misspelled value) is refused: unknown means unsafe.
@@ -84,26 +99,46 @@ SAFE_ENVIRONMENTS = frozenset({"development", "dev", "local", "test", "testing"}
 REMOTE_MARKERS = ("supabase", "pooler")
 
 
-class DemoSeedForbidden(Exception):
+class DemoSeedForbidden(SeedingForbidden):
     """The demo seed was pointed at a target it must never touch, not even with `--force`."""
 
 
 def _hosts(database_url: str) -> list[str]:
     try:
-        parts = conninfo_to_dict(database_url)
-    except Exception:
+        hosts, _, _ = database_identity(database_url)
+    except ValueError:
         # The parser may echo part of the URL, which carries credentials: say nothing of it.
         raise DemoSeedForbidden("La URL de la base de datos no es válida.") from None
-    values = [parts.get("host") or "", parts.get("hostaddr") or ""]
-    return [h.strip().lower() for value in values for h in value.split(",") if h.strip()]
+    return hosts
 
 
-def assert_demo_target(database_url: str, environment: str, *, force: bool = False) -> None:
+def assert_demo_target(
+    database_url: str,
+    environment: str,
+    *,
+    force: bool = False,
+    staging: bool = False,
+    rgb_env: str = "",
+    production_markers: list[str] | None = None,
+) -> None:
     """Raise unless seeding the demo here is safe.
 
-    Production-like environments and Supabase/pooler hosts are refused ALWAYS, `force` included.
-    Any other non-local host needs `force`. No message ever includes the URL or any credential.
+    Production-like environments, Supabase/pooler hosts and production identifiers are refused
+    ALWAYS, `force` included. The explicit staging path (`staging=True` plus `RGB_ENV=staging`)
+    accepts another Supabase database only when its identity does not mention production. Any other
+    non-local host needs `force`. No message ever includes the URL or any credential.
     """
+    if staging:
+        try:
+            assert_staging_database(
+                database_url,
+                rgb_env=rgb_env,
+                environment=environment,
+                production_markers=production_markers,
+            )
+        except SeedingForbidden as error:
+            raise DemoSeedForbidden(str(error)) from None
+        return
     if environment.strip().lower() not in SAFE_ENVIRONMENTS:
         raise DemoSeedForbidden(
             "La semilla de demostración no se ejecuta fuera de un entorno de desarrollo "
@@ -115,6 +150,10 @@ def assert_demo_target(database_url: str, environment: str, *, force: bool = Fal
             "remoto. Ni siquiera con --force."
         )
     assert_local_database(database_url, force=force)
+    try:
+        assert_not_production_database(database_url, production_markers)
+    except SeedingForbidden as error:
+        raise DemoSeedForbidden(str(error)) from None
 
 
 def _fail(step: str, error: object) -> RuntimeError:
@@ -518,17 +557,29 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="comprueba el destino y sale sin migrar ni sembrar",
     )
+    parser.add_argument(
+        "--staging",
+        action="store_true",
+        help="permite la base de staging (exige además RGB_ENV=staging)",
+    )
     args = parser.parse_args(argv)
     settings = Settings()
     try:
         if settings.dev_study_id == DEMO_STUDY_ID:
             raise DemoSeedForbidden("DEV_STUDY_ID no puede ser el id del estudio de demostración.")
-        assert_demo_target(settings.database_url, settings.environment, force=args.force)
+        assert_demo_target(
+            settings.database_url,
+            settings.environment,
+            force=args.force,
+            staging=args.staging,
+            rgb_env=settings.rgb_env,
+            production_markers=settings.production_db_markers,
+        )
         if args.check_only:
             print("Destino de la siembra comprobado: se puede sembrar la demo.")
             return 0
         result = seed_demo(settings.database_url)
-    except (DemoSeedForbidden, NonLocalDatabase) as error:
+    except SeedingForbidden as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     except psycopg.Error as error:

@@ -32,7 +32,11 @@ from backend.app.api.scoring_routes import router as scoring_routes
 from backend.app.api.technical_data_routes import router as technical_data_routes
 from backend.app.api.timing_routes import router as timing_routes
 from backend.app.api.to_promote_routes import router as to_promote_routes
-from backend.app.shared.config import Settings
+from backend.app.shared.config import (
+    STAGING_ENV,
+    Settings,
+    assert_dev_mode_is_safe,
+)
 from backend.app.shared.db import close_pools, open_pool
 
 
@@ -51,9 +55,10 @@ def _invalid_request() -> JSONResponse:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
-    if settings.auth_mode == "dev" and settings.environment.lower() == "production":
+    assert_dev_mode_is_safe(settings)
+    if settings.auth_mode == "dev" and settings.rgb_env.strip().lower() == STAGING_ENV:
         logging.getLogger(__name__).warning(
-            "AUTH_MODE=dev in production: every request runs as the fictitious development user."
+            "AUTH_MODE=dev in staging: anyone with the URL can write. Only fictitious data."
         )
 
     @asynccontextmanager

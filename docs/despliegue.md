@@ -2,6 +2,10 @@
 
 Front en Vercel, backend en Google Cloud Run (`europe-west1`, Bélgica, dentro de la capa gratuita) y base de datos en Supabase (`eu-west-1`, Irlanda). Hasta el 2026-11-22 la API estuvo en `us-central1`; se movió en RGB-54 porque cada consulta cruzaba el Atlántico (1,3–1,8 s por petición, ver [el plan](plans/RGB-54/plan.md)). Ahora los datos no salen de la UE.
 
+> **Staging:** hay un entorno aparte para probar antes de producción, con su propia base,
+> `rgb-api-staging` en Cloud Run, el front desde la rama `staging` de Vercel y datos ficticios.
+> Cómo crearlo, desplegarlo, resetearlo y sus riesgos: [docs/staging.md](staging.md).
+
 ## 1. Base de datos (Supabase)
 
 1. Crea el proyecto (región UE). Guarda la contraseña de la base de datos; si lleva símbolos (`@`, `/`, `:`, `#`, espacios) rompe la URL, así que usa una de solo letras y números.
@@ -85,7 +89,7 @@ El Job usa el secreto `database-url` (propietario), el mismo que se usó para mi
 
 - Escala a cero: la primera petición tras un rato sin uso tarda 6–7 s (arranque en frío). `--min-instances 1` lo evita, pero sale de la capa gratuita (~9–10 $/mes).
 - Mientras no exista autenticación (RGB-2) la API usa un estudio y usuario ficticios (`DEV_ESTUDIO_ID`, `DEV_USUARIO_ID`). No publiques endpoints de negocio ni datos reales hasta tenerla.
-- **Estudio ficticio de desarrollo.** Las escrituras de la API (por ejemplo `PUT /api/settings/plan/...`) necesitan que exista la fila de `studies` con el id `DEV_STUDY_ID` (por defecto `00000000-0000-0000-0000-00000000e001`); sin ella la clave foránea falla. En local la siembra `bash scripts/dev.sh` con `python -m backend.app.shared.seed_dev` (idempotente, nombre «Estudio de desarrollo»). No es una migración a propósito: producción y Supabase no la reciben, y el script se niega a correr contra un host que no sea local salvo con `--force`. Cuando llegue la autenticación (RGB-2) los estudios reales se crearán por su propio flujo.
+- **Estudio ficticio de desarrollo.** Las escrituras de la API (por ejemplo `PUT /api/settings/plan/...`) necesitan que exista la fila de `studies` con el id `DEV_STUDY_ID` (por defecto `00000000-0000-0000-0000-00000000e001`); sin ella la clave foránea falla. En local la siembra `bash scripts/dev.sh` con `python -m backend.app.shared.seed_dev` (idempotente, nombre «Estudio de desarrollo»). No es una migración a propósito: producción y Supabase no la reciben, y el script se niega a correr contra un host que no sea local salvo con `--force`; esa excepción tampoco acepta la base de producción (`PRODUCTION_DB_MARKERS`) ni `ENVIRONMENT=production`. Para staging existe la vía explícita `--staging` (ver [staging.md](staging.md)). Cuando llegue la autenticación (RGB-2) los estudios reales se crearán por su propio flujo.
 - Topes de los ajustes del plan: semanas enteras entre 1 y 520 (7 valores) y factor de escala entre 0,1 y 10; fuera de rango la API responde 422 con `{detail:{code,message}}` (`invalid_weeks`, `invalid_factor`). Cualquier otra petición mal formada responde 422 con `code: "invalid_request"` (no el `detail` en lista de FastAPI).
 - El Dockerfile y las dependencias de Python viven en `backend/`; el contexto de construcción es esa carpeta. `railway.toml` (primera opción, Railway) se eliminó.
 
@@ -222,7 +226,7 @@ La guía de abajo se conserva como referencia del procedimiento.
 
 1. **Antes:** CI en verde en `main` y `curl https://rgb-api-368607571687.europe-west1.run.app/api/health` responde `ok`.
 2. **Migraciones (en este orden, una sola ejecución):** `006`, `007`, `008` solo crean tablas nuevas (con RLS; `opportunity_scorings` es de solo inserción), sin tocar datos existentes. Aplícalas con el Job (`gcloud run jobs deploy rgb-migrar …` y `execute --wait`, ver arriba) o a mano con `python -m backend.app.shared.migrate`. Salida esperada: `006_opportunities.sql, 007_pauses.sql, 008_scoring.sql`. El migrador corre cada archivo en su transacción: si una falla, las anteriores quedan aplicadas y se puede reintentar.
-3. **Estudio ficticio:** las escrituras (alta de oportunidad, pausas, scoring, ajustes) fallan por clave foránea si no existe la fila de `studies` con `DEV_STUDY_ID`. La siembra no es una migración y se niega a correr contra un host no local, así que en producción es una decisión consciente: `DATABASE_URL=<pooler> python -m backend.app.shared.seed_dev --force` (idempotente). Hazlo solo mientras la API siga usando el contexto ficticio y la base solo tenga datos de demo (RGB-2 trae los estudios reales).
+3. **Estudio ficticio:** las escrituras (alta de oportunidad, pausas, scoring, ajustes) fallan por clave foránea si no existe la fila de `studies` con `DEV_STUDY_ID`. La siembra no es una migración y la guarda de producción impide ejecutarla contra la base de producción (identificadores en `PRODUCTION_DB_MARKERS` y `ENVIRONMENT=production` se rechazan aunque se pase `--force`). El procedimiento histórico con `seed_dev --force` ya no es una vía válida; producción tiene datos reales y `AUTH_MODE=supabase`, así que no debe recibir datos de demostración.
 4. **Backend:** `gcloud run deploy rgb-api --source backend --region $REGION` (conserva secretos y variables del servicio actual).
 5. **Comprobar (solo lectura):** `GET /api/health`, `GET /api/portfolio` (200 con `projects` vacío o con las filas sembradas), `GET /api/settings/scoring` (200 con los pesos por defecto) y `GET /api/projects/PRY-0000-000/pauses` (404 con `{detail:{code,message}}`, no el 404 genérico de ruta). No lances `POST`/`PUT` de prueba contra Cloud Run: la API es pública, sin autenticación, y cada escritura queda en la auditoría.
 6. **Front:** no hace falta redesplegar (`NEXT_PUBLIC_API_URL` ya está fijada). Abre `/portfolio` y `/projects` en producción y comprueba que cargan.
@@ -249,12 +253,13 @@ Hasta ahora la API corre con un estudio y un usuario ficticios (`AUTH_MODE=dev`,
 | --- | --- | --- |
 | `AUTH_MODE` | `dev` (por defecto) o `supabase` | Con `supabase` los endpoints de negocio exigen `Authorization: Bearer <token>`; `/api/health` sigue público. Un valor distinto no arranca. |
 | `SUPABASE_URL` | `https://teiegxepgraxxsuisgtb.supabase.co` | Obligatoria con `AUTH_MODE=supabase`: sin ella la API no arranca. De ahí salen el emisor del token y las claves públicas (`/auth/v1/.well-known/jwks.json`). |
-| `ENVIRONMENT` | `production` | Con `AUTH_MODE=dev` y `ENVIRONMENT=production` la API arranca, pero deja un aviso en el registro. |
+| `ENVIRONMENT` | `production` | Informativo para los datos y las guardas de siembra. No decide el modo de acceso. |
+| `RGB_ENV` | vacío | Marca explícita de entorno. `production` impide `AUTH_MODE=dev`; en Cloud Run, dev solo se permite con `staging` o `local`. |
 | `MFA_REQUIRED` | `true` (por defecto) o `false` | RGB-58. Con `false` la API no exige el segundo factor al socio. Vacía o con un valor distinto de `true`/`false` (también `0`, `off` o `FALSE`), la API no arranca. Ver el apartado 6. |
 
 ```bash
 gcloud run services update rgb-api --region $REGION \
-  --update-env-vars AUTH_MODE=dev,ENVIRONMENT=production,SUPABASE_URL=https://teiegxepgraxxsuisgtb.supabase.co
+  --update-env-vars AUTH_MODE=supabase,ENVIRONMENT=production,SUPABASE_URL=https://teiegxepgraxxsuisgtb.supabase.co
 ```
 
 ### 2b. Variables del front en Vercel (RGB-2b)
@@ -292,7 +297,7 @@ Son `NEXT_PUBLIC_*`: Next las incrusta en el build, así que cambiar cualquiera 
 
 ### 4. Vuelta atrás
 
-Vuelve a `dev`: `gcloud run services update rgb-api --region $REGION --update-env-vars AUTH_MODE=dev`. Es inmediato y no pierde datos. En el front, vuelve a `NEXT_PUBLIC_AUTH_MODE=dev` en Vercel y redespliega (sin variables de Supabase vuelve el comportamiento anterior). Si solo vuelves el back a `dev`, el front en `supabase` sigue pidiendo acceso, pero funciona. La migración 010 solo añade una tabla y una función, así que se puede dejar aplicada con el backend anterior.
+En producción no se vuelve a `dev` sin querer: en Cloud Run la API se niega a arrancar con `AUTH_MODE=dev` salvo que `RGB_ENV` sea `staging` o `local`, y `RGB_ENV=production` también lo impide. Para una vuelta atrás de emergencia hay que hacer el opt-in explícito (`AUTH_MODE=dev,RGB_ENV=local`), comprobar `/api/health` y volver a `AUTH_MODE=supabase` en cuanto se arregle el acceso. Lo normal es probar sin acceso en [staging](staging.md). En el front, vuelve a `NEXT_PUBLIC_AUTH_MODE=dev` en Vercel y redespliega solo si el back también está en `dev`; si el back sigue en `supabase`, el front en `dev` no envía token y las rutas de negocio responden 401. La migración 010 solo añade una tabla y una función, así que se puede dejar aplicada con el backend anterior.
 
 ### 5. Qué no está verificado aún
 
