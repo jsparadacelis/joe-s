@@ -84,6 +84,16 @@ from backend.app.preliminary.application.update_package import UpdatePackage
 from backend.app.preliminary.infrastructure.postgres_preliminary_packages import (
     PostgresPreliminaryPackages,
 )
+from backend.app.risks.application.create_risk import CreateRisk
+from backend.app.risks.application.edit_risk import EditRisk
+from backend.app.risks.application.list_decisions import ListDecisions
+from backend.app.risks.application.list_risks import ListRisks
+from backend.app.risks.application.propose_risk_from_alert import ProposeRiskFromAlert
+from backend.app.risks.application.record_decision import RecordDecision
+from backend.app.risks.application.transition_risk import TransitionRisk
+from backend.app.risks.infrastructure.postgres_decisions import PostgresDecisions
+from backend.app.risks.infrastructure.postgres_risks import PostgresRisks
+from backend.app.risks.infrastructure.technical_data_alerts import TechnicalDataAlerts
 from backend.app.shared.config import Settings
 from backend.app.shared.db import enter_study, identity_transaction, study_transaction
 from backend.app.study.application.authenticate import Authenticate, check_token
@@ -1176,6 +1186,135 @@ def refresh_technical_data_unit_of_work(
                 get_plot=get_plot,
                 get_terrain=get_terrain,
                 get_pv=get_pv,
+            )
+
+    return open_unit
+
+
+ListRisksUnitOfWork = Callable[[RequestContext], AbstractContextManager[ListRisks]]
+
+
+def list_risks_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ListRisksUnitOfWork:
+    """Composition root for reading the risk register: one RLS-scoped transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[ListRisks]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield ListRisks(PostgresRisks(conn), project_roles(conn, settings, context))
+
+    return open_unit
+
+
+CreateRiskUnitOfWork = Callable[[RequestContext], AbstractContextManager[CreateRisk]]
+
+
+def create_risk_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> CreateRiskUnitOfWork:
+    """Composition root for recording a risk or an issue: row and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[CreateRisk]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield CreateRisk(
+                PostgresRisks(conn), project_roles(conn, settings, context), PostgresAuditLog(conn)
+            )
+
+    return open_unit
+
+
+ProposeRiskUnitOfWork = Callable[[RequestContext], AbstractContextManager[ProposeRiskFromAlert]]
+
+
+def propose_risk_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ProposeRiskUnitOfWork:
+    """Composition root for proposing a risk from an alert: the alerts are recalculated, and
+    the row and its audit written, in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[ProposeRiskFromAlert]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield ProposeRiskFromAlert(
+                PostgresRisks(conn),
+                TechnicalDataAlerts(conn),
+                project_roles(conn, settings, context),
+                PostgresAuditLog(conn),
+            )
+
+    return open_unit
+
+
+EditRiskUnitOfWork = Callable[[RequestContext], AbstractContextManager[EditRisk]]
+
+
+def edit_risk_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> EditRiskUnitOfWork:
+    """Composition root for editing a risk or an issue: row and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[EditRisk]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield EditRisk(
+                PostgresRisks(conn), project_roles(conn, settings, context), PostgresAuditLog(conn)
+            )
+
+    return open_unit
+
+
+TransitionRiskUnitOfWork = Callable[[RequestContext], AbstractContextManager[TransitionRisk]]
+
+
+def transition_risk_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> TransitionRiskUnitOfWork:
+    """Composition root for a risk transition: the row, the issue it may open and the audit in
+    one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[TransitionRisk]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield TransitionRisk(
+                PostgresRisks(conn), project_roles(conn, settings, context), PostgresAuditLog(conn)
+            )
+
+    return open_unit
+
+
+ListDecisionsUnitOfWork = Callable[[RequestContext], AbstractContextManager[ListDecisions]]
+
+
+def list_decisions_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ListDecisionsUnitOfWork:
+    """Composition root for reading the decision register: one RLS-scoped transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[ListDecisions]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield ListDecisions(PostgresDecisions(conn), project_roles(conn, settings, context))
+
+    return open_unit
+
+
+RecordDecisionUnitOfWork = Callable[[RequestContext], AbstractContextManager[RecordDecision]]
+
+
+def record_decision_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> RecordDecisionUnitOfWork:
+    """Composition root for recording a decision: row and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[RecordDecision]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield RecordDecision(
+                PostgresDecisions(conn),
+                project_roles(conn, settings, context),
+                PostgresAuditLog(conn),
             )
 
     return open_unit
