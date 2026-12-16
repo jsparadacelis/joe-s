@@ -20,6 +20,11 @@ from backend.app.briefing.application.get_brief import GetBrief
 from backend.app.briefing.application.promote_brief import PromoteBrief
 from backend.app.briefing.application.update_brief import UpdateBrief
 from backend.app.briefing.infrastructure.postgres_briefs import PostgresBriefs
+from backend.app.deliverables.application.create_deliverable import CreateDeliverable
+from backend.app.deliverables.application.edit_deliverable import EditDeliverable
+from backend.app.deliverables.application.list_deliverables import ListDeliverables
+from backend.app.deliverables.application.transition_deliverable import TransitionDeliverable
+from backend.app.deliverables.infrastructure.postgres_deliverables import PostgresDeliverables
 from backend.app.external_data.application.get_cadastral_property import GetCadastralProperty
 from backend.app.external_data.application.get_plot_geometry import GetPlotGeometry
 from backend.app.external_data.application.get_pv_yield import GetPvYield
@@ -751,6 +756,87 @@ def promote_preliminary_package_unit_of_work(
                 roles,
                 PromotionService(PostgresLifecycle(conn), audit_log, VALIDATORS_BY_PHASE, roles),
                 audit_log,
+            )
+
+    return open_unit
+
+
+ListDeliverablesUnitOfWork = Callable[[RequestContext], AbstractContextManager[ListDeliverables]]
+
+
+def list_deliverables_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ListDeliverablesUnitOfWork:
+    """Composition root for listing the deliverables: one RLS-scoped transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[ListDeliverables]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield ListDeliverables(
+                PostgresDeliverables(conn), project_roles(conn, settings, context)
+            )
+
+    return open_unit
+
+
+CreateDeliverableUnitOfWork = Callable[[RequestContext], AbstractContextManager[CreateDeliverable]]
+
+
+def create_deliverable_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> CreateDeliverableUnitOfWork:
+    """Composition root for creating a deliverable: row and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[CreateDeliverable]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield CreateDeliverable(
+                PostgresDeliverables(conn),
+                project_roles(conn, settings, context),
+                PostgresAuditLog(conn),
+            )
+
+    return open_unit
+
+
+EditDeliverableUnitOfWork = Callable[[RequestContext], AbstractContextManager[EditDeliverable]]
+
+
+def edit_deliverable_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> EditDeliverableUnitOfWork:
+    """Composition root for editing a deliverable: row and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[EditDeliverable]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield EditDeliverable(
+                PostgresDeliverables(conn),
+                project_roles(conn, settings, context),
+                PostgresAuditLog(conn),
+            )
+
+    return open_unit
+
+
+TransitionDeliverableUnitOfWork = Callable[
+    [RequestContext], AbstractContextManager[TransitionDeliverable]
+]
+
+
+def transition_deliverable_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> TransitionDeliverableUnitOfWork:
+    """Composition root for a documentary transition: row, immutable version and audit in one
+    transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[TransitionDeliverable]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield TransitionDeliverable(
+                PostgresDeliverables(conn),
+                project_roles(conn, settings, context),
+                PostgresAuditLog(conn),
             )
 
     return open_unit

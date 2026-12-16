@@ -52,6 +52,13 @@ _PHASE_ACTIONS = frozenset({Action.PROMOTE, Action.APPROVE_DELIVERABLE, Action.E
 _PROJECT_RUNNING = frozenset({Action.PAUSE, Action.RESUME, Action.MANAGE_PROJECT_MEMBERS})
 _MANAGEMENT_ONLY = frozenset({Action.EDIT_SETTINGS, Action.SCORE, Action.MANAGE_STUDY_MEMBERS})
 
+# RGB-36: the documentary acts belong to the project's own function, with no substitution by
+# the studio's management.
+_DOCUMENT_ACTIONS: dict[Action, ProjectRole] = {
+    Action.APPROVE_DOCUMENT: ProjectRole.TECHNICAL_LEAD,
+    Action.ISSUE_DOCUMENT: ProjectRole.LICENSED_SIGNATORY,
+}
+
 
 @dataclass(frozen=True)
 class Decision:
@@ -76,6 +83,8 @@ def can(actor: Actor, action: Action, resource: Resource) -> Decision:
         return _phase_decision(actor, resource)
     if action in _PROJECT_RUNNING:
         return _flag(_is_management(actor) or ProjectRole.PROJECT_DIRECTOR in actor.project_roles)
+    if action in _DOCUMENT_ACTIONS:
+        return _document_decision(actor, resource, _DOCUMENT_ACTIONS[action])
     if action in _MANAGEMENT_ONLY:
         return _flag(_is_management(actor))
     if action is Action.EDIT_NEXT_MILESTONE:
@@ -95,6 +104,13 @@ def _phase_decision(actor: PersonActor, resource: Resource) -> Decision:
         project_role is not None and project_role in actor.project_roles
     )
     return Decision(allowed, () if allowed else who_promotes(resource.phase))
+
+
+def _document_decision(actor: PersonActor, resource: Resource, function: ProjectRole) -> Decision:
+    """Approving and issuing need that function in the project itself; management is not a
+    substitute."""
+    allowed = isinstance(resource, ProjectResource) and function in actor.project_roles
+    return Decision(allowed, () if allowed else (_LABELS[function],))
 
 
 def _project_steering(actor: PersonActor) -> Decision:

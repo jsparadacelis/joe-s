@@ -1,6 +1,6 @@
 # Estado del MVP
 
-Actualizado: 2026-12-12 (E6: RGB-35, paquete de anteproyecto, mergeado en PR #130 con la migración 022 y la API `rgb-api-00020-r8k`; arreglos del visor de relieve de RGB-33/52 en PR #129. Deepseek y subagentes; revisado y mergeado por Claude. Antes, 2026-12-11: turno de noche: botón de tema claro/oscuro en la barra lateral (PR #124); arreglos de la auditoría de E5 en producción: front PR #125 (RGB-28, 32, 51), back PR #126 (RGB-24, 26, 28; API `rgb-api-00019-jrz`) y tipo de pendiente sincronizado en pantalla, PR #127. Implementado por deepseek y revisado y mergeado por Claude. RGB-11: arreglos B1–B4 en PR #122. Antes, 2026-12-10: E1, E2, E3 y E4 cerradas. E4: aviso en la app de pausas vencidas (RGB-21, PR #120, API `rgb-api-00018-bb5`) y RGB-21 y RGB-23 en «Hecho» tras revisarlas en producción. E3: arreglos de la revisión en producción en PR #118, solo front, y RGB-17, 18 y 19 en «Hecho» tras probarlas en producción, con el proyecto ficticio PRY-2026-006 promovido a Briefing. E1 y E2: RGB-11 y RGB-16 en «Hecho» tras revisarlas en producción; arreglos de RGB-16 en PR #116, desplegados con la API `rgb-api-00017-qwr`; antes, 2026-12-09: RGB-23 B mergeada, PR #112, sin desplegar; revisión E3 mergeada, PR #111, sin desplegar; antes, RGB-11 desplegada con la API `rgb-api-00015-z6h`). Notion: 31 tareas en «Hecho», 7 en «En revisión», 8 en curso y 15 en backlog. RGB-5, 7, 8, 9 y 59 ya están en «Hecho»; RGB-49 mantiene abierto el hallazgo de que, si falla `/api/me`, no hay «Reintentar»; RGB-48 mantiene seguimientos menores y RGB-2, 27, 55 y 58 esperan una comprobación que no es de código. RGB-11 pasa a «En revisión»; RGB-12 (épica E1) sigue en curso con las decisiones de diseño del 2026-12-06 en sus hilos de Notion. Fuente de verdad del backlog: Notion («RGB Proyectos · PRD y backlog del MVP»).
+Actualizado: 2026-12-16 (RGB-36, entregables con estados documentales, **backend en revisión** en la rama `rgb-36/document-deliverables`: migración 023 sin aplicar y nada desplegado; el front va en otro PR. Antes, 2026-12-12 (E6: RGB-35, paquete de anteproyecto, mergeado en PR #130 con la migración 022 y la API `rgb-api-00020-r8k`; arreglos del visor de relieve de RGB-33/52 en PR #129. Deepseek y subagentes; revisado y mergeado por Claude. Antes, 2026-12-11: turno de noche: botón de tema claro/oscuro en la barra lateral (PR #124); arreglos de la auditoría de E5 en producción: front PR #125 (RGB-28, 32, 51), back PR #126 (RGB-24, 26, 28; API `rgb-api-00019-jrz`) y tipo de pendiente sincronizado en pantalla, PR #127. Implementado por deepseek y revisado y mergeado por Claude. RGB-11: arreglos B1–B4 en PR #122. Antes, 2026-12-10: E1, E2, E3 y E4 cerradas. E4: aviso en la app de pausas vencidas (RGB-21, PR #120, API `rgb-api-00018-bb5`) y RGB-21 y RGB-23 en «Hecho» tras revisarlas en producción. E3: arreglos de la revisión en producción en PR #118, solo front, y RGB-17, 18 y 19 en «Hecho» tras probarlas en producción, con el proyecto ficticio PRY-2026-006 promovido a Briefing. E1 y E2: RGB-11 y RGB-16 en «Hecho» tras revisarlas en producción; arreglos de RGB-16 en PR #116, desplegados con la API `rgb-api-00017-qwr`; antes, 2026-12-09: RGB-23 B mergeada, PR #112, sin desplegar; revisión E3 mergeada, PR #111, sin desplegar; antes, RGB-11 desplegada con la API `rgb-api-00015-z6h`). Notion: 31 tareas en «Hecho», 7 en «En revisión», 8 en curso y 15 en backlog. RGB-5, 7, 8, 9 y 59 ya están en «Hecho»; RGB-49 mantiene abierto el hallazgo de que, si falla `/api/me`, no hay «Reintentar»; RGB-48 mantiene seguimientos menores y RGB-2, 27, 55 y 58 esperan una comprobación que no es de código. RGB-11 pasa a «En revisión»; RGB-12 (épica E1) sigue en curso con las decisiones de diseño del 2026-12-06 en sus hilos de Notion. Fuente de verdad del backlog: Notion («RGB Proyectos · PRD y backlog del MVP»).
 
 ## Hecho
 
@@ -438,3 +438,30 @@ La auditoría del 2026-12-03 vio que un proyecto en pausa se podía promover y q
 - `HoldControl`: botón «Retener» con motivo obligatorio en la ficha y en el brief (`POST /api/projects/{code}/hold`). Retener no cambia de fase y «Promover» sigue disponible.
 - Despliegue: API `rgb-api-00011-mr2` (sin migraciones) y Vercel. Vuelta atrás de la API: `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00010-26j=100`.
 - Comprobado en producción, solo lectura: «Retener» en la ficha (PRY-2026-004) y en el brief (PRY-2026-001), y el error de motivo vacío. La retención real y el bloqueo por pausa se verificaron en local con la demo y en los tests. Capturas en `docs/plans/RGB-9/screenshots/`.
+
+## RGB-36 · Entregables con estados documentales, servidor (2026-12-16, PR #134)
+
+Backend de los entregables de trabajo del proyecto (memoria, planos, informes), distintos del entregable de salida de
+cada fase. Ciclo del PRD: borrador → en revisión → aprobado → emitido → subsanado → final, y borrador / en revisión /
+aprobado / final → archivado.
+
+- Migración `023_deliverables.sql` (la 017 ya estaba ocupada): `deliverables` (documento vivo) y
+  `deliverable_versions` (copias inmutables de lo emitido), RLS forzada por estudio, `rgb_app` sin `DELETE`/`TRUNCATE`
+  y sin `UPDATE` en las versiones (disparador `reject_alteration()` de la 004), CHECK de enlace `http`/`https` y de
+  emitido con firmante y fecha. **Sin aplicar en Supabase.**
+- Contexto nuevo `backend/app/deliverables/` (DDD, dominio Python puro): `Deliverable`/`DocumentStatus`/`Transition`,
+  `allowed_transitions`, `permissions_for`, cuatro casos de uso (`create`, `edit`, `transition`, `list`), adaptador
+  Postgres y rutas `GET/POST /api/projects/{code}/deliverables`, `PATCH /{id}` y `POST /{id}/transitions`. Errores
+  `{detail:{code,message}}`: 404 `project_not_found`/`deliverable_not_found`, 403 `forbidden` (con `allowed`), 409
+  `invalid_transition`/`deliverable_locked`, 422 `invalid_link`/`invalid_field`.
+- Política: `APPROVE_DOCUMENT` solo para el líder técnico del proyecto y `ISSUE_DOCUMENT` solo para el firmante
+  habilitado del proyecto; ni socio ni director suplen. El resto de actos documentales van con `EDIT_PROJECT` (equipo
+  de RGB-35: socio, director, director de proyecto, líder técnico, arquitecto y colaborador de obra).
+- Emitir guarda una copia inmutable de la versión y deja la fila bloqueada; subsanar abre la versión n+1 con los datos
+  emitidos y limpia firma, aprobador, revisor y fecha. Cada transición y cada rechazo queda en auditoría con quién,
+  qué, cuándo y versión. Ninguna acción de IA toca el estado.
+- 222 tests nuevos; `pytest backend` **5046 en verde** con Postgres real y `ruff` limpio. Sin tocar Notion, sin
+  desplegar y sin aplicar la migración.
+- Decisiones a confirmar con RGB antes de desplegar: permisos documentales sin suplencias y número de migración
+  (detalle en [plan](plans/RGB-36/plan.md) y [log](plans/RGB-36/implementation_log.md)). El front (pestaña
+  «Entregables») va en otro PR.
