@@ -83,6 +83,55 @@ aplica en Supabase.**
 - Tests: `backend/tests/changes/**`, `backend/tests/api/test_change_request_routes*.py`,
   `backend/tests/access/domain/test_policy.py` y `backend/tests/test_architecture.py`.
 
+## Front
+Pestaña «Cambios» del proyecto, junto a «Fase y promoción», «Plan y tiempos» y «Equipo» (ruta
+`/projects/[code]/change-requests`). Sigue el estilo de la pestaña «Entregables» de RGB-36 (PR #135, aún sin mergear:
+esta rama sale de `main` y no depende de `lib/deliverables.ts`).
+
+- **Lista:** tabla «Cambios del proyecto» con descripción (botón que abre el detalle), origen, estado como chip con
+  texto (Propuesto, Analizado, Aprobado, Rechazado, Implantado) y versión. Sin filas, mensaje de vacío. La tabla se
+  desplaza dentro de su panel (`overflow-x-auto`) y los textos largos se parten (`wrap-anywhere`).
+- **Formulario de una página** para crear («Nuevo cambio», se abre con un botón) y editar (en el detalle, solo si
+  `permissions.can_edit`): origen, causa, descripción, impacto por área (alcance, diseño, normativa, plazo,
+  documentación) con su descripción, que aparece y es obligatoria al marcar el área, opciones estudiadas (añadir y
+  quitar), recomendación, decisión (texto libre opcional) y documentos afectados (entregables del proyecto como
+  casillas y enlaces http/https, uno por línea). La edición envía solo los campos cambiados (el impacto entero si
+  cambia un área).
+- **Errores:** validación en el cliente, espejo del servidor; un 422 `invalid_field` del servidor va junto a su campo
+  (`aria-invalid`, `aria-describedby`) y los 403/404/409 en un aviso `role="alert"`.
+- **Detalle:** al abrirlo el foco pasa a la región «Detalle del cambio». Muestra estado y versión, todos los campos,
+  los documentos (enlaces en pestaña nueva con `rel="noopener noreferrer"`, entregables por su nombre) y, si está
+  decidido, fecha, medio y quién lo registró.
+- **Transiciones según las `permissions` del servidor:** un botón por transición válida del estado (Analizar; Aprobar
+  y Rechazar; Implantar). Si la acción no está en `permissions.actions`, el botón queda desactivado con el motivo
+  («Solo el director de proyecto puede registrar la decisión del promotor.», «Solo el equipo que edita el proyecto
+  puede…»). Se ignora el segundo clic de un doble clic.
+- **Decisión del promotor:** Aprobar o Rechazar abre el grupo «Registrar decisión del promotor» con fecha y medio
+  (correo, reunión, firma, otro), los dos obligatorios; sin ellos no se llama a la API.
+- **Solo lectura:** aprobado, rechazado e implantado se muestran sin formulario y con el motivo («El cambio está
+  aprobado: ya no se puede modificar.»); sin permiso de edición, también sin formulario y con el motivo.
+- **Simulación:** `lib/change-requests.ts` incluye una API en memoria con las mismas reglas y respuestas que el
+  servidor para los `PRY-EJ-*` (sin red), con un reparto ficticio de permisos: en `PRY-EJ-001` el equipo que edita
+  (Aprobar y Rechazar desactivados con motivo) y en `PRY-EJ-003` el director de proyecto (los cinco estados y la
+  decisión del promotor). Los entregables de muestra tienen UUID ficticios, como los del servidor.
+- **Estilo:** tokens de tema (claro y oscuro) y `Panel`, `Table`, `StatusChip`, `Notice`, `Button`; foco visible y
+  etiquetas reales.
+
+### Archivos del front
+- `frontend/lib/change-requests.ts`: tipos del contrato, cliente HTTP (`fetchChangeRequests`, `createChangeRequest`,
+  `editChangeRequest`, `transitionChangeRequest`, `fetchDeliverableOptions`), etiquetas en español, transiciones por
+  estado, motivos, validación espejo y API simulada (`createChangeRequestsApi`, `createSampleChangeRequestsApi`,
+  `changeRequestsApiFor`).
+- `frontend/components/change-requests/`: `ChangeRequestsScreen.tsx` (contenedor), `ChangeRequestTable.tsx`,
+  `ChangeRequestForm.tsx` (formulario de una página para crear y editar), `ChangeRequestDetail.tsx` (detalle,
+  acciones y decisión del promotor).
+- `frontend/app/projects/[code]/change-requests/page.tsx`: página servidor (carga inicial por API o simulación).
+- `frontend/components/project/ProjectTabs.tsx`: pestaña «Cambios».
+- Tests: `frontend/__tests__/lib/change-requests.test.ts`, `frontend/__tests__/helpers/change-request-fixtures.ts`,
+  `frontend/__tests__/components/change-requests/ChangeRequestsScreen.test.tsx`,
+  `frontend/__tests__/app/change-requests-page.test.tsx` y `frontend/__tests__/components/project/ProjectTabs.test.tsx`.
+- Pantallazos en `docs/plans/RGB-38/screenshots/front-*.png` (claro y oscuro).
+
 ## Decisiones por confirmar
 1. **Permisos:** crear/editar/analizar/implantar con `EDIT_PROJECT` y aprobar/rechazar solo con
    `RECORD_CHANGE_DECISION` del director de proyecto del proyecto, sin suplencias. Confirmar con RGB.
@@ -97,6 +146,7 @@ aplica en Supabase.**
 6. **Número de migración:** `024_change_requests.sql`, el indicado por la tarea.
 
 ## Fuera de alcance
-- Front (formulario de una página, tabla del registro, chips de estado y diálogo de aprobación/rechazo): otro PR.
+- Front (formulario de una página, tabla del registro, chips de estado y diálogo de aprobación/rechazo): otro PR
+  (sección «Front»).
 - Notificaciones, adjuntos de archivo, portal del cliente y edición de un cambio ya decidido.
 - Aplicar la migración en Supabase o desplegar.
