@@ -18,6 +18,7 @@ from backend.app.api.alerts_routes import router as alerts_routes
 from backend.app.api.brief_routes import router as brief_routes
 from backend.app.api.cadastre_routes import router as cadastre_routes
 from backend.app.api.capacity_routes import router as capacity_routes
+from backend.app.api.change_request_routes import router as change_request_routes
 from backend.app.api.deliverable_routes import router as deliverable_routes
 from backend.app.api.me_routes import router as me_routes
 from backend.app.api.member_routes import router as member_routes
@@ -101,6 +102,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(brief_routes)
     app.include_router(preliminary_routes)
     app.include_router(deliverable_routes)
+    app.include_router(change_request_routes)
     app.include_router(pause_routes)
     app.include_router(timing_routes)
     app.include_router(next_milestone_routes)

@@ -627,7 +627,11 @@ class TestDocuments:
 
     @pytest.mark.parametrize(
         "text",
-        ["deliverable-1", "33333333-3333-3333-3333-33333333333Z", DELIVERABLE_ID.upper()],
+        [
+            "deliverable-1",
+            "33333333-3333-3333-3333-33333333333Z",
+            "ABCDEF00-3333-3333-3333-333333333333",
+        ],
     )
     def test_other_texts_are_not_deliverable_ids(self, text):
         assert is_deliverable_id(text) is False

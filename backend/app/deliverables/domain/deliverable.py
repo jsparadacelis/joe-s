@@ -8,13 +8,11 @@ correction opens a new working version from the issued data.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import Enum
 from typing import Any
-from urllib.parse import urlsplit
 
 from backend.app.deliverables.domain.errors import (
     DeliverableLocked,
@@ -23,6 +21,7 @@ from backend.app.deliverables.domain.errors import (
     InvalidTransition,
 )
 from backend.app.deliverables.domain.status import DocumentStatus, Transition
+from backend.app.shared.links import is_web_link
 from backend.app.shared.text import is_storable
 
 __all__ = [
@@ -39,7 +38,6 @@ __all__ = [
 NAME_LIMIT = 300
 PHASE_RANGE = (0, 7)
 LOCKED_STATUSES = frozenset({DocumentStatus.ISSUED, DocumentStatus.FINAL, DocumentStatus.ARCHIVED})
-_WHITESPACE = re.compile(r"\s")
 
 
 class TransitionPermission(str, Enum):
@@ -111,16 +109,6 @@ def allowed_transitions(status: DocumentStatus) -> frozenset[Transition]:
 
 def required_permission(transition: Transition) -> TransitionPermission:
     return TRANSITIONS[transition].permission
-
-
-def is_web_link(text: str) -> bool:
-    if _WHITESPACE.search(text):
-        return False
-    try:
-        parts = urlsplit(text)
-    except ValueError:
-        return False
-    return parts.scheme in ("http", "https") and bool(parts.hostname)
 
 
 def _name(value: Any) -> str:
