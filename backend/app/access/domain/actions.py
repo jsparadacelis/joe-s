@@ -11,6 +11,7 @@ class Action(str, Enum):
     EDIT_DELIVERABLE = "edit_deliverable"
     APPROVE_DOCUMENT = "approve_document"
     ISSUE_DOCUMENT = "issue_document"
+    RECORD_CHANGE_DECISION = "record_change_decision"
     PAUSE = "pause"
     RESUME = "resume"
     MANAGE_PROJECT_MEMBERS = "manage_project_members"

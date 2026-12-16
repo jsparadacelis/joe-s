@@ -52,11 +52,14 @@ _PHASE_ACTIONS = frozenset({Action.PROMOTE, Action.APPROVE_DELIVERABLE, Action.E
 _PROJECT_RUNNING = frozenset({Action.PAUSE, Action.RESUME, Action.MANAGE_PROJECT_MEMBERS})
 _MANAGEMENT_ONLY = frozenset({Action.EDIT_SETTINGS, Action.SCORE, Action.MANAGE_STUDY_MEMBERS})
 
-# RGB-36: the documentary acts belong to the project's own function, with no substitution by
+# RGB-36 and RGB-38: these acts belong to the project's own function, with no substitution by
 # the studio's management.
 _DOCUMENT_ACTIONS: dict[Action, ProjectRole] = {
     Action.APPROVE_DOCUMENT: ProjectRole.TECHNICAL_LEAD,
     Action.ISSUE_DOCUMENT: ProjectRole.LICENSED_SIGNATORY,
+    # RGB-38: recording the promoter's approval or rejection of a change request (decision to
+    # confirm with RGB).
+    Action.RECORD_CHANGE_DECISION: ProjectRole.PROJECT_DIRECTOR,
 }
 
 
@@ -107,8 +110,8 @@ def _phase_decision(actor: PersonActor, resource: Resource) -> Decision:
 
 
 def _document_decision(actor: PersonActor, resource: Resource, function: ProjectRole) -> Decision:
-    """Approving and issuing need that function in the project itself; management is not a
-    substitute."""
+    """Approving, issuing and recording a change decision need that function in the project
+    itself; management is not a substitute."""
     allowed = isinstance(resource, ProjectResource) and function in actor.project_roles
     return Decision(allowed, () if allowed else (_LABELS[function],))
 

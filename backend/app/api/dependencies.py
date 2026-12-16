@@ -20,6 +20,14 @@ from backend.app.briefing.application.get_brief import GetBrief
 from backend.app.briefing.application.promote_brief import PromoteBrief
 from backend.app.briefing.application.update_brief import UpdateBrief
 from backend.app.briefing.infrastructure.postgres_briefs import PostgresBriefs
+from backend.app.changes.application.create_change_request import CreateChangeRequest
+from backend.app.changes.application.edit_change_request import EditChangeRequest
+from backend.app.changes.application.list_change_requests import ListChangeRequests
+from backend.app.changes.application.transition_change_request import TransitionChangeRequest
+from backend.app.changes.infrastructure.postgres_change_requests import (
+    PostgresChangeRequests,
+    PostgresDeliverableDirectory,
+)
 from backend.app.deliverables.application.create_deliverable import CreateDeliverable
 from backend.app.deliverables.application.edit_deliverable import EditDeliverable
 from backend.app.deliverables.application.list_deliverables import ListDeliverables
@@ -835,6 +843,92 @@ def transition_deliverable_unit_of_work(
         with study_transaction(settings.database_url, context) as conn:
             yield TransitionDeliverable(
                 PostgresDeliverables(conn),
+                project_roles(conn, settings, context),
+                PostgresAuditLog(conn),
+            )
+
+    return open_unit
+
+
+ListChangeRequestsUnitOfWork = Callable[
+    [RequestContext], AbstractContextManager[ListChangeRequests]
+]
+
+
+def list_change_requests_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ListChangeRequestsUnitOfWork:
+    """Composition root for listing the change log: one RLS-scoped transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[ListChangeRequests]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield ListChangeRequests(
+                PostgresChangeRequests(conn), project_roles(conn, settings, context)
+            )
+
+    return open_unit
+
+
+CreateChangeRequestUnitOfWork = Callable[
+    [RequestContext], AbstractContextManager[CreateChangeRequest]
+]
+
+
+def create_change_request_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> CreateChangeRequestUnitOfWork:
+    """Composition root for proposing a change: row and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[CreateChangeRequest]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield CreateChangeRequest(
+                PostgresChangeRequests(conn),
+                PostgresDeliverableDirectory(conn),
+                project_roles(conn, settings, context),
+                PostgresAuditLog(conn),
+            )
+
+    return open_unit
+
+
+EditChangeRequestUnitOfWork = Callable[[RequestContext], AbstractContextManager[EditChangeRequest]]
+
+
+def edit_change_request_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> EditChangeRequestUnitOfWork:
+    """Composition root for editing a change: row and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[EditChangeRequest]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield EditChangeRequest(
+                PostgresChangeRequests(conn),
+                PostgresDeliverableDirectory(conn),
+                project_roles(conn, settings, context),
+                PostgresAuditLog(conn),
+            )
+
+    return open_unit
+
+
+TransitionChangeRequestUnitOfWork = Callable[
+    [RequestContext], AbstractContextManager[TransitionChangeRequest]
+]
+
+
+def transition_change_request_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> TransitionChangeRequestUnitOfWork:
+    """Composition root for a change transition: row and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[TransitionChangeRequest]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield TransitionChangeRequest(
+                PostgresChangeRequests(conn),
                 project_roles(conn, settings, context),
                 PostgresAuditLog(conn),
             )

@@ -275,6 +275,7 @@ POLICY_CLIENTS = (
     "briefing",
     "preliminary",
     "deliverables",
+    "changes",
 )
 
 
@@ -661,3 +662,73 @@ def test_no_ai_action_changes_a_deliverable_or_its_documentary_status():
     assert (APP / "api" / "deliverable_routes.py").exists()
     assert ai_violations == []
     assert writer_violations == []
+
+
+def test_the_changes_domain_is_pure_and_its_adapter_is_wired_by_the_composition_root_only():
+    """RGB-38: the change request rules import no driver, framework, other layer nor another
+    bounded context (only the shared kernel); the Postgres adapters are imported by
+    `api/dependencies` alone."""
+    domain = APP / "changes" / "domain"
+    for module in ("change_request.py", "status.py", "errors.py", "ports.py"):
+        assert (domain / module).exists(), module
+    domain_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in domain.rglob("*.py")
+        for name in _imports(p)
+        if name.split(".")[0] in (*EXTERNAL, "pydantic", "urllib3")
+        or (
+            name.startswith("backend.app.")
+            and not name.startswith(("backend.app.changes.domain", "backend.app.shared"))
+        )
+        or name.startswith("backend.app.shared.db")
+    ]
+    wiring_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in APP.rglob("*.py")
+        for name in _imports(p)
+        if name.endswith("postgres_change_requests")
+        and p.relative_to(APP).as_posix() not in COMPOSITION_ROOTS
+    ]
+
+    assert domain_violations == []
+    assert wiring_violations == []
+
+
+def test_no_ai_action_changes_a_change_request_or_its_status():
+    """RGB-38: no AI action creates, edits, approves or rejects a change request. The AI and
+    report packages import nothing from the changes context, and nobody outside the context,
+    its route and the composition root reaches the write use cases."""
+    writers = (
+        "backend.app.changes.application.create_change_request",
+        "backend.app.changes.application.edit_change_request",
+        "backend.app.changes.application.transition_change_request",
+        "backend.app.changes.infrastructure",
+    )
+    allowed = {"api/dependencies.py", "api/change_request_routes.py"}
+    ai_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for pkg in ("ai", "report")
+        for p in APP.rglob("*.py")
+        if pkg in p.relative_to(APP).parts
+        for name in _imports(p)
+        if "backend.app.changes" in name
+    ]
+    writer_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in APP.rglob("*.py")
+        if p.relative_to(APP).parts[0] != "changes" and p.relative_to(APP).as_posix() not in allowed
+        for name in _imports(p)
+        if name.startswith(writers)
+    ]
+
+    assert (APP / "api" / "change_request_routes.py").exists()
+    assert ai_violations == []
+    assert writer_violations == []
+
+
+def test_the_change_request_routes_have_no_ai_path():
+    """RGB-38: the change routes never call or mention an AI actor or provider."""
+    source = (APP / "api" / "change_request_routes.py").read_text().lower()
+
+    for word in ("aiactor", "suggest", "generate", "claude", "anthropic"):
+        assert word not in source, word
