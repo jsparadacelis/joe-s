@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type Ref } from "react";
 import {
   Field,
   RiskFields,
   draftsOf,
+  ignoreRepeatSubmit,
   isRepeatClick,
   placeError,
   validateRiskDrafts,
@@ -33,6 +34,8 @@ import {
   type RiskChanges,
   type RiskTransitionInput,
 } from "@/lib/risks";
+
+type FocusTarget = "reason" | "confirm" | "status" | "alert" | { action: RiskAction };
 
 const EDITABLE: readonly RiskFieldId[] = ["description", "impact", "owner_id", "response", "review_on"];
 
@@ -69,6 +72,28 @@ export function RiskDetail({ risk, members, linkedIssue, originRisk, onOpen, edi
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
+  // The control that had the focus disappears (actions, confirmation): say where the focus goes next.
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const statusRef = useRef<HTMLDivElement>(null);
+  const alertRef = useRef<HTMLDivElement>(null);
+  const actionRefs = useRef<Partial<Record<RiskAction, HTMLButtonElement | null>>>({});
+  const focusAfter = useRef<FocusTarget | null>(null);
+  useEffect(() => {
+    const target = focusAfter.current;
+    if (busy || !target) return;
+    focusAfter.current = null;
+    const element =
+      target === "reason"
+        ? reasonRef.current
+        : target === "confirm"
+          ? confirmRef.current
+          : target === "status"
+            ? statusRef.current
+            : target === "alert"
+              ? alertRef.current
+              : actionRefs.current[target.action];
+    element?.focus();
+  });
 
   const locked = lockReason(risk.status);
   const actions = validActions(risk.kind, risk.status);
@@ -85,15 +110,17 @@ export function RiskDetail({ risk, members, linkedIssue, originRisk, onOpen, edi
       setReason("");
       setReasonError(null);
       setStatus("Registro actualizado");
+      focusAfter.current = "status";
       await onChanged(updated, input.action);
     } catch (caught) {
       const placed = placeError(caught, input.action === "dismiss" ? ["reason"] : []);
       if (placed.field) {
         setReasonError(placed.message);
-        reasonRef.current?.focus();
+        focusAfter.current = "reason";
       } else {
         setConfirming(null);
         setAlertText(placed.message);
+        focusAfter.current = "alert";
       }
     } finally {
       pending.current = false;
@@ -106,7 +133,10 @@ export function RiskDetail({ risk, members, linkedIssue, originRisk, onOpen, edi
     setStatus(null);
     setAlertText(null);
     if (action === "accept") void run({ action });
-    else setConfirming(action);
+    else {
+      setConfirming(action);
+      focusAfter.current = action === "dismiss" ? "reason" : "confirm";
+    }
   }
 
   function confirmDismiss(event: MouseEvent) {
@@ -121,9 +151,14 @@ export function RiskDetail({ risk, members, linkedIssue, originRisk, onOpen, edi
   }
 
   function cancel() {
+    if (confirming) focusAfter.current = { action: confirming };
     setConfirming(null);
     setReason("");
     setReasonError(null);
+  }
+
+  function cancelOnEscape(event: KeyboardEvent) {
+    if (event.key === "Escape" && !busy) cancel();
   }
 
   const reasonId = `${idPrefix}-reason`;
@@ -176,6 +211,7 @@ export function RiskDetail({ risk, members, linkedIssue, originRisk, onOpen, edi
               return (
                 <Button
                   key={action}
+                  ref={(element) => void (actionRefs.current[action] = element)}
                   variant={action === "accept" ? "primary" : "default"}
                   disabled={why !== null || busy}
                   aria-describedby={why ? `${idPrefix}-why-${action}` : undefined}
@@ -198,7 +234,7 @@ export function RiskDetail({ risk, members, linkedIssue, originRisk, onOpen, edi
       ) : null}
 
       {confirming === "dismiss" ? (
-        <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3 rounded-base border border-hair p-3.5">
+        <fieldset disabled={busy} onKeyDown={cancelOnEscape} className="flex min-w-0 flex-col gap-3 rounded-base border border-hair p-3.5">
           <legend className="px-1 text-m font-semibold">Descartar el riesgo propuesto</legend>
           <Field id={reasonId} label="Motivo del descarte" error={reasonError ?? undefined} hint="Obligatorio: queda guardado con el riesgo.">
             {(control) => (
@@ -215,7 +251,7 @@ export function RiskDetail({ risk, members, linkedIssue, originRisk, onOpen, edi
       ) : null}
 
       {confirming === "close" || confirming === "occur" ? (
-        <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3 rounded-base border border-hair p-3.5">
+        <fieldset disabled={busy} onKeyDown={cancelOnEscape} className="flex min-w-0 flex-col gap-3 rounded-base border border-hair p-3.5">
           <legend className="px-1 text-m font-semibold">{confirming === "close" ? "Confirmar cierre" : "Confirmar que ha ocurrido"}</legend>
           <p className="text-s">
             {confirming === "close"
@@ -224,6 +260,7 @@ export function RiskDetail({ risk, members, linkedIssue, originRisk, onOpen, edi
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
+              ref={confirmRef}
               variant="primary"
               onClick={(event) => {
                 if (!isRepeatClick(event)) void run({ action: confirming });
@@ -236,8 +273,16 @@ export function RiskDetail({ risk, members, linkedIssue, originRisk, onOpen, edi
         </fieldset>
       ) : null}
 
-      {status ? <Notice tone="ok">{status}</Notice> : null}
-      {alertText ? <Notice tone="bad">{alertText}</Notice> : null}
+      {status ? (
+        <Notice tone="ok" ref={statusRef} tabIndex={-1}>
+          {status}
+        </Notice>
+      ) : null}
+      {alertText ? (
+        <Notice tone="bad" ref={alertRef} tabIndex={-1}>
+          {alertText}
+        </Notice>
+      ) : null}
     </section>
   );
 }
@@ -347,7 +392,7 @@ function EditRiskForm({ risk, members, save, onSaved }: EditRiskFormProps) {
         />
       </fieldset>
       <div>
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" disabled={busy} onClick={ignoreRepeatSubmit}>
           {busy ? "Guardando…" : "Guardar cambios"}
         </Button>
       </div>

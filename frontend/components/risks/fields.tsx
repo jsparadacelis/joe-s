@@ -24,6 +24,14 @@ const UNEXPECTED_MESSAGE = "Ocurrió un error inesperado. Inténtalo de nuevo.";
 /** Ignores the second click of a double click (RGB-36 tester finding): a keyboard click has detail 0. */
 export const isRepeatClick = (event: { detail: number }) => event.detail >= 2;
 
+/**
+ * On a submit button: the second click of a double click does not submit again. Without it, once the first request
+ * has finished, the repeated click sent the emptied form and replaced the success notice with errors (Tester, build).
+ */
+export const ignoreRepeatSubmit = (event: { detail: number; preventDefault: () => void }) => {
+  if (isRepeatClick(event)) event.preventDefault();
+};
+
 /** Where a failed write is shown: next to a field (422 naming one of `fields`) or in an alert. */
 export function placeError(caught: unknown, fields: readonly string[]): { field?: string; message: string } {
   if (caught instanceof ApiError) {

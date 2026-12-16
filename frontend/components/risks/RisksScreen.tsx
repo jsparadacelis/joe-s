@@ -117,7 +117,8 @@ export function RisksScreen({ code, risks: initialRisks, decisions: initialDecis
           propose={(alertCode) => api.proposeFromAlert(code, alertCode)}
           onProposed={(proposed) => {
             replace(proposed);
-            setSelectedId(proposed.id);
+            // The «Proponer riesgo» just pressed becomes disabled: the focus goes to the new proposal instead.
+            open(proposed.id);
           }}
         />
       </Panel>

@@ -252,6 +252,30 @@ describe("superseding a decision", () => {
     expect(await within(form).findByRole("alert")).toHaveTextContent(message);
   });
 
+  // Tester (build): cancelling dropped the focus to <body>; a repeated click re-sent the blank form.
+  it("«Cancelar sustitución» brings the focus back to the «Sustituir» of that decision", async () => {
+    const { user } = setup(CHAIN);
+    await user.click(supersede(API_DECISION_ALONE.summary));
+    await user.click(screen.getByRole("button", { name: "Cancelar sustitución" }));
+    expect(supersede(API_DECISION_ALONE.summary)).toHaveFocus();
+  });
+
+  it("the second click of a double click on «Registrar decisión» does not send the blank form", async () => {
+    const recorded = decision({ id: "DEC-NEW", summary: "Cubierta plana (ejemplo)" });
+    const api = fakeApi({ recordDecision: jest.fn().mockResolvedValue(recorded) });
+    const { user } = setup([], api);
+    const form = screen.getByRole("form", { name: NEW_FORM });
+    await user.type(within(form).getByLabelText("Qué se decidió"), "Cubierta plana (ejemplo)");
+    await user.type(within(form).getByLabelText("Quién decidió"), "Cliente (ejemplo)");
+    await user.click(within(form).getByRole("button", { name: "Registrar decisión" }));
+    expect(await screen.findByText("Decisión registrada")).toBeInTheDocument();
+    const fresh = screen.getByRole("form", { name: NEW_FORM });
+    fireEvent.click(within(fresh).getByRole("button", { name: "Registrar decisión" }), { detail: 2 });
+    expect(within(fresh).queryByText("Indica qué se decidió.")).not.toBeInTheDocument();
+    expect(within(fresh).queryByRole("textbox", { name: "Qué se decidió" })).not.toHaveAttribute("aria-invalid");
+    expect(api.recordDecision).toHaveBeenCalledTimes(1);
+  });
+
   it("the second click of a double click on «Sustituir» does nothing", () => {
     setup(CHAIN);
     fireEvent.click(supersede(API_DECISION_ALONE.summary), { detail: 2 });
@@ -265,6 +289,13 @@ describe("long texts and accessibility", () => {
     setup([long]);
     expect(within(table()).getByText(long.summary)).toHaveClass("wrap-anywhere");
     expect(table().parentElement).toHaveClass("overflow-x-auto");
+  });
+
+  // Tester (build, 320 px): «Quién» had no minimum width and «Cliente (ejemplo)» broke one letter per line; with a
+  // minimum width the table scrolls inside its panel instead. jsdom does not measure, so the class is what is fixed.
+  it("«Quién» keeps a minimum width so a narrow window scrolls the table instead of breaking every letter", () => {
+    setup([API_DECISION_ALONE]);
+    expect(within(table()).getByText(API_DECISION_ALONE.decided_by)).toHaveClass("wrap-anywhere", "min-w-32");
   });
 
   it("no violations with the chain and the supersede form open", async () => {

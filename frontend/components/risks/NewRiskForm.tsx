@@ -5,6 +5,7 @@ import {
   EMPTY_RISK_DRAFTS,
   RISK_FIELD_IDS,
   RiskFields,
+  ignoreRepeatSubmit,
   placeError,
   validateRiskDrafts,
   type RiskDrafts,
@@ -103,7 +104,7 @@ export function NewRiskForm({ members, create, onCreated }: NewRiskFormProps) {
         />
       </fieldset>
       <div>
-        <Button type="submit" variant="primary" disabled={busy}>
+        <Button type="submit" variant="primary" disabled={busy} onClick={ignoreRepeatSubmit}>
           {busy ? "Registrando…" : "Registrar"}
         </Button>
       </div>

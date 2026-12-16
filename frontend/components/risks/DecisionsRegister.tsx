@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Field, isRepeatClick, placeError } from "@/components/risks/fields";
+import { Field, ignoreRepeatSubmit, isRepeatClick, placeError } from "@/components/risks/fields";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { StatusChip } from "@/components/ui/StatusChip";
@@ -33,6 +33,14 @@ export type DecisionsRegisterProps = {
 export function DecisionsRegister({ decisions, today, record, onRecorded }: DecisionsRegisterProps) {
   const idPrefix = useId();
   const [superseding, setSuperseding] = useState<Decision | null>(null);
+  // Cancelling a substitution gives the focus back to the «Sustituir» it came from.
+  const returnFocusTo = useRef<string | null>(null);
+  const supersedeId = (decisionId: string) => `${idPrefix}-supersede-${decisionId}`;
+  useEffect(() => {
+    if (!returnFocusTo.current) return;
+    document.getElementById(supersedeId(returnFocusTo.current))?.focus();
+    returnFocusTo.current = null;
+  });
   const [status, setStatus] = useState<string | null>(null);
   // Each recorded decision starts a blank form.
   const [round, setRound] = useState(0);
@@ -52,7 +60,7 @@ export function DecisionsRegister({ decisions, today, record, onRecorded }: Deci
         </div>
       ),
     },
-    { key: "who", header: "Quién", render: (d) => <span className="wrap-anywhere">{d.decided_by}</span> },
+    { key: "who", header: "Quién", render: (d) => <span className="block min-w-32 wrap-anywhere">{d.decided_by}</span> },
     { key: "when", header: "Cuándo", render: (d) => formatDate(d.decided_on) },
     {
       key: "status",
@@ -68,6 +76,7 @@ export function DecisionsRegister({ decisions, today, record, onRecorded }: Deci
         return (
           <div className="flex min-w-40 flex-col items-start gap-1">
             <Button
+              id={supersedeId(d.id)}
               size="sm"
               disabled={why !== null}
               aria-describedby={why ? reasonId : undefined}
@@ -109,7 +118,10 @@ export function DecisionsRegister({ decisions, today, record, onRecorded }: Deci
         today={today}
         superseding={superseding}
         record={record}
-        onCancel={() => setSuperseding(null)}
+        onCancel={() => {
+          returnFocusTo.current = superseding?.id ?? null;
+          setSuperseding(null);
+        }}
         onRecorded={(decision) => {
           setSuperseding(null);
           setRound((n) => n + 1);
@@ -246,7 +258,7 @@ function DecisionForm({ today, superseding, record, onCancel, onRecorded }: Deci
         </Field>
       </fieldset>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="primary" disabled={busy}>
+        <Button type="submit" variant="primary" disabled={busy} onClick={ignoreRepeatSubmit}>
           {busy ? "Registrando…" : "Registrar decisión"}
         </Button>
         {superseding ? <Button onClick={onCancel}>Cancelar sustitución</Button> : null}

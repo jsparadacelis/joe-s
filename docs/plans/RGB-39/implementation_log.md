@@ -141,3 +141,126 @@ Rama `rgb-39/front`. Parte de los tests en rojo del Escritor de tests (`69c3977`
 - `today` de la pantalla se calcula en el cliente con la fecha local si la página no lo pasa; en un despliegue con el
   servidor en otra zona horaria, el valor por defecto de «Fecha de la decisión» puede diferir un día cerca de la
   medianoche (el servidor tiene la última palabra).
+
+## Front · Tester
+
+Rama `rgb-39/front`, rebasada sobre `origin/main` (con la pestaña «Entregables» de RGB-36). Build de producción real
+(`npx next build --webpack` + `npx next start -p 3039`, sin tocar el 3000), sin backend: los `PRY-EJ-*` responden con
+la API simulada de `lib/risks.ts`. Navegador: Chromium 1248 de Playwright (`playwright-core`) a 1280 × 900 y a 320 px.
+El tema se fija con `localStorage['rgb-theme']`, y en cada pasada se comprueba `data-theme`.
+
+### Rebase
+
+- Conflictos en `ProjectTabs.tsx` y `ProjectTabs.test.tsx`. Se conservan las dos pestañas, en este orden: «Fase y
+  promoción», «Plan y tiempos», «Equipo», «Entregables» y «Riesgos». La barra mantiene `overflow-x-auto`.
+- El test de orden exige las cuatro primeras en su sitio y «Riesgos» después de «Entregables», sin fijar su índice,
+  porque otra rama meterá «Cambios» entre ambas. El test de axe recorre también `/deliverables` y `/risks`, «Riesgos
+  no activo» incluye `/deliverables` y el test duplicado de `overflow-x-auto` se queda en uno.
+- Tests afectados en verde tras el rebase: 5 suites, 145 tests.
+
+### Comandos y resultados
+
+- `npm run lint`: **0 errores**. Quedan los 2 avisos de siempre en `__tests__/lib/auth.test.ts` (`_omit`).
+- `npm run typecheck`: limpio. El `node_modules` compartido no trae `@playwright/test`, así que se enlazaron
+  temporalmente `@playwright/test`, `playwright` y `playwright-core` en `<worktree>/node_modules`, desde el worktree
+  `staging`. Los enlaces se borraron al terminar.
+- `npm test`: **168 suites, 3819 tests en verde**: 3808 tras el rebase y 11 nuevos del Tester.
+- `npx next build --webpack`: compila, con `ƒ /projects/[code]/risks` en la lista de rutas. Se repitió tras cada
+  arreglo.
+- Consola del navegador: solo lo que ya salía en el shell sin backend (`favicon.ico` 404 y las llamadas rechazadas a
+  `localhost:8000`). La pestaña no hace ninguna petición de riesgos, decisiones, miembros ni alertas a la red con los
+  `PRY-EJ`.
+
+### Criterios verificados (build real)
+
+- **Pestaña:** «Riesgos» es la quinta, después de «Entregables», con `aria-current` solo en `/projects/[code]/risks`. ✔
+- **Lista:** se muestran tipo, descripción (botón), impacto, propietario (correo o «Sin propietario»), revisión
+  (dd/mm/aaaa o «—») y estado en texto: Propuesto, Abierto, Cerrado y Descartado. Con `PRY-EJ-003` sale el mensaje de
+  lista vacía, tanto en riesgos como en decisiones. ✔
+- **Crear:** vacío da «La descripción es obligatoria.» y «El propietario es obligatorio.», con `aria-invalid` y el foco
+  en el primer campo. Una descripción de 2000 caracteres se acepta y una de 2001 da «Admite como máximo 2000
+  caracteres.». En `PRY-EJ-002` el 403 sale en el aviso `role="alert"` con el mensaje del servidor. ✔
+- **Detalle:** estado y versión, edición solo con `can_edit`, el motivo del descarte, el bloqueo de cerrado o
+  descartado con su motivo, y «Ver la incidencia enlazada» / «Ver el riesgo de origen» (`RSK-EJ-005`/`006`). ✔
+- **Aceptar sin propietario:** queda desactivado con «Asigna un propietario antes de aceptarlo.» (`aria-describedby`).
+  Al guardar el propietario se habilita y, al aceptar, pasa a v3 · Abierto. ✔
+- **Descartar:** el motivo vacío o solo con espacios da «El motivo es obligatorio.» y no llama a la API. Con motivo
+  queda descartado, bloqueado y con el motivo a la vista. ✔
+- **Cerrar y «Ha ocurrido»:** piden confirmación. «Ha ocurrido» relee la lista: el riesgo pasa a Cerrado y aparece la
+  incidencia enlazada nueva (una sola). ✔
+- **Doble clic:** en Aceptar, Confirmar descarte, «Ha ocurrido» + Confirmar, Cerrar + Confirmar cierre, Proponer
+  riesgo y Sustituir se ejecuta una sola acción. ✔ En «Registrar», «Guardar cambios» y «Registrar decisión» también,
+  tras el fallo 2.
+- **Proponer desde una alerta:** el riesgo nace Propuesto y se abre su detalle. Con un riesgo propuesto o abierto, la
+  alerta queda desactivada con «Ya hay un riesgo propuesto o abierto para esta alerta.». Si el riesgo de la alerta se
+  descartó, se puede volver a proponer. Nada se acepta solo. ✔
+- **Solo lectura (`PRY-EJ-002`):** sin formulario de edición y con «Solo el equipo que edita el proyecto puede
+  modificar…». Las acciones están desactivadas con su motivo, crear da 403 en el aviso y «Sustituir» está desactivado
+  con «Solo el equipo que edita el proyecto puede sustituir decisiones.». ✔
+- **Decisiones:** la cadena DEC-EJ-001 → 002 → 003 se muestra con «Sustituye a «…»» y «Sustituida por «…»», Vigente o
+  Sustituida, y «Sustituir» desactivado en las sustituidas con su motivo. Al sustituir, el formulario pasa a
+  «Sustituir decisión» con la de origen visible y el foco en «Qué se decidió». Una fecha futura da «La fecha de la
+  decisión no puede ser futura.». Tras registrar, la antigua pasa a Sustituida y la nueva queda Vigente. ✔
+- **Teclado y foco:** todo es alcanzable con Tab y el foco es visible. Al abrir un elemento el foco va al detalle. ✔
+  (tras el fallo 1)
+- **Textos largos:** con una descripción de 2000 caracteres sin espacios, un «Qué se decidió» de 2000 y un «Quién» de
+  200, el documento mide 1280 de ancho a 1280 px y 320 a 320 px. El título del detalle se parte dentro de su caja. ✔
+- **320 px:** la página no se desplaza en horizontal; las tablas y las pestañas se desplazan dentro de su caja. ✔ (tras
+  el fallo 3)
+- **Claro y oscuro:** tokens de tema en todos los estados (ver los pantallazos). ✔
+
+### Fallos encontrados (todos con un test en rojo antes del arreglo)
+
+1. **El foco caía a `<body>` cuando desaparecía el control que lo tenía.** Pasaba al pulsar Descartar, Cerrar o «Ha
+   ocurrido» (los botones se sustituyen por la confirmación), al cancelar, al terminar una transición (la confirmación
+   se desmonta), al proponer desde una alerta (el botón se desactiva) y al cancelar una sustitución. Para quien usa el
+   teclado suponía volver a empezar desde el principio de la página.
+   - Arreglo en `RiskDetail`: al abrir la confirmación, el foco va al motivo (Descartar) o al botón de confirmar
+     (Cerrar o «Ha ocurrido»). Cancelar y Escape cierran la confirmación y devuelven el foco a la acción de origen,
+     como «Emitir» en RGB-36. Tras la transición, el foco va al aviso «Registro actualizado», o al aviso de error si
+     falla.
+   - Proponer abre el detalle del riesgo nuevo y le pasa el foco, igual que al abrirlo desde la tabla.
+   - «Cancelar sustitución» devuelve el foco al «Sustituir» de esa decisión.
+   - Tests: ««Descartar» moves the focus to the reason…», ««Cerrar» moves the focus to its confirmation and Escape
+     closes it…», ««Ha ocurrido» moves the focus to «Confirmar»», «after a transition the focus goes to the notice…»,
+     «a failed transition moves the focus to the alert» y «proposing from an alert moves the focus to the detail…»
+     (`RisksScreen.test.tsx`), y ««Cancelar sustitución» brings the focus back…» (`DecisionsRegister.test.tsx`).
+2. **El doble clic en un botón de envío reenviaba el formulario.** La API simulada responde enseguida (y un servidor
+   rápido también), así que el segundo clic llegaba con la petición ya terminada. En «Registrar» enviaba el formulario
+   recién vaciado: el aviso «Registro creado» desaparecía y salían «La descripción es obligatoria.» y «El propietario
+   es obligatorio.». En «Guardar cambios», «Cambios guardados» pasaba a «No hay cambios que guardar». En «Registrar
+   decisión», el formulario nuevo salía con «Indica qué se decidió.».
+   - Arreglo: `ignoreRepeatSubmit` en `fields.tsx` hace `preventDefault` en el segundo clic (`detail >= 2`) de los
+     tres botones de envío. Con el teclado el valor es 0, así que no le afecta.
+   - Tests: «the second click of a double click on «Registrar» / «Guardar cambios» …» y «…on «Registrar decisión»
+     does not send the blank form».
+3. **A 320 px la columna «Quién» de las decisiones se partía letra a letra** («Cli/te/(ej/mp…»). Tenía
+   `wrap-anywhere` sin ancho mínimo.
+   - Arreglo: `block min-w-32` en la celda; la tabla se desplaza dentro de su panel, como en RGB-36.
+   - Test: ««Quién» keeps a minimum width…». jsdom no mide, así que el test fija la clase; el efecto se midió en el
+     build.
+
+Observaciones sin arreglar (no son criterios):
+- A 1280 px el correo del propietario se parte dentro de la palabra («arquitecta@ejemplo.e / xample»), porque la
+  columna lleva `wrap-anywhere`. Se lee bien.
+- El campo de fecha del Chromium headless muestra «mm/dd/yyyy» aunque se lance con `--lang=es-ES`: es el navegador
+  de pruebas. En un navegador en español sale dd/mm/aaaa.
+- Tras crear, el foco se queda en «Registrar» (el aviso «Registro creado» se anuncia con `role="status"`). Es útil
+  para registrar varios seguidos, así que se deja así.
+
+### Pantallazos (`docs/plans/RGB-39/screenshots/`, build real, datos ficticios, claro y oscuro)
+
+- `front-01-list-{light,dark}.png`: la pestaña con la lista de riesgos e incidencias en todos los estados.
+- `front-02-create-error-{light,dark}.png`: «Nuevo riesgo o incidencia» con los errores de validación junto a cada
+  campo.
+- `front-03-detail-actions-{light,dark}.png`: detalle de una propuesta sin propietario, con «Aceptar» desactivado y
+  su motivo, y «Descartar» habilitado.
+- `front-04-dismiss-reason-{light,dark}.png`: «Descartar el riesgo propuesto» con el motivo escrito.
+- `front-05-dismissed-{light,dark}.png`: el riesgo ya descartado, bloqueado y con su motivo.
+- `front-06-alerts-propose-{light,dark}.png`: alertas activas, una con «Proponer riesgo» y otra ya propuesta, con el
+  botón desactivado y el motivo.
+- `front-07-occurred-linked-{light,dark}.png`: un riesgo ocurrido, cerrado, con «Ver la incidencia enlazada».
+- `front-08-decisions-chain-{light,dark}.png`: el registro de decisiones con la cadena y el formulario «Sustituir
+  decisión» abierto.
+- `front-09-read-only-{light,dark}.png`: `PRY-EJ-002` en solo lectura, con las acciones desactivadas y su motivo.
+- `front-10-320px-{light,dark}.png`: la pestaña completa a 320 px.

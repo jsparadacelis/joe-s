@@ -509,6 +509,97 @@ describe("proposing a risk from an active alert", () => {
   });
 });
 
+// Found by the Tester in the build: the focus fell to <body> whenever the focused control disappeared, and the second
+// click of a double click on a submit button sent the form again once the first request had finished.
+describe("keyboard focus and repeated clicks", () => {
+  it("«Descartar» moves the focus to the reason and «Cancelar» brings it back to «Descartar»", async () => {
+    const { user } = setup([API_RISK_PROPOSED]);
+    const panel = await open(user, API_RISK_PROPOSED);
+    await user.click(within(panel).getByRole("button", { name: "Descartar" }));
+    expect(within(panel).getByLabelText("Motivo del descarte")).toHaveFocus();
+    await user.click(within(panel).getByRole("button", { name: "Cancelar" }));
+    expect(within(panel).getByRole("button", { name: "Descartar" })).toHaveFocus();
+  });
+
+  it("«Cerrar» moves the focus to its confirmation and Escape closes it, back on «Cerrar»", async () => {
+    const { user, api } = setup([API_ISSUE_OPEN]);
+    const panel = await open(user, API_ISSUE_OPEN);
+    await user.click(within(panel).getByRole("button", { name: "Cerrar" }));
+    expect(within(panel).getByRole("button", { name: "Confirmar cierre" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(within(panel).queryByRole("group", { name: "Confirmar cierre" })).not.toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Cerrar" })).toHaveFocus();
+    expect(api.transition).not.toHaveBeenCalled();
+  });
+
+  it("«Ha ocurrido» moves the focus to «Confirmar»", async () => {
+    const { user } = setup([API_RISK_OPEN]);
+    const panel = await open(user, API_RISK_OPEN);
+    await user.click(within(panel).getByRole("button", { name: "Ha ocurrido" }));
+    expect(within(panel).getByRole("button", { name: "Confirmar" })).toHaveFocus();
+  });
+
+  it("after a transition the focus goes to the notice of its result", async () => {
+    const closed = { ...API_ISSUE_OPEN, status: "closed" as const, version: 2, permissions: { can_edit: false, actions: [] } };
+    const api = fakeApi({ transition: jest.fn().mockResolvedValue(closed) });
+    const { user } = setup([API_ISSUE_OPEN], api);
+    const panel = await open(user, API_ISSUE_OPEN);
+    await user.click(within(panel).getByRole("button", { name: "Cerrar" }));
+    await user.click(within(panel).getByRole("button", { name: "Confirmar cierre" }));
+    await waitFor(() => expect(within(panel).getByText("Registro actualizado")).toHaveFocus());
+  });
+
+  it("a failed transition moves the focus to the alert", async () => {
+    const message = "No se puede cerrar un elemento en estado «Cerrado»: esa transición no está permitida.";
+    const api = fakeApi({ transition: jest.fn().mockRejectedValue(new ApiError(409, "invalid_transition", message)) });
+    const { user } = setup([API_ISSUE_OPEN], api);
+    const panel = await open(user, API_ISSUE_OPEN);
+    await user.click(within(panel).getByRole("button", { name: "Cerrar" }));
+    await user.click(within(panel).getByRole("button", { name: "Confirmar cierre" }));
+    await waitFor(() => expect(within(panel).getByRole("alert")).toHaveFocus());
+  });
+
+  it("proposing from an alert moves the focus to the detail of the proposal", async () => {
+    const proposed = risk({ id: "RSK-FLOOD", status: "proposed", description: ALERTS[1].message, owner_id: null, origin_alert: "flood_zone" });
+    const api = fakeApi({ proposeFromAlert: jest.fn().mockResolvedValue(proposed) });
+    const { user } = setup([], api);
+    const item = within(screen.getByRole("list", { name: ALERTS_LIST }))
+      .getAllByRole("listitem")
+      .find((li) => li.textContent?.includes(ALERTS[1].message))!;
+    await user.click(within(item).getByRole("button", { name: "Proponer riesgo" }));
+    await waitFor(() => expect(detail()).toHaveFocus());
+  });
+
+  it("the second click of a double click on «Registrar» does not send the emptied form again", async () => {
+    const { user, api } = setup([]);
+    const form = createForm();
+    await user.type(within(form).getByLabelText("Descripción"), "Riesgo (ejemplo)");
+    await user.selectOptions(within(form).getByLabelText("Propietario"), "arquitecta@ejemplo.example");
+    const submit = within(form).getByRole("button", { name: "Registrar" });
+    await user.click(submit);
+    expect(await within(form).findByText("Registro creado")).toBeInTheDocument();
+    fireEvent.click(submit, { detail: 2 });
+    expect(within(form).getByText("Registro creado")).toBeInTheDocument();
+    expect(within(form).queryByText("La descripción es obligatoria.")).not.toBeInTheDocument();
+    expect(api.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("the second click of a double click on «Guardar cambios» keeps «Cambios guardados»", async () => {
+    const edited = risk({ impact: "low", version: 2 });
+    const api = fakeApi({ edit: jest.fn().mockResolvedValue(edited) });
+    const { user } = setup([API_RISK_OPEN], api);
+    const panel = await open(user, API_RISK_OPEN);
+    const form = within(panel).getByRole("form", { name: EDIT_FORM });
+    await user.selectOptions(within(form).getByLabelText("Impacto"), "Bajo");
+    const submit = within(form).getByRole("button", { name: "Guardar cambios" });
+    await user.click(submit);
+    expect(await within(panel).findByText("Cambios guardados")).toBeInTheDocument();
+    fireEvent.click(submit, { detail: 2 });
+    expect(within(panel).getByText("Cambios guardados")).toBeInTheDocument();
+    expect(within(panel).queryByText("No hay cambios que guardar")).not.toBeInTheDocument();
+  });
+});
+
 describe("long texts and narrow windows", () => {
   // jsdom has no layout: these pin the classes that keep a long text from widening the page (RGB-36 tester finding).
   it("a long description without spaces wraps and the table scrolls inside its panel", async () => {
