@@ -9,6 +9,8 @@ class Action(str, Enum):
     PROMOTE = "promote"
     APPROVE_DELIVERABLE = "approve_deliverable"
     EDIT_DELIVERABLE = "edit_deliverable"
+    APPROVE_DOCUMENT = "approve_document"
+    ISSUE_DOCUMENT = "issue_document"
     PAUSE = "pause"
     RESUME = "resume"
     MANAGE_PROJECT_MEMBERS = "manage_project_members"
