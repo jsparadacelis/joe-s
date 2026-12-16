@@ -36,15 +36,16 @@ Fábricas y métodos:
 - `edit(changes: Mapping)` → campos `description`, `impact`, `owner_id`, `response`, `review_on`; `None` en `response`/`review_on` los vacía. Cerrados y descartados: `RiskLocked`.
 - `accept()`, `dismiss(reason)`, `close()`, `occur() -> (riesgo_cerrado, incidencia_nueva)`.
 - `allowed_transitions(risk)`, `permissions_for(risk, can_edit_project=)` → `RiskPermissions(can_edit, actions)`.
+- `AlertRef(code, severity, message, suggestion)` vive en este módulo (lo usa `propose_from_alert`) y los puertos lo importan de aquí.
 
 ### `DecisionRecord` (`risks/domain/decision.py`)
 `id`, `project_id`, `summary` (qué, ≤ 2000), `decided_by` (quién, texto ≤ 200), `decided_on` (`date`, no futura), `recorded_by` (usuario que la registra), `supersedes` (id de la que sustituye) y `superseded_by` (calculado). Sin métodos de edición. `DecisionRecord.record(project_id=, summary=, decided_by=, decided_on=, recorded_by=, today=, replaces=None)` valida y, si `replaces` ya está sustituida, lanza `DecisionAlreadySuperseded`. (No se llama `Decision` para no chocar con `access.domain.policy.Decision`.)
 
 ### Puertos (`risks/domain/ports.py`)
-- `RiskProject(id, code, current_phase)` y `AlertRef(code, severity, message, suggestion)`.
+- `RiskProject(id, code, current_phase)`.
 - `RiskRepository`: `get_project(code, lock=False)`, `list(project_id)`, `get(project_id, risk_id, lock=False)`, `add(project_id, risk)`, `save(risk)`, `is_member(member_id)` (miembro no revocado del estudio, con RLS), `has_pending_alert(project_id, alert_code)` (riesgo propuesto o abierto con ese origen).
 - `DecisionRepository`: `get_project(code, lock=False)`, `list(project_id)`, `get(project_id, decision_id, lock=False)`, `add(project_id, decision)`.
-- `ActiveAlerts`: `alerts_of(project_id) -> list[AlertRef]` (las alertas vigentes, recalculadas).
+- `ActiveAlerts`: `alerts_of(project_id) -> list[AlertRef]` (las alertas vigentes, recalculadas). Su adaptador `risks/infrastructure/technical_data_alerts.py` (`TechnicalDataAlerts(conn)`) reutiliza las reglas de RGB-31 dentro de la transacción con RLS; la aplicación de `risks` nunca importa `technical_data`.
 
 ### Errores (`risks/domain/errors.py`, mensajes en español)
 `RiskError` (base con `code`, `message`, `details()`), `ProjectNotFound`, `RiskNotFound`, `DecisionNotFound`, `Forbidden(allowed)`, `InvalidField(field, reason)`, `InvalidTransition(status, transition)`, `RiskLocked(status)`, `UnknownAlert(alert_code)`, `AlertAlreadyProposed(alert_code)`, `DecisionAlreadySuperseded(decision_id)`.
@@ -86,12 +87,14 @@ Forma de un riesgo: `{id, kind, status, description, impact, owner_id, response,
 
 Errores `{detail: {code, message, ...}}`: `project_not_found`, `risk_not_found`, `decision_not_found` 404; `forbidden` 403 (+ `allowed`); `invalid_transition`, `risk_locked`, `alert_already_proposed`, `decision_already_superseded` 409; `invalid_field` (+ `field`), `unknown_alert` 422.
 
+Casos de uso: `CreateRisk(repo, roles, audit_log)`, `ProposeRiskFromAlert(repo, alerts, roles, audit_log)`, `EditRisk(repo, roles, audit_log)`, `TransitionRisk(repo, roles, audit_log)`, `ListRisks(repo, roles)`, `RecordDecision(repo, roles, audit_log, today)` y `ListDecisions(repo, roles)`; resultados `RiskResult(risk, error)` y `DecisionResult(decision, error)` con vistas `RiskView(risk, permissions)` y `DecisionView(decision, can_supersede)` en `application/view.py`.
+
 Composición en `dependencies.py`: `list_risks_unit_of_work`, `create_risk_unit_of_work`, `propose_risk_unit_of_work`, `edit_risk_unit_of_work`, `transition_risk_unit_of_work`, `list_decisions_unit_of_work` y `record_decision_unit_of_work`, cada uno una transacción con RLS (fila y auditoría juntas).
 
 ## Migración `backend/migrations/025_risks_issues_decisions.sql` (la escribe el Desarrollador)
 - `study_members`: `UNIQUE (study_id, id)` para poder referenciar al propietario sin cruzar estudios.
-- `risks`: `id`, `study_id`, `project_id`, `kind` (`risk`/`issue`), `status` (`proposed`/`open`/`closed`/`dismissed`), `description` (no vacía), `impact` (`low`/`medium`/`high`), `owner_id`, `response`, `review_on date`, `origin_alert`, `dismissal_reason`, `from_risk_id` (`UNIQUE`, referencia a `risks`), `version ≥ 1`, `created_at`, `updated_at`. Restricciones: FK `(study_id, project_id)` → `projects`; FK `(study_id, owner_id)` → `study_members (study_id, id)`; una incidencia no puede estar propuesta ni descartada; abierto y cerrado exigen propietario; descartado exige motivo; `from_risk_id` solo en incidencias; índice único parcial: un solo riesgo propuesto o abierto por `(project_id, origin_alert)`. `protect_study_table` y `REVOKE DELETE, TRUNCATE` a `rgb_app`.
-- `decisions`: `id`, `study_id`, `project_id`, `summary`, `decided_by`, `decided_on date`, `recorded_by`, `supersedes` (`UNIQUE`, referencia a `decisions`), `created_at`. FK `(study_id, project_id)` → `projects`. `protect_study_table`, `REVOKE UPDATE, DELETE, TRUNCATE` y trigger `reject_alteration` (inmutable).
+- `risks`: `id`, `study_id`, `project_id`, `kind` (`risk`/`issue`), `status` (`proposed`/`open`/`closed`/`dismissed`), `description` (no vacía), `impact` (`low`/`medium`/`high`), `owner_id`, `response`, `review_on date`, `origin_alert`, `dismissal_reason`, `from_risk_id` (`UNIQUE`, FK `(study_id, from_risk_id)` → `risks (study_id, id)`), `version ≥ 1`, `created_at`, `updated_at`. Restricciones: FK `(study_id, project_id)` → `projects`; FK `(study_id, owner_id)` → `study_members (study_id, id)`; una incidencia no puede estar propuesta ni descartada; abierto y cerrado exigen propietario; descartado exige motivo; `from_risk_id` solo en incidencias; índice único parcial: un solo riesgo propuesto o abierto por `(project_id, origin_alert)`. `protect_study_table` y `REVOKE DELETE, TRUNCATE` a `rgb_app`.
+- `decisions`: `id`, `study_id`, `project_id`, `summary`, `decided_by`, `decided_on date`, `recorded_by`, `supersedes` (`UNIQUE`, FK `(study_id, supersedes)` → `decisions (study_id, id)`: no se sustituye una decisión de otro estudio), `created_at`. FK `(study_id, project_id)` → `projects`. `protect_study_table`, `REVOKE UPDATE, DELETE, TRUNCATE` y trigger `reject_alteration` (inmutable).
 
 ## Archivos
 - Nuevos: `backend/app/risks/{__init__,domain/{__init__,risk,decision,errors,ports},application/{__init__,authority,view,create_risk,propose_risk_from_alert,edit_risk,transition_risk,list_risks,record_decision,list_decisions},infrastructure/{__init__,postgres_risks,postgres_decisions,technical_data_alerts}}.py`, `backend/app/api/{risk_routes,decision_routes}.py`, `backend/migrations/025_risks_issues_decisions.sql`.

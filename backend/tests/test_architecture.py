@@ -276,6 +276,7 @@ POLICY_CLIENTS = (
     "preliminary",
     "deliverables",
     "changes",
+    "risks",
 )
 
 
@@ -732,3 +733,60 @@ def test_the_change_request_routes_have_no_ai_path():
 
     for word in ("aiactor", "suggest", "generate", "claude", "anthropic"):
         assert word not in source, word
+
+
+def test_the_risks_domain_is_pure_and_its_adapters_are_wired_by_the_composition_root_only():
+    """RGB-39: risks, issues and decisions import no driver, framework or other context in the
+    domain (alerts arrive through the `ActiveAlerts` port); the Postgres adapters and the alerts
+    adapter are imported by `api/dependencies` alone."""
+    domain = APP / "risks" / "domain"
+    assert (domain / "risk.py").exists() and (domain / "decision.py").exists()
+    assert (domain / "ports.py").read_text().count("class ActiveAlerts") == 1
+    domain_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in domain.rglob("*.py")
+        for name in _imports(p)
+        if name.split(".")[0] in EXTERNAL
+        or name.startswith("backend.app.")
+        and not name.startswith("backend.app.risks.")
+        and name != "backend.app.shared.text"
+    ]
+    wiring_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in APP.rglob("*.py")
+        for name in _imports(p)
+        if name.endswith(("postgres_risks", "postgres_decisions", "technical_data_alerts"))
+        and p.relative_to(APP).as_posix() not in COMPOSITION_ROOTS
+    ]
+
+    assert domain_violations == []
+    assert wiring_violations == []
+
+
+def test_the_risks_application_reaches_alerts_only_through_its_port():
+    """RGB-39: proposing a risk from an alert reads the alerts through `ActiveAlerts`; the use
+    cases never import the technical data context."""
+    application = APP / "risks" / "application"
+    assert (application / "propose_risk_from_alert.py").exists()
+    violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in application.rglob("*.py")
+        for name in _imports(p)
+        if name.startswith("backend.app.technical_data")
+    ]
+
+    assert violations == []
+
+
+def test_ai_packages_never_reach_the_risk_register():
+    """RGB-39: no AI action accepts, dismisses or closes a risk nor records a decision."""
+    violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for pkg in ("ai", "report")
+        for p in APP.rglob("*.py")
+        if pkg in p.relative_to(APP).parts
+        for name in _imports(p)
+        if name.startswith("backend.app.risks")
+    ]
+
+    assert violations == []
