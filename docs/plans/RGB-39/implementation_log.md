@@ -264,3 +264,59 @@ Observaciones sin arreglar (no son criterios):
   decisión» abierto.
 - `front-09-read-only-{light,dark}.png`: `PRY-EJ-002` en solo lectura, con las acciones desactivadas y su motivo.
 - `front-10-320px-{light,dark}.png`: la pestaña completa a 320 px.
+
+## Front · Juez
+
+**Veredicto: APROBADO.**
+
+### Contrato (contra `backend/app/api/risk_routes.py` y `decision_routes.py`)
+- Rutas y métodos coinciden: `GET`/`POST .../risks`, `POST .../risks/from-alert` con `{alert_code}`,
+  `PATCH .../risks/{id}`, `POST .../risks/{id}/transitions` con `{action, reason?}`, `GET`/`POST .../decisions` con
+  `{summary, decided_by, decided_on, supersedes?}`.
+- Forma de la respuesta idéntica a `_risk_json` y `_decision_json`, incluidos `permissions.can_edit`/`actions` y
+  `permissions.can_supersede`; el cliente la comprueba (`invalid_*_response`).
+- Acciones por estado iguales a `_TRANSITIONS` del dominio. Límites espejo (2000, 1000, 200). El 422 con `field`
+  (`InvalidField.details`) va junto al campo; el 403, 404, 409 y el 422 sin campo van a `role="alert"`.
+
+### Criterios
+- Todos los de la sección «Front» del plan están cubiertos por tests y verificados por el Tester en el build:
+  lista, crear, detalle, acciones con motivo (`aria-describedby`), Aceptar sin propietario, Descartar con motivo,
+  confirmación de Cerrar y «Ha ocurrido» (relee la lista), proponer desde alerta sin acción automática, registro de
+  decisiones solo de inserción con cadena y sustitución, avisos, solo lectura en `PRY-EJ-002` y simulación sin red.
+
+### Tests
+- No se han debilitado. El cambio en `ProjectTabs.test.tsx` sustituye la igualdad exacta de cuatro enlaces por:
+  las cuatro primeras en su orden, «Riesgos» una sola vez y después de «Entregables». Está justificado, porque otra
+  rama mete «Cambios» entre ambas. Además, se añaden tests de `href`, de `aria-current` y de axe en `/risks`.
+- Los tests prueban comportamiento por roles y textos (`within`, foco, llamadas a la API simulada), no detalles de
+  implementación. Los de 320 px fijan clases porque jsdom no mide; el efecto se midió en el build.
+
+### Reglas
+- Código, identificadores y nombres de tests en inglés; interfaz en español.
+- Solo tokens de tema: no hay colores sueltos en `components/risks/` ni en la página.
+- Accesibilidad: etiquetas reales, `aria-invalid`/`aria-describedby`, foco visible, axe sin violaciones.
+- Datos ficticios (`*@ejemplo.example`, «(ejemplo)», `PRY-EJ-*`).
+
+### Arreglos del Tester y prueba de mutación
+- Foco: confirmación, Cancelar/Escape, aviso tras la transición, alerta en error, detalle al proponer y «Cancelar
+  sustitución». Doble clic en los envíos: `ignoreRepeatSubmit`. 320 px: `min-w-32` en «Quién».
+- Mutaciones (restauradas después):
+  - `ignoreRepeatSubmit` sin efecto: 3 tests en rojo.
+  - Cancelar sin devolver el foco en `RiskDetail`: 2 en rojo.
+  - Sin `min-w-32`: 1 en rojo.
+
+### Pantallazos
+- Los 20 `front-*` existen, en claro y oscuro, salen del build real con datos ficticios y corresponden a lo descrito
+  (el de 320 px, sin desplazamiento horizontal de la página).
+
+### Comandos
+- `npm run lint`: 0 errores (los 2 avisos previos de `auth.test.ts`).
+- `npm run typecheck`: limpio, con `@playwright/test`, `playwright` y `playwright-core` enlazados temporalmente en
+  `<worktree>/node_modules` desde `staging/frontend/node_modules` (borrados después).
+- `npm test -- risks ProjectTabs`: 5 suites y 156 tests en verde.
+
+### Observaciones no bloqueantes
+- Tras crear un riesgo se abre su detalle, pero el foco se queda en «Registrar». Es una decisión documentada del
+  Tester, y el aviso se anuncia.
+- `today` se calcula en el cliente cuando la página no lo pasa; cerca de la medianoche puede variar un día y el
+  servidor decide.
