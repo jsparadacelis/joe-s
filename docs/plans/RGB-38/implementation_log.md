@@ -206,3 +206,42 @@ Observaciones sin arreglo: el `input type="date"` del headless shell muestra `mm
 - `front-04-decision-{light,dark}.png`: grupo «Registrar decisión del promotor» relleno (fecha y medio).
 - `front-05-locked-{light,dark}.png`: cambio aprobado bloqueado, con el motivo, la decisión, fecha, medio y quién.
 - `front-06-narrow-{light,dark}.png`: 320 px con la tabla desplazable y el detalle con el grupo de decisión.
+
+## Front · Juez
+
+**Veredicto: APROBADO.**
+
+- **Contrato:** coincide con `backend/app/api/change_request_routes.py` y el dominio de `changes`. Rutas
+  `GET/POST /api/projects/{code}/change-requests`, `PATCH …/{id}` (solo los campos cambiados) y
+  `POST …/{id}/transitions` con `{action}` o `{action, decision_date, decision_medium}`; acciones, estados y medios con
+  los mismos valores (`analyze/approve/reject/implement`, `email/meeting/signature/other`); respuesta con `version`,
+  `decision_date`, `decision_medium`, `decided_by` y `permissions {can_edit, actions}`. Códigos: 404
+  (`project_not_found`, `change_request_not_found`), 403 `forbidden`, 409 (`invalid_transition`,
+  `change_request_locked`) y 422 `invalid_field` con `field`. La validación espejo usa los mismos límites (5000
+  caracteres, 20 opciones, 20 documentos, años 2000–2100, UUID canónico, enlace con host) y la API simulada da los
+  mismos mensajes.
+- **Criterios:** todos cumplidos (pestaña, lista con chips y vacío, formulario de una página para crear y editar con
+  edición parcial, errores junto al campo y avisos `role="alert"`, foco al detalle, enlaces con
+  `rel="noopener noreferrer"`, transiciones según `permissions` con motivo, doble clic ignorado, decisión del promotor
+  obligatoria, solo lectura con motivo, simulación PRY-EJ-001/003 y tokens de tema).
+- **Tests:** no se ha debilitado ninguno. Entre los tests en rojo y la implementación no cambia ningún test; el Tester
+  solo añade (9). En `ProjectTabs.test.tsx`, tras el rebase, se conservan todas las comprobaciones de RGB-36 y se
+  añaden las de «Cambios» (orden, `href`, `aria-current`, Tab y axe); el único cambio es el nombre «four tabs» →
+  «tabs», que ya no son cuatro.
+- **Idioma, tokens, datos:** código en inglés e interfaz en español; solo colores de tema (`p-[18px]` es el mismo
+  espaciado que `Panel`); datos ficticios (`(ejemplo)`, `ejemplo.example`, UUID inventados, `director-ejemplo`).
+- **Accesibilidad:** etiquetas reales, `aria-invalid`/`aria-describedby`, motivos como descripción accesible de los
+  botones desactivados, foco visible y axe sin violaciones en lista, formulario con errores, decisión y solo lectura.
+- **Arreglos del Tester:** los tres tienen test. Mutaciones (restauradas después): quitar el host de `isWebLink`
+  (`/^https?:\/\//i`) pone 2 tests en rojo (`https:///x`, `http:////…`); quitar el retorno del foco al cerrar y el
+  foco en «Cambio actualizado» pone 2 en rojo del bloque «focus after closing or acting». `min-w-40` lo comprueba
+  «the origin keeps a minimum width…».
+- **Pantallazos:** los 12 `front-*` existen, se ven bien en claro y oscuro y corresponden al cambio (lista, error de
+  creación, acciones desactivadas con motivo, decisión, bloqueado y 320 px).
+- **Checks (Juez):** `npm run lint` 0 errores (2 avisos previos de `auth.test.ts`); `npm run typecheck` limpio con
+  `@playwright/test` enlazado temporalmente en `<worktree>/node_modules` desde `staging` (borrado después);
+  `npm test -- change-requests ProjectTabs`: 4 suites, 149 tests en verde.
+
+Observación sin bloqueo: al editar, el formulario ordena los documentos (entregables marcados primero, después los
+enlaces). Un cambio guardado con otro orden fuera de este formulario se enviaría como `affected_documents` modificado
+aunque no se haya tocado. El servidor lo acepta y solo deja una edición sin efecto en la auditoría.
