@@ -42,7 +42,7 @@ import {
   validateDeliverableLink,
   validateDeliverableName,
 } from "@/lib/deliverables";
-import { API_DELIVERABLE_DRAFT, API_DELIVERABLE_IN_REVIEW, deliverable } from "../helpers/deliverable-fixtures";
+import { API_DELIVERABLE_DRAFT, API_DELIVERABLE_IN_REVIEW } from "../helpers/deliverable-fixtures";
 
 function json(status: number, body?: unknown): ResponseLike {
   return { ok: status >= 200 && status < 300, status, text: async () => (body === undefined ? "" : JSON.stringify(body)) };
@@ -266,7 +266,7 @@ describe("simulated API for the PRY-EJ samples", () => {
     calls = [];
     globalThis.fetch = (async (url: string) => {
       calls.push(String(url));
-      return { ok: true, status: 200, text: async () => JSON.stringify(API_DELIVERABLE_DRAFT) };
+      return { ok: true, status: 200, text: async () => JSON.stringify([API_DELIVERABLE_DRAFT]) };
     }) as unknown as typeof fetch;
   });
   afterEach(() => {
@@ -401,13 +401,16 @@ describe("simulated API for the PRY-EJ samples", () => {
   });
 
   it("createDeliverablesApi uses the given request", async () => {
-    const { request, fetch } = clientWith(json(200, API_DELIVERABLE_DRAFT));
+    const fetch = jest.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "GET" ? json(200, [API_DELIVERABLE_DRAFT]) : json(200, API_DELIVERABLE_DRAFT),
+    );
+    const request = createApiClient({ baseUrl: "http://api", fetch }).request;
     const api = createDeliverablesApi(request);
     await api.list("PRY-2026-001");
     await api.create("PRY-2026-001", { name: "X", folder_link: "https://ejemplo.example/x" });
     await api.edit("PRY-2026-001", "DLV-EJ-001", { name: "Y" });
     await api.transition("PRY-2026-001", "DLV-EJ-001", "submit");
-    expect(fetch.mock.calls.map(([url, init]) => [new URL(url).pathname, init.method])).toEqual([
+    expect(fetch.mock.calls.map(([url, init]) => [new URL(url).pathname, init?.method])).toEqual([
       [PATH, "GET"],
       [PATH, "POST"],
       [`${PATH}/DLV-EJ-001`, "PATCH"],

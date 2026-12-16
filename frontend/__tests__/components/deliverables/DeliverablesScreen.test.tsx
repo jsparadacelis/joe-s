@@ -182,7 +182,7 @@ describe("creation", () => {
     await user.type(within(form).getByLabelText("Nombre"), "Memoria (ejemplo)");
     await user.type(within(form).getByLabelText("Enlace a la carpeta oficial"), "no es un enlace");
     await user.click(within(form).getByRole("button", { name: "Crear entregable" }));
-    expect(within(form).getByText(/https?/)).toBeInTheDocument();
+    expect(within(form).getByText("El enlace debe empezar por http:// o https:// e incluir el dominio.")).toBeInTheDocument();
     expect(api.create).not.toHaveBeenCalled();
   });
 
@@ -269,11 +269,16 @@ describe("detail and edition", () => {
 
 describe("accessibility", () => {
   it("no violations with a list, an open detail and a confirmation", async () => {
-    const approved = deliverable({ status: "approved", permissions: { can_edit: true, actions: ["issue", "archive"] } });
+    const approved = deliverable({
+      id: "DLV-EJ-EMIT",
+      name: "Documento listo para emitir (ejemplo)",
+      status: "approved",
+      permissions: { can_edit: true, actions: ["issue", "archive"] },
+    });
     const { user, container } = setup([API_DELIVERABLE_DRAFT, API_DELIVERABLE_IN_REVIEW, approved]);
     expect(await axe(container)).toHaveNoViolations();
     await user.click(screen.getByRole("button", { name: approved.name }));
-    const panel = detail(/Entregable: Memoria/);
+    const panel = detail(/Entregable: Documento listo para emitir/);
     await user.click(within(panel).getByRole("button", { name: "Emitir" }));
     expect(await axe(container)).toHaveNoViolations();
   });
