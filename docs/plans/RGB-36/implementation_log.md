@@ -263,3 +263,78 @@ completa.
   [`front-06-issued-locked-dark.png`](screenshots/front-06-issued-locked-dark.png).
 - 320 px con el detalle abierto: [`front-07-320px-light.png`](screenshots/front-07-320px-light.png),
   [`front-07-320px-dark.png`](screenshots/front-07-320px-dark.png).
+
+## Front · Juez
+
+**Veredicto: APROBADO.**
+
+Revisado sobre `d766a25` (diff `origin/main...HEAD -- frontend docs`), con el plan («Front»), el registro del Tester y
+el backend ya en `main` (`backend/app/api/deliverable_routes.py`).
+
+### Comprobaciones propias
+
+- `npm run lint`: 0 errores (los 2 avisos preexistentes de `__tests__/lib/auth.test.ts`).
+- `npm run typecheck`: limpio. **Falla de entorno conocida:** sin `@playwright/test` en el `node_modules` compartido
+  fallan `e2e/staging-smoke.spec.ts` y `playwright.config.ts` (ajenos a RGB-36). Como el Tester, se enlazó
+  temporalmente `node_modules/@playwright/test` en la raíz del worktree al del worktree `staging` y se borró al terminar.
+- `npm test -- deliverables ProjectTabs Panel`: **13 suites, 324 tests en verde**.
+- Prueba de mutación: con `isRepeatClick` y el foco del detalle desactivados, 3 tests de «tester findings» pasan a rojo
+  (los dos de doble clic y el del foco); restaurado después. Los tests de los arreglos prueban de verdad el arreglo.
+
+### Contrato con el backend
+
+- Rutas y métodos iguales: `GET`/`POST /api/projects/{code}/deliverables`, `PATCH …/{id}`, `POST …/{id}/transitions`
+  con `{action}`; código e id codificados en la ruta.
+- Cuerpos: el alta envía solo `name` y `folder_link` (la fase la pone el servidor); la edición solo los campos
+  cambiados (los únicos que admite `EDITABLE_FIELDS`).
+- Respuesta: la validación de forma (`isDeliverable`) casa con `_deliverable_json` (incluidos `issued_at` nulo y
+  `permissions.{can_edit, actions}`); los siete estados y las siete acciones con los valores del enum; las transiciones
+  por estado y su orden coinciden con `TRANSITIONS` y `permissions_for` (subsanado no se archiva, como el servidor).
+- Errores: `ApiError` lee `detail.{code,message,field}`; `invalid_link` y `invalid_field` con `field` van junto al
+  campo; 403 `forbidden`, 409 `invalid_transition`/`deliverable_locked` y 404 como aviso con el mensaje del servidor.
+- Permisos: la pantalla nunca decide; pinta las transiciones válidas del estado y habilita solo las de
+  `permissions.actions`; la edición depende de `can_edit`. La API simulada replica las reglas (incluidos los efectos de
+  aprobar, devolver, emitir y subsanar sobre revisor, aprobador, firmante, fecha y versión).
+
+### Criterios del plan
+
+- Pestaña «Entregables» (cuarta, `aria-current`): ✔. Tabla con nombre, fase «n · Nombre», chip con texto, versión al
+  final y enlace con `target="_blank"` y `rel="noopener noreferrer"`; vacío con mensaje: ✔.
+- Crear con validación espejo (http/https con dominio, sin espacios, 300 caracteres) y errores del servidor junto al
+  campo; fase en solo lectura y fuera del cuerpo: ✔.
+- Detalle con estado, versión, intervinientes y fechas; edición solo con `can_edit`; emitido/final/archivado bloqueados
+  con el motivo visible: ✔.
+- Acciones desactivadas con el motivo y quién puede (`aria-describedby`); emitir pide confirmación («Una vez emitido no
+  se podrá modificar…»), Escape/Cancelar la cierran y devuelven el foco a «Emitir»: ✔.
+- API simulada sin red para los `PRY-EJ-*` con reparto ficticio de permisos: ✔.
+- Código, tests y datos de prueba en inglés; textos de interfaz en español: ✔. Solo tokens de tema (sin hex, `rgb()`
+  ni colores de paleta en los componentes): ✔. Avisos con `role="status"`/`role="alert"` y foco, etiquetas reales,
+  `aria-invalid`/`aria-describedby`, foco visible del tema, `jest-axe` sin violaciones: ✔. Datos ficticios
+  (`ejemplo.example`, `usuario-ejemplo`, «(ejemplo)»): ✔.
+
+### Fallos del Tester y ajustes a los tests
+
+- Los cuatro arreglos (doble clic con `event.detail > 1`, foco al detalle, `wrap-anywhere`/`min-w-48`/contenedor con
+  desplazamiento, pestañas con `overflow-x-auto`) son mínimos y cada uno tiene su test. Los de maquetación fijan clases
+  porque jsdom no mide; es aceptable porque el efecto se midió en el build y los pantallazos a 320 px lo confirman.
+- Los cuatro ajustes a los tests están bien justificados y **no debilitan** nada: el mensaje exacto es más estricto que
+  `/https?/` (que además casaba con la ayuda); las dos fixtures de `fetch` ahora imitan el contrato real (lista en
+  `GET`) y mantienen las aserciones; el aprobado con id y nombre propios evita claves y nombres accesibles repetidos.
+
+### Pantallazos
+
+Los 14 (`front-01`…`front-07`, claro y oscuro) existen, se ven bien, usan datos ficticios y corresponden al cambio:
+lista con los siete estados, error de enlace junto al campo, creado con aviso y detalle, «Emitir» desactivado con su
+motivo, confirmación de emitir, emitido bloqueado con el motivo y 320 px sin desbordar.
+
+### Observaciones (no bloquean)
+
+1. La confirmación de emitir es un bloque en línea (`role="group"`), no un `alertdialog` modal; cumple el criterio
+   («pide confirmación») con foco, Escape y retorno del foco, pero un `alertdialog` sería más explícito para lectores
+   de pantalla.
+2. El chip del detalle usa tono neutro para varios estados que la tabla colorea (ya lo anotó el Tester); el texto es
+   el mismo.
+3. A 320 px la pestaña activa «Entregables» queda fuera de la vista dentro de la fila desplazable (el MVP es de
+   escritorio).
+4. Este registro no tiene una sección de implementación del front (el commit `11bd142` la dejó sin escribir); conviene
+   añadir una línea con lo que hizo el Desarrollador al cerrar la tarea.
