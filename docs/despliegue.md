@@ -384,3 +384,11 @@ No se borra nada: la pantalla `/login/mfa` y los factores TOTP de Supabase sigue
 1. Supabase y probar migraciones.
 2. Cloud Run + Job de migraciones + comprobar `/api/health`.
 3. Vercel con `NEXT_PUBLIC_API_URL` y ajustar `CORS_ORIGINS`.
+
+### Despliegue del 2026-12-16 (RGB-36: entregables con estados documentales)
+
+- **Base de datos:** migración `023_deliverables.sql` aplicada en Supabase (`deliverables` y `deliverable_versions`; RLS forzada con una política cada una; `rgb_app` sin DELETE, y sin UPDATE en `deliverable_versions`, que además tiene el trigger `reject_alteration`).
+- **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1` desde el commit `bb3ed00` (merge del PR #134), **no** desde la punta de `main`: `main` ya trae los backends de RGB-38 y RGB-39, que necesitan las migraciones 024 y 025, aún sin aplicar. Revisión `rgb-api-00021-fjn`; el tráfico seguía en `rgb-api-00020-r8k` y se movió con `update-traffic --to-revisions rgb-api-00021-fjn=100`. `/api/health` 200; `/api/projects/{code}/deliverables` 401 sin sesión; `/change-requests` 404 (no desplegado, a propósito).
+- **Front:** PR #135 mergeado (`e83fa35`), Vercel en producción. Verificado con sesión: la pestaña «Entregables» de PRY-2026-003 carga la lista real (vacía) y el formulario; no se creó nada.
+- **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00020-r8k=100` y revertir el PR #135 en el front (si no, la pestaña daría 404). La migración 023 solo añade tablas: se puede dejar.
+- **Siguiente despliegue de la API:** aplicar antes 024 y 025, porque la punta de `main` las necesita.
