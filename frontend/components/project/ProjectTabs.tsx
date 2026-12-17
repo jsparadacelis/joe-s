@@ -17,6 +17,7 @@ export function ProjectTabs({ code, currentPhase }: ProjectTabsProps) {
     { text: "Plan y tiempos", href: `${base}/plan-and-timing`, active: path === `${base}/plan-and-timing` },
     { text: "Equipo", href: `${base}/team`, active: path === `${base}/team` },
     { text: "Entregables", href: `${base}/deliverables`, active: path === `${base}/deliverables` },
+    { text: "Cambios", href: `${base}/change-requests`, active: path === `${base}/change-requests` },
     { text: "Riesgos", href: `${base}/risks`, active: path === `${base}/risks` },
   ];
   return (
