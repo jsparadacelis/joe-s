@@ -1,7 +1,7 @@
 /**
- * ProjectTabs (`@/components/project/ProjectTabs`): RGB-38 adds a «Cambios» tab after «Entregables», linking to
- * `/projects/{code}/change-requests` and active (aria-current="page") only on that route; the <nav> gets
- * `overflow-x-auto` so the tabs never widen the page. «Entregables» (RGB-36) comes right before «Cambios».
+ * ProjectTabs (`@/components/project/ProjectTabs`): after «Entregables» (RGB-36) come «Cambios» (RGB-38,
+ * `/projects/{code}/change-requests`) and «Riesgos» (RGB-39, `/projects/{code}/risks`), each active
+ * (aria-current="page") only on its route; the <nav> gets `overflow-x-auto` so the tabs never widen the page.
  */
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -19,14 +19,44 @@ const PLAN = "Plan y tiempos";
 const TEAM = "Equipo";
 const DELIVERABLES = "Entregables";
 const CHANGES = "Cambios";
+const RISKS = "Riesgos";
 
 describe("ProjectTabs", () => {
   beforeEach(() => mockPathname.mockReturnValue("/projects/PRY-EJ-001/phase/3"));
 
-  it("is a «Secciones del proyecto» navigation whose links have the exact text, «Cambios» (RGB-38) last", () => {
+  it("is a «Secciones del proyecto» navigation whose links have the exact text, «Cambios» then «Riesgos» last", () => {
     render(<ProjectTabs code="PRY-EJ-001" currentPhase={3} />);
     const links = within(nav()).getAllByRole("link");
-    expect(links.map((l) => l.textContent?.trim())).toEqual([PHASE, PLAN, TEAM, DELIVERABLES, CHANGES]);
+    expect(links.map((l) => l.textContent?.trim())).toEqual([PHASE, PLAN, TEAM, DELIVERABLES, CHANGES, RISKS]);
+  });
+
+  it("«Riesgos» (RGB-39) leads to the risks tab of the project", () => {
+    render(<ProjectTabs code="PRY-EJ-003" currentPhase={6} />);
+    expect(screen.getByRole("link", { name: RISKS })).toHaveAttribute("href", "/projects/PRY-EJ-003/risks");
+  });
+
+  it("in the risks route only «Riesgos» has aria-current=page", () => {
+    mockPathname.mockReturnValue("/projects/PRY-EJ-001/risks");
+    render(<ProjectTabs code="PRY-EJ-001" currentPhase={3} />);
+    expect(screen.getByRole("link", { name: RISKS })).toHaveAttribute("aria-current", "page");
+    for (const link of within(nav()).getAllByRole("link")) {
+      if (link.textContent?.trim() === RISKS) expect(link).toHaveAttribute("aria-current", "page");
+      else expect(link).not.toHaveAttribute("aria-current");
+    }
+  });
+
+  it("«Riesgos» is not active in the other routes", () => {
+    for (const path of [
+      "/projects/PRY-EJ-001/phase/3",
+      "/projects/PRY-EJ-001/team",
+      "/projects/PRY-EJ-001/deliverables",
+      "/projects/PRY-EJ-001/risks-old",
+    ]) {
+      mockPathname.mockReturnValue(path);
+      const { unmount } = render(<ProjectTabs code="PRY-EJ-001" currentPhase={3} />);
+      expect(screen.getByRole("link", { name: RISKS })).not.toHaveAttribute("aria-current");
+      unmount();
+    }
   });
 
   it("«Fase y promoción» leads to the current phase and «Plan y tiempos» to its tab", () => {
@@ -136,6 +166,8 @@ describe("ProjectTabs", () => {
     expect(screen.getByRole("link", { name: DELIVERABLES })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("link", { name: CHANGES })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("link", { name: RISKS })).toHaveFocus();
   });
 
   it("Enter on a focused tab activates its link", async () => {
@@ -157,6 +189,7 @@ describe("ProjectTabs", () => {
     "/projects/PRY-EJ-001/team",
     "/projects/PRY-EJ-001/deliverables",
     "/projects/PRY-EJ-001/change-requests",
+    "/projects/PRY-EJ-001/risks",
   ])(
     "no accessibility violations in %s",
     async (path) => {

@@ -116,3 +116,58 @@ Front (pestaña de riesgos y decisiones, en otro PR), notificaciones y recordato
 
 ## Flujo
 Escritor de tests → Desarrollador → Tester → Juez. Este PR solo toca backend.
+
+## Front
+Pestaña «Riesgos» en el proyecto, junto a las demás de `ProjectTabs` (ruta `/projects/[code]/risks`). Sigue el estilo
+de la pestaña «Entregables» de RGB-36 (cliente en `lib/`, simulación de los `PRY-EJ-*`, pantalla cliente con detalle,
+página servidor) y los arreglos de su Tester: ignorar el segundo clic de un doble clic en las acciones, foco en el
+detalle al abrirlo, `wrap-anywhere` en los textos largos y tabla dentro de `overflow-x-auto`.
+
+### Riesgos e incidencias
+- **Lista** (tabla «Riesgos e incidencias del proyecto»): tipo (Riesgo/Incidencia), descripción (botón que abre el
+  detalle), impacto (Bajo/Medio/Alto), propietario (correo del miembro del estudio, «Sin propietario» si falta),
+  fecha de revisión (dd/mm/aaaa o «—») y estado en texto (Propuesto, Abierto, Cerrado, Descartado). Vacía: mensaje.
+- **Crear** (formulario «Nuevo riesgo o incidencia»): tipo, descripción, impacto, propietario (miembros no revocados
+  de `/api/members`), respuesta y fecha de revisión. Validación espejo del servidor y errores 422 junto al campo.
+- **Detalle**: estado, impacto, propietario, respuesta, revisión, versión, motivo del descarte y enlace entre el riesgo
+  ocurrido y su incidencia («Ver la incidencia enlazada» / «Ver el riesgo de origen»). Edición solo si
+  `permissions.can_edit`; cerrado o descartado, bloqueado con el motivo; sin permiso, el motivo de quién puede.
+- **Acciones**: las válidas del estado (propuesto → Aceptar, Descartar; riesgo abierto → Cerrar, Ha ocurrido;
+  incidencia abierta → Cerrar), habilitadas solo si están en `permissions.actions`; si no, desactivadas con el motivo
+  (`aria-describedby`). Aceptar sin propietario: desactivado con «Asigna un propietario antes de aceptarlo.».
+  Descartar pide un motivo obligatorio. Cerrar y «Ha ocurrido» piden confirmación (no se reabre). «Ha ocurrido»
+  recarga la lista para mostrar la incidencia enlazada nueva.
+- **Proponer desde una alerta**: lista «Alertas activas de la ficha» (`GET /api/projects/{code}/alerts`, RGB-31) con
+  «Proponer riesgo» por alerta (`POST .../risks/from-alert {alert_code}`); el riesgo nace «propuesto» y se abre su
+  detalle. Si la alerta ya tiene un riesgo propuesto o abierto, el botón queda desactivado con el motivo. Ninguna
+  acción automática: una persona acepta o descarta.
+
+### Decisiones
+- **Registro de solo inserción** (tabla «Decisiones del proyecto»): qué, quién, cuándo, estado (Vigente/Sustituida) y
+  la cadena de sustituciones («Sustituye a «…»», «Sustituida por «…»»). Sin edición ni borrado.
+- **Registrar** (formulario «Nueva decisión»): qué se decidió, quién decidió (texto libre) y fecha (no futura).
+- **Sustituir**: botón por fila, habilitado solo con `permissions.can_supersede`; si no, desactivado con el motivo (ya
+  sustituida, o solo el equipo que edita). Pasa el formulario a «Sustituir decisión» con la decisión de origen visible
+  y envía `supersedes`.
+
+### Comunes
+- Errores: 422 con `field` junto al campo (`aria-invalid`, `aria-describedby`); 403, 404, 409 y 422 sin campo en un
+  aviso `role="alert"` con el mensaje del servidor. Éxitos en `role="status"`.
+- Crear una entrada no tiene un permiso calculado en la lista: el formulario se muestra y un 403 sale en el aviso.
+- Simulación en memoria para los `PRY-EJ-*` (nunca red): PRY-EJ-001 con todos los estados, alertas y una cadena de
+  decisiones (persona que edita); PRY-EJ-002 de solo lectura (acciones desactivadas, crear da 403); el resto vacíos.
+- Tokens de tema (claro y oscuro), `Panel`, `Table`, `StatusChip`, `Notice`, `Button`; foco visible, etiquetas reales.
+
+### Archivos del front
+- `frontend/lib/risks.ts`: tipos del contrato, cliente HTTP (`fetchRisks`, `createRisk`, `proposeRiskFromAlert`,
+  `editRisk`, `transitionRisk`, `fetchDecisions`, `recordDecision`), etiquetas, acciones por estado, motivos,
+  validación espejo y API simulada (`createRisksApi`, `createSampleRisksApi`, `risksApiFor`).
+- `frontend/components/risks/RisksScreen.tsx` (contenedor), `RiskTable.tsx`, `NewRiskForm.tsx`, `RiskDetail.tsx`,
+  `ActiveAlerts.tsx`, `DecisionsRegister.tsx` (tabla y formulario de decisiones).
+- `frontend/app/projects/[code]/risks/page.tsx`: página servidor (carga de riesgos, decisiones, miembros y alertas).
+- `frontend/components/project/ProjectTabs.tsx`: pestaña «Riesgos».
+- Tests: `frontend/__tests__/lib/risks.test.ts`, `frontend/__tests__/helpers/risk-fixtures.ts`,
+  `frontend/__tests__/components/risks/{RisksScreen,DecisionsRegister}.test.tsx`,
+  `frontend/__tests__/app/risks-page.test.tsx` y `frontend/__tests__/components/project/ProjectTabs.test.tsx`.
+- Pantallazos en `docs/plans/RGB-39/screenshots/front-*.png` (claro y oscuro): lista, crear con error, detalle con
+  acciones y una desactivada con motivo, estados clave, decisiones con cadena y 320 px.
