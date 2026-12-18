@@ -45,3 +45,24 @@ Aprobado, sin defectos reales; solo las observaciones menores anteriores.
 
 ### Veredicto del Juez
 Aprobado. Seguimientos no bloqueantes: (1) `whitespace-nowrap` en el botón de la cabecera a 360 px; (2) ignorar Escape y «Cancelar» mientras `sending`, o mostrar el éxito aunque el diálogo se haya cerrado.
+
+## Arreglos tras la revisión del Tester (rama `fix/RGB-53-review`, plan en `review-fixes.md`)
+
+### Cambios
+- `lib/members.ts`: `MEMBERS_CHANGED_EVENT = "rgb:members-changed"` y `notifyMembersChanged()`.
+- `InviteButton`: avisa del cambio solo cuando la invitación se crea; `whitespace-nowrap` en el botón de la cabecera.
+- `TeamEditor`: un único `useEffect` que escucha el evento y llama a `reload()` (y deja de escuchar al desmontarse).
+- `lib/me.ts`: `canInvite(role)`, verdadero solo para `partner` y `director`.
+- `Topbar`: pide el rol a `GET /api/me` (`meFetcher` inyectable; por defecto `fetchMe({ request })`) y solo muestra «Invitar a alguien» si `canInvite`. Oculto mientras carga y si falla.
+
+### Tests (Escritor de tests, en rojo antes de implementar)
+- Nuevos: `__tests__/lib/members-changed.test.ts`, `__tests__/lib/can-invite.test.ts`, `__tests__/components/layout/InviteButton-refresh.test.tsx`, `Topbar-role.test.tsx`, `Topbar-role-default.test.tsx`.
+- Ajustados (sin debilitar): `Topbar-invite`, `Topbar-account` y `keyboard-focus` ahora dan un rol `partner` y esperan a que aparezca el botón, porque ya solo se muestra cuando el rol está cargado y puede invitar. Las comprobaciones (presencia, orden, número de botones, axe, orden de tabulación) no cambian.
+
+### Resultado
+- `lint` 0 errores (3 avisos previos), `typecheck` limpio, `test` 134 suites / 2948 tests en verde, `build` OK.
+- Tester (build real en el puerto 3053, API simulada con Playwright y datos `@example.com`): aprobado. Invitación fallida no recarga; arquitecto sin botón; `/api/me` con 500 lo oculta; una sola llamada a `/api/me` por carga (con la API simulada).
+- Juez (Opus): aprobado. Seguimientos: en modo `supabase` `/api/me` se pide dos veces (cabecera y `AccountMenu`); posible carrera si un aviso llega durante la primera carga de `TeamEditor`; el desbordamiento a 360 px es de RGB-48.
+
+### Pantallazos (`docs/plans/RGB-53/screenshots/`)
+`settings-before-invite-{light,dark}.png`, `settings-after-invite-{light,dark}.png`, `header-architect-{light,dark}.png`, `header-360-{light,dark}.png`.

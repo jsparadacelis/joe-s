@@ -183,8 +183,14 @@ class ProjectSpec:
     estimated_budget: int
     deadline_in_days: int
     source: str
+    # The EXPECTED light (RGB-11 slice C): the seed never stores one, the portfolio calculates it
+    # from `days_in_phase`, the plan and the pauses; a test checks they agree.
     traffic_light: str | None = None
+    # Days since the project entered its current phase (0 for an opportunity).
+    days_in_phase: int = 0
     next_milestone: str | None = None
+    # Days from the seed's day to the milestone's due date (RGB-11); negative is overdue.
+    milestone_in_days: int = 14
     pause: str | None = None  # "active" or "overdue"
     cadastral_index: int | None = None
     # Differences from TECHNICAL_DATA for this project.
@@ -233,7 +239,9 @@ PROJECTS: tuple[ProjectSpec, ...] = (
         300,
         "Contacto directo (ficticio)",
         traffic_light="green",
+        days_in_phase=7,  # 1.0 of 2 weeks
         next_milestone="Reunión de arranque con el cliente",
+        milestone_in_days=3,
         cadastral_index=1,
     ),
     ProjectSpec(
@@ -249,7 +257,9 @@ PROJECTS: tuple[ProjectSpec, ...] = (
         420,
         "Cliente recurrente (ficticio)",
         traffic_light="amber",
+        days_in_phase=35,  # paused for the last 5 days: 30 active days of 35 (5 weeks)
         next_milestone="Respuesta del cliente al brief",
+        milestone_in_days=6,
         pause="active",
         cadastral_index=2,
         technical_overrides={"year": "1965", "polygonPlotArea": "480", "use": "Industrial"},
@@ -267,7 +277,9 @@ PROJECTS: tuple[ProjectSpec, ...] = (
         500,
         "Concurso privado (ficticio)",
         traffic_light="amber",
+        days_in_phase=36,  # 5.1 of 6 weeks
         next_milestone="Entrega del paquete de anteproyecto",
+        milestone_in_days=12,
         cadastral_index=3,
         technical_overrides={
             "slope": "12",
@@ -289,7 +301,9 @@ PROJECTS: tuple[ProjectSpec, ...] = (
         260,
         "Cliente recurrente (ficticio)",
         traffic_light="red",
+        days_in_phase=60,  # paused for the last 40 days: 20 active days of 14 (2 weeks)
         next_milestone="Licencia de obras",
+        milestone_in_days=-2,
         pause="overdue",
         cadastral_index=4,
     ),
@@ -306,7 +320,9 @@ PROJECTS: tuple[ProjectSpec, ...] = (
         200,
         "Recomendación de un cliente anterior (ficticia)",
         traffic_light="red",
+        days_in_phase=80,  # 11.4 of 10 weeks
         next_milestone="Visado del proyecto de ejecución",
+        milestone_in_days=21,
         cadastral_index=5,
     ),
     ProjectSpec(
@@ -322,7 +338,9 @@ PROJECTS: tuple[ProjectSpec, ...] = (
         120,
         "Contacto directo (ficticio)",
         traffic_light="green",
+        days_in_phase=60,  # 8.6 of 30 weeks
         next_milestone="Certificación de la fase de estructura",
+        milestone_in_days=5,
         cadastral_index=6,
     ),
 )

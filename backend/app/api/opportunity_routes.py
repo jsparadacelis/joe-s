@@ -28,7 +28,7 @@ from backend.app.api.dependencies import (
     start_project_unit_of_work,
     update_project_sheet_unit_of_work,
 )
-from backend.app.lifecycle.domain.errors import IncompleteDeliverable, NoAuthority
+from backend.app.lifecycle.domain.errors import IncompleteDeliverable, NoAuthority, ProjectDiscarded
 from backend.app.opportunity.domain.errors import (
     OpportunityError,
     PlanAlreadyConfirmed,
@@ -69,6 +69,7 @@ _START_STATUS = {
     IncompleteDeliverable: 422,
     ProjectNotInOpportunityPhase: 409,
     PlanAlreadyConfirmed: 409,
+    ProjectDiscarded: 409,
 }
 
 _SHEET_STATUS = {NoAuthority: 403, SheetNotEditable: 409}
@@ -94,6 +95,13 @@ def _pause_json(pause: Any) -> dict[str, Any] | None:
         "overdue": pause.overdue,
         "days_overdue": pause.days_overdue,
     }
+
+
+def _phase_weeks_json(weeks: Any) -> dict[str, Any] | None:
+    if weeks is None:
+        return None
+    # A JSON number with one decimal (the clock's weeks), never text.
+    return {"active": float(weeks.active), "planned": weeks.planned}
 
 
 @router.post("/opportunities", status_code=201)
@@ -137,24 +145,16 @@ def get_portfolio(context: Context, open_unit: ReadUnit) -> dict:
                 "next_milestone": (
                     None
                     if entry.next_milestone is None
-                    else {
-                        "name": entry.next_milestone,
-                        "date": _iso(entry.next_milestone_date),
-                    }
+                    else {"name": entry.next_milestone, "date": _iso(entry.next_milestone_on)}
                 ),
                 "owner_id": entry.owner_id,
-                "owner_name": entry.owner_name,
+                "owner_name": None,
                 "blocker": None,
                 "days_since_update": entry.days_since_update,
-                "phase_weeks": (
-                    None
-                    if entry.phase_weeks is None
-                    else {
-                        "active": entry.phase_weeks.active,
-                        "planned": entry.phase_weeks.planned,
-                    }
-                ),
+                "phase_weeks": _phase_weeks_json(entry.phase_weeks),
+                "active": entry.active,
                 "pause": _pause_json(entry.pause),
+                "traffic_light": entry.traffic_light,
             }
             for entry in portfolio.entries
         ],
@@ -175,6 +175,8 @@ def get_project(code: str, open_unit: AuthenticatedRead) -> dict:
         "name": project.name,
         "current_phase": project.current_phase,
         "project_type": project.project_type,
+        "discarded": project.discarded,
+        "discard_reason": project.discard_reason,
     }
 
 

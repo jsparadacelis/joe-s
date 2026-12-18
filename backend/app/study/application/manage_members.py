@@ -10,6 +10,7 @@ from backend.app.audit.domain.event import Outcome
 from backend.app.audit.domain.ports import AuditLog
 from backend.app.study.domain.context import Qualification, RequestContext, Role
 from backend.app.study.domain.errors import (
+    CannotRevokeSelf,
     LastPartner,
     MemberAlreadyExists,
     MemberNotFound,
@@ -93,6 +94,8 @@ class ManageMembers:
             return MemberResult(error=MemberNotFound())
         if member.status is MemberStatus.REVOKED:
             return MemberResult(member=member)
+        if member.user_id is not None and member.user_id == context.user_id:
+            return self._reject(context, member_id, "revoke", CannotRevokeSelf())
         if member.role not in manageable_roles(context.role):
             return self._reject(context, member_id, "revoke", RoleRestricted())
         if member.role is Role.PARTNER and member.status is MemberStatus.ACTIVE:

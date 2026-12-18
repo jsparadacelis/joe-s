@@ -1,14 +1,16 @@
 """Seed the fictitious demonstration study (RGB-7): one study, nine people and eight projects
 spread over phases 0 to 6.
 
-Development only. It is deliberately not a migration, so production and Supabase never receive
-it, and the guard below refuses to run against anything that is not a local database. Run it as
+Development and the explicit staging path only. It is deliberately not a migration, so
+production never receives it. The default guard refuses any non-local database; staging needs
+`--staging` plus `RGB_ENV=staging`, and production identifiers are refused always. Run it as
 
-    python -m backend.app.shared.seed_demo            # or: bash scripts/seed-demo.sh
+    python -m backend.app.shared.seed_demo            # local
+    python -m backend.app.shared.seed_demo --staging  # staging (RGB_ENV=staging)
 
 The people are fictitious `study_members` (`@example.com`, made-up `user_id`s): no Supabase
 account is created. To enter the demo run the API with `AUTH_MODE=dev` and the `DEV_*` values of
-one of them (see docs/despliegue.md).
+one of them (see docs/despliegue.md and docs/staging.md).
 """
 
 from __future__ import annotations
@@ -16,12 +18,11 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import psycopg
-from psycopg.conninfo import conninfo_to_dict
 from psycopg.types.json import Jsonb
 
 from backend.app.access.application.manage_project_members import ManageProjectMembers
@@ -33,6 +34,7 @@ from backend.app.audit.infrastructure.postgres_audit_log import PostgresAuditLog
 from backend.app.briefing.application.promote_brief import PromoteBrief
 from backend.app.briefing.application.update_brief import UpdateBrief
 from backend.app.briefing.infrastructure.postgres_briefs import PostgresBriefs
+from backend.app.lifecycle.application.next_milestone_service import NextMilestoneService
 from backend.app.lifecycle.application.promotion_service import PromotionService
 from backend.app.lifecycle.application.validators import VALIDATORS_BY_PHASE
 from backend.app.lifecycle.infrastructure.postgres_lifecycle import PostgresLifecycle
@@ -61,7 +63,14 @@ from backend.app.shared.demo_data import (
     fictitious_cadastral_reference,
     team_for_phase,
 )
-from backend.app.shared.seed_dev import NonLocalDatabase, assert_local_database
+from backend.app.shared.seed_dev import (
+    NonLocalDatabase,
+    SeedingForbidden,
+    assert_local_database,
+    assert_not_production_database,
+    assert_staging_database,
+    database_identity,
+)
 from backend.app.study.application.manage_members import ManageMembers
 from backend.app.study.domain.context import Qualification, RequestContext, Role
 from backend.app.study.infrastructure.postgres_members import (
@@ -74,7 +83,14 @@ from backend.app.technical_data.infrastructure.postgres_technical_data import Po
 from backend.app.timing.application.pause_service import PauseService
 from backend.app.timing.infrastructure.postgres_pauses import PostgresPauses
 
-__all__ = ["DemoSeedForbidden", "NonLocalDatabase", "SeedResult", "assert_demo_target", "seed_demo"]
+__all__ = [
+    "DemoSeedForbidden",
+    "NonLocalDatabase",
+    "SeedResult",
+    "SeedingForbidden",
+    "assert_demo_target",
+    "seed_demo",
+]
 
 # Environments in which seeding demonstration data makes sense. Anything else (production,
 # staging, an empty or misspelled value) is refused: unknown means unsafe.
@@ -83,26 +99,46 @@ SAFE_ENVIRONMENTS = frozenset({"development", "dev", "local", "test", "testing"}
 REMOTE_MARKERS = ("supabase", "pooler")
 
 
-class DemoSeedForbidden(Exception):
+class DemoSeedForbidden(SeedingForbidden):
     """The demo seed was pointed at a target it must never touch, not even with `--force`."""
 
 
 def _hosts(database_url: str) -> list[str]:
     try:
-        parts = conninfo_to_dict(database_url)
-    except Exception:
+        hosts, _, _ = database_identity(database_url)
+    except ValueError:
         # The parser may echo part of the URL, which carries credentials: say nothing of it.
         raise DemoSeedForbidden("La URL de la base de datos no es válida.") from None
-    values = [parts.get("host") or "", parts.get("hostaddr") or ""]
-    return [h.strip().lower() for value in values for h in value.split(",") if h.strip()]
+    return hosts
 
 
-def assert_demo_target(database_url: str, environment: str, *, force: bool = False) -> None:
+def assert_demo_target(
+    database_url: str,
+    environment: str,
+    *,
+    force: bool = False,
+    staging: bool = False,
+    rgb_env: str = "",
+    production_markers: list[str] | None = None,
+) -> None:
     """Raise unless seeding the demo here is safe.
 
-    Production-like environments and Supabase/pooler hosts are refused ALWAYS, `force` included.
-    Any other non-local host needs `force`. No message ever includes the URL or any credential.
+    Production-like environments, Supabase/pooler hosts and production identifiers are refused
+    ALWAYS, `force` included. The explicit staging path (`staging=True` plus `RGB_ENV=staging`)
+    accepts another Supabase database only when its identity does not mention production. Any other
+    non-local host needs `force`. No message ever includes the URL or any credential.
     """
+    if staging:
+        try:
+            assert_staging_database(
+                database_url,
+                rgb_env=rgb_env,
+                environment=environment,
+                production_markers=production_markers,
+            )
+        except SeedingForbidden as error:
+            raise DemoSeedForbidden(str(error)) from None
+        return
     if environment.strip().lower() not in SAFE_ENVIRONMENTS:
         raise DemoSeedForbidden(
             "La semilla de demostración no se ejecuta fuera de un entorno de desarrollo "
@@ -114,6 +150,10 @@ def assert_demo_target(database_url: str, environment: str, *, force: bool = Fal
             "remoto. Ni siquiera con --force."
         )
     assert_local_database(database_url, force=force)
+    try:
+        assert_not_production_database(database_url, production_markers)
+    except SeedingForbidden as error:
+        raise DemoSeedForbidden(str(error)) from None
 
 
 def _fail(step: str, error: object) -> RuntimeError:
@@ -142,6 +182,9 @@ class _Services:
 
     conn: psycopg.Connection
     context: RequestContext
+    # The instant the next promotion is stamped with: the seed moves it back so each project
+    # entered its phases in the past and the portfolio's clock has something to calculate.
+    moment: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     def __post_init__(self) -> None:
         conn = self.conn
@@ -154,13 +197,20 @@ class _Services:
         sheets, plans = PostgresProjectSheets(conn), PostgresProjectPlans(conn)
         scorings = PostgresScorings(conn)
         self.promotion = PromotionService(
-            PostgresLifecycle(conn), self.audit_log, VALIDATORS_BY_PHASE, roles
+            PostgresLifecycle(conn),
+            self.audit_log,
+            VALIDATORS_BY_PHASE,
+            roles,
+            clock=lambda: self.moment,
         )
         self.create = CreateOpportunity(PostgresOpportunities(conn), self.audit_log)
         self.score = ScoringService(scorings, PostgresScoringSettings(conn), self.audit_log)
         self.start = StartProject(plans, scorings, self.promotion, self.audit_log)
+        self.milestone = NextMilestoneService(PostgresLifecycle(conn), self.audit_log, roles)
         self.update_sheet = UpdateProjectSheet(sheets, plans, self.audit_log)
-        self.promote_sheet = PromoteProjectSheet(sheets, plans, self.promotion, self.audit_log)
+        self.promote_sheet = PromoteProjectSheet(
+            sheets, plans, self.promotion, self.audit_log, clock=lambda: self.moment
+        )
         briefs = PostgresBriefs(conn)
         self.update_brief = UpdateBrief(briefs, self.technical, roles, self.audit_log)
         self.promote_brief = PromoteBrief(
@@ -255,8 +305,6 @@ def _sheet_fields(spec: ProjectSpec, today: date) -> dict[str, str]:
         "project_director": "Carla Prueba",
         "technical_lead": "Daniel Simulado",
         "contact": f"Persona de contacto de {spec.client}, contacto@example.com",
-        "next_milestone": spec.next_milestone or "Reunión de seguimiento",
-        "next_milestone_on": _iso(today + timedelta(days=14)),
         "main_risk": "Retraso en la respuesta del cliente (ejemplo ficticio).",
         "risk_owner": "Carla Prueba",
         "repository_path": f"demo://repositorio/{spec.cadastral_index:02d}",
@@ -325,8 +373,14 @@ def _finalize_deliverable(
 
 
 _LATE_DELIVERABLES: dict[int, dict[str, Any]] = {
+    # RGB-35: the phase 3 validator asks for the four points of the preliminary package.
     3: {
-        "package": {"title": "Paquete de anteproyecto (ficticio)", "status": "approved"},
+        "preliminary_package": {
+            "alternatives": ["Alternativa A (ficticia)", "Alternativa B (ficticia)"],
+            "target_cost": 350000,
+            "materiality_links": ["https://ejemplo.example/anteproyecto/carpeta"],
+            "client_approval": {"date": "2026-06-15", "registered_by": SEED_USER},
+        },
         "relief_viewer": {"used": True},
     },
     4: {
@@ -337,6 +391,13 @@ _LATE_DELIVERABLES: dict[int, dict[str, Any]] = {
         "execution_project": {"issued": True, "coordinated": True, "visa": "ficticio"},
     },
 }
+
+
+def _enter_phase_at(services: _Services, spec: ProjectSpec, now: datetime, phase: int) -> None:
+    """Stamp the next promotion into `phase`: the current phase was entered `days_in_phase` days
+    ago and each earlier one a week before the next, so the dates are strictly increasing."""
+    days = spec.days_in_phase + (spec.target_phase - phase) * 7
+    services.moment = now - timedelta(days=days)
 
 
 def _promote(services: _Services, code: str, phase: int) -> None:
@@ -372,14 +433,20 @@ def _advance_project(
 
     if phase >= 1:
         weeks = list(make_plan(ProjectType(spec.project_type), Scale(spec.scale)).weeks)
+        _enter_phase_at(services, spec, now, 1)
         started = services.start.execute(context, code, spec.scale, weeks)
         if not started.transition.ok:
             raise _fail(f"starting {code}", started.transition.error)
+        due_on = _iso(today + timedelta(days=spec.milestone_in_days))
+        changed = services.milestone.change(context, code, spec.next_milestone, due_on)
+        if changed.error is not None:
+            raise _fail(f"setting the next milestone of {code}", changed.error)
     if phase >= 2:
         fields = _sheet_fields(spec, today)
         edited = services.update_sheet.execute(context, code, fields, None)
         if edited.error is not None:
             raise _fail(f"completing the sheet of {code}", edited.error)
+        _enter_phase_at(services, spec, now, 2)
         promoted = services.promote_sheet.execute(context, code)
         if promoted.error is not None:
             raise _fail(f"promoting the sheet of {code}", promoted.error)
@@ -393,12 +460,14 @@ def _advance_project(
         if edited.error is not None:
             raise _fail(f"writing the brief of {code}", edited.error)
     if phase >= 3:
+        _enter_phase_at(services, spec, now, 3)
         promoted = services.promote_brief.execute(context, code)
         if promoted.error is not None:
             raise _fail(f"promoting the brief of {code}", promoted.error)
     for late in (3, 4, 5):
         if phase > late:
             _finalize_deliverable(services, project.id, code, late, _LATE_DELIVERABLES[late])
+            _enter_phase_at(services, spec, now, late + 1)
             _promote(services, code, late)
 
     _track(services, spec, project.id, code)
@@ -408,19 +477,20 @@ def _advance_project(
 
 
 def _track(services: _Services, spec: ProjectSpec, project_id: str, code: str) -> None:
-    """Responsible, next milestone and traffic light: no use case writes them yet."""
+    """Responsible and activation: no use case writes them yet (the milestone has one).
+
+    The traffic light is not stored: the portfolio calculates it from the clock (RGB-11 C)."""
     if spec.target_phase == 0:
         return
     services.conn.execute(
-        "UPDATE projects SET responsible_id = %s, next_milestone = %s, traffic_light = %s, "
-        "active = true WHERE id = %s::uuid",
-        (spec.owner, spec.next_milestone, spec.traffic_light, project_id),
+        "UPDATE projects SET responsible_id = %s, active = true WHERE id = %s::uuid",
+        (spec.owner, project_id),
     )
     services.note(
         "project",
         code,
         "seed_tracking",
-        {"traffic_light": spec.traffic_light, "next_milestone": spec.next_milestone},
+        {"responsible_id": spec.owner},
     )
 
 
@@ -482,14 +552,34 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="permite un host no local (nunca Supabase ni producción)",
     )
+    parser.add_argument(
+        "--check-only",
+        action="store_true",
+        help="comprueba el destino y sale sin migrar ni sembrar",
+    )
+    parser.add_argument(
+        "--staging",
+        action="store_true",
+        help="permite la base de staging (exige además RGB_ENV=staging)",
+    )
     args = parser.parse_args(argv)
     settings = Settings()
     try:
         if settings.dev_study_id == DEMO_STUDY_ID:
             raise DemoSeedForbidden("DEV_STUDY_ID no puede ser el id del estudio de demostración.")
-        assert_demo_target(settings.database_url, settings.environment, force=args.force)
+        assert_demo_target(
+            settings.database_url,
+            settings.environment,
+            force=args.force,
+            staging=args.staging,
+            rgb_env=settings.rgb_env,
+            production_markers=settings.production_db_markers,
+        )
+        if args.check_only:
+            print("Destino de la siembra comprobado: se puede sembrar la demo.")
+            return 0
         result = seed_demo(settings.database_url)
-    except (DemoSeedForbidden, NonLocalDatabase) as error:
+    except SeedingForbidden as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     except psycopg.Error as error:

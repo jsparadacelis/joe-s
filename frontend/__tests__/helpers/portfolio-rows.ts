@@ -3,10 +3,16 @@ import type { Portfolio, PortfolioRow } from "@/lib/portfolio";
 /** Fictitious rows shared by the portfolio component tests. Reference date: 2026-10-24. */
 export const TODAY = "2026-10-24";
 
+const lightOf = (status: PortfolioRow["status"]) =>
+  status === "green" || status === "amber" || status === "red" ? status : null;
+
 export function makeRow(extra: Partial<PortfolioRow> = {}): PortfolioRow {
   // RGB-23: `phaseWeeks` is a required field. It is `null` if and only if the status is `no-plan`,
   // so a `no-plan` row built without an explicit value gets `null` (keeps the pre-RGB-23 tests valid).
   const phaseWeeks = extra.status === "no-plan" ? null : { active: 2, planned: 5 };
+  // RGB-11 (slice C): the invariant is `phaseWeeks` != null => `trafficLight` != null (the API sends
+  // them together). A row with weeks but a status that is not a colour (paused) keeps a green light.
+  const weeks = "phaseWeeks" in extra ? extra.phaseWeeks : phaseWeeks;
   return {
     code: "PRY-EJ-901",
     name: "Test project (ejemplo)",
@@ -14,16 +20,22 @@ export function makeRow(extra: Partial<PortfolioRow> = {}): PortfolioRow {
     status: "green",
     nextMilestone: { name: "Preliminary design review", date: "2026-11-15" },
     owner: "Ana Test",
+    // RGB-11 (B4): the stable id of the owner; derived from the visible name unless a test gives it.
+    ownerId: `id-${extra.owner ?? "Ana Test"}`,
     blocker: null,
     daysSinceUpdate: 1,
     phaseWeeks,
     pause: null,
+    // RGB-8: every project counts as active unless it is still an opportunity.
+    active: extra.status !== "no-plan",
+    // RGB-11 (slice A): the stored light, kept while paused; by default the light of the status.
+    trafficLight: weeks === null ? null : (lightOf(extra.status ?? "green") ?? "green"),
     ...extra,
   };
 }
 
 /**
- * Summary of ROWS with TODAY: active 5, at risk 2 (R2 amber, R3 red),
+ * Summary of ROWS with TODAY: active 4 (the phase-0 row is an opportunity), at risk 2 (R2 amber, R3 red),
  * milestones in 7 days 2 (R1 on day 2, R3 on day 7), stale 2 (R2 with 8 days, R4 with 9).
  */
 export const ROWS: PortfolioRow[] = [

@@ -51,6 +51,11 @@ def test_every_error_carries_a_code_and_a_spanish_message():
             "last_partner",
             "No se puede revocar al último socio activo del estudio. Invita antes a otro socio.",
         ),
+        (
+            errors.CannotRevokeSelf(),
+            "cannot_revoke_self",
+            "No puedes retirarte el acceso a ti mismo. Pide a otro socio o director que lo haga.",
+        ),
         (errors.MemberNotFound(), "member_not_found", "No existe ese miembro en el estudio."),
         (errors.InvalidEmail(), "invalid_email", "El correo no es válido."),
     ]
@@ -71,6 +76,7 @@ def test_every_error_carries_a_code_and_a_spanish_message():
         errors.RoleRestricted,
         errors.QualificationsRestricted,
         errors.LastPartner,
+        errors.CannotRevokeSelf,
         errors.MemberAlreadyExists,
         errors.MemberNotFound,
         errors.InvalidEmail,

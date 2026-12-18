@@ -94,13 +94,16 @@ describe("<BriefForm> editable", () => {
     expect(control("Aprobación del cliente")).toHaveValue("pending");
   });
 
-  it("marks the five required fields and hints required/optional", () => {
+  // E5 (2026-12-03 audit): promoting requires the client approval to be recorded, so it is marked as required too
+  // (the original contract listed it as optional, which contradicted the promote panel).
+  it("marks the required fields (the five plus the client approval) and hints required/optional", () => {
     setup();
-    for (const label of ["Necesidades", "Programa", "Condicionantes", "Presupuesto objetivo", "Plazo"]) {
+    for (const label of ["Necesidades", "Programa", "Condicionantes", "Presupuesto objetivo", "Plazo", "Aprobación del cliente"]) {
       expect(control(label)).toHaveAttribute("aria-required", "true");
       expect(control(label)).toHaveAccessibleDescription(/Obligatorio/);
     }
-    for (const label of ["Levantamiento topográfico", "Alineación", "Aprobación del cliente"]) {
+    expect(control("Aprobación del cliente")).toHaveAccessibleDescription(/no puede quedar en «Pendiente»/);
+    for (const label of ["Levantamiento topográfico", "Alineación"]) {
       expect(control(label)).not.toHaveAttribute("aria-required", "true");
       expect(control(label)).toHaveAccessibleDescription(/Opcional/);
     }

@@ -10,6 +10,8 @@ export type Member = {
   role: string;
   qualifications: string[];
   status: MemberStatus;
+  /** True on the caller's own row (computed by the API): that row cannot be revoked. */
+  is_self?: boolean;
 };
 
 export type MemberInvitation = { email: string; role: string; qualifications: string[] };
@@ -42,6 +44,13 @@ export function isValidEmail(email: string): boolean {
   if (parts.length !== 2) return false;
   const [local, domain] = parts;
   return /^\S+$/.test(local) && /^[^\s.]+(\.[^\s.]+)+$/.test(domain);
+}
+
+/** Fired on `window` when the team list changed elsewhere (e.g. an invite from the header). */
+export const MEMBERS_CHANGED_EVENT = "rgb:members-changed";
+
+export function notifyMembersChanged(): void {
+  window.dispatchEvent(new CustomEvent(MEMBERS_CHANGED_EVENT));
 }
 
 export async function fetchMembers(request: ApiRequest = defaultRequest): Promise<Member[]> {

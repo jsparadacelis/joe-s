@@ -2,10 +2,14 @@
 
 Front en Vercel, backend en Google Cloud Run (`europe-west1`, Bélgica, dentro de la capa gratuita) y base de datos en Supabase (`eu-west-1`, Irlanda). Hasta el 2026-11-22 la API estuvo en `us-central1`; se movió en RGB-54 porque cada consulta cruzaba el Atlántico (1,3–1,8 s por petición, ver [el plan](plans/RGB-54/plan.md)). Ahora los datos no salen de la UE.
 
+> **Staging:** hay un entorno aparte para probar antes de producción, con su propia base,
+> `rgb-api-staging` en Cloud Run, el front desde la rama `staging` de Vercel y datos ficticios.
+> Cómo crearlo, desplegarlo, resetearlo y sus riesgos: [docs/staging.md](staging.md).
+
 ## 1. Base de datos (Supabase)
 
 1. Crea el proyecto (región UE). Guarda la contraseña de la base de datos; si lleva símbolos (`@`, `/`, `:`, `#`, espacios) rompe la URL, así que usa una de solo letras y números.
-2. Copia la cadena del **pooler en modo sesión** (*Project Settings → Database → Connection string → Session pooler*, puerto 5432, usuario `postgres.<ID-del-proyecto>`). Sirve tanto para migrar como para la API. No uses la conexión directa (`db.<ID>.supabase.co`): en el plan gratuito solo responde por IPv6, que muchas redes y Cloud Run no tienen. El modo transacción también sirve para la API, porque `SET LOCAL ROLE` y `set_config(..., true)` viven dentro de la transacción.
+2. Copia la cadena del **pooler en modo sesión** (*Project Settings → Database → Connection string → Session pooler*, puerto 5432, usuario `postgres.<ID-del-proyecto>`). Esa es la cadena del **propietario**: se usa para migrar, `bootstrap_member`, `seed_dev` y `seed_demo`, no para la API. La API usa otra cadena con el usuario `rgb_api.<ID-del-proyecto>` (ver «Dos cadenas de conexión», abajo). No uses la conexión directa (`db.<ID>.supabase.co`): en el plan gratuito solo responde por IPv6, que muchas redes y Cloud Run no tienen. El modo transacción también sirve para la API, porque `SET LOCAL ROLE` y `set_config(..., true)` viven dentro de la transacción.
 3. Aplica las migraciones desde tu máquina, con la contraseña por entrada interactiva (zsh; en bash, `read -rs -p "Contraseña: " PW`):
 
    ```bash
@@ -18,6 +22,23 @@ Front en Vercel, backend en Google Cloud Run (`europe-west1`, Bélgica, dentro d
    Salida esperada: la lista de migraciones nuevas (`001_baseline.sql` … `008_scoring.sql` en una base vacía; `ninguna` si ya está al día). Probado contra Supabase (2026-10-24): `002_multistudy.sql` (rol `rgb_app` y `GRANT`) se aplica sin problemas. Ejecútalo en una terminal normal: dentro de Claude Code, `!` no da entrada interactiva y la contraseña llega vacía.
 4. Plan gratuito: Supabase **pausa el proyecto tras una semana sin actividad**. Reactívalo desde el panel o programa un ping que haga una consulta (`/api/health` no toca la base).
 
+### Dos cadenas de conexión (RGB-5)
+
+Desde la migración `017_audit_hardening.sql` hay dos roles y, por tanto, dos secretos:
+
+- **`database-url`** (`postgres.<ID>`, propietario): solo para migraciones, `bootstrap_member`, `seed_dev` y `seed_demo`.
+- **`database-url-api`** (`rgb_api.<ID>`): es el que usa la API. `rgb_api` es un rol de login sin propiedad, miembro de `rgb_app`; cada transacción hace `SET LOCAL ROLE rgb_app`. No puede desactivar ni borrar el disparador de auditoría. No tiene permisos propios: solo `USAGE` sobre el esquema para encontrar las tablas por nombre.
+
+En una instalación nueva, el orden es: aplicar las migraciones con `database-url`, crear la contraseña de `rgb_api` y el secreto `database-url-api`, y desplegar o actualizar la API con ese secreto. Para crear el secreto, pide la contraseña por entrada interactiva (no la dejes en el historial):
+
+```bash
+read -rs "PW?Contraseña de rgb_api: "; echo
+printf '%s' "postgresql://rgb_api.<ID>:${PW}@<host-del-pooler>:5432/postgres" \
+  | gcloud secrets create database-url-api --data-file=-; unset PW
+```
+
+Si el secreto ya existe, añade una versión nueva con `gcloud secrets versions add database-url-api --data-file=-`. Para rotar la contraseña: `ALTER ROLE rgb_api PASSWORD '…'` desde una terminal propia y una versión nueva del secreto. `database-url` no se toca.
+
 ## 2. Backend (Cloud Run)
 
 Requisitos: proyecto de Google Cloud con facturación activada (la capa gratuita lo exige) y `gcloud` instalado.
@@ -29,8 +50,9 @@ REGION=europe-west1  # Tier 1 y cerca del pooler de Supabase (Irlanda); no uses 
 gcloud config set project $PROYECTO
 gcloud services enable run.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com cloudbuild.googleapis.com
 
-# Secreto con la conexión a la base de datos
+# Secretos con las dos conexiones a la base de datos (ver «Dos cadenas de conexión»)
 printf '%s' 'postgresql://...' | gcloud secrets create database-url --data-file=-
+# database-url-api se crea después de aplicar la 017 y poner contraseña a rgb_api.
 
 # Primer despliegue (construye con backend/Dockerfile)
 gcloud run deploy rgb-api \
@@ -39,9 +61,11 @@ gcloud run deploy rgb-api \
   --allow-unauthenticated \
   --min-instances 0 --max-instances 2 \
   --memory 512Mi --cpu 1 \
-  --set-secrets DATABASE_URL=database-url:latest \
+  --set-secrets DATABASE_URL=database-url-api:latest \
   --set-env-vars CORS_ORIGINS=https://<dominio-de-vercel>
 ```
+
+La API usa `database-url-api` (rol `rgb_api`). El Job de migraciones sigue usando `database-url` (propietario). En una instalación nueva, aplica primero las migraciones con el Job, crea `database-url-api` y después despliega el servicio.
 
 Dale a la cuenta de servicio de Cloud Run el rol `Secret Manager Secret Accessor`. La URL resultante (hoy `https://rgb-api-368607571687.europe-west1.run.app`) es el valor de `NEXT_PUBLIC_API_URL` en Vercel.
 
@@ -59,13 +83,13 @@ gcloud run jobs deploy rgb-migrar \
 gcloud run jobs execute rgb-migrar --region $REGION --wait
 ```
 
-El secreto `database-url` apunta al pooler en modo sesión, el mismo que se usó para migrar a mano.
+El Job usa el secreto `database-url` (propietario), el mismo que se usó para migrar a mano. La API usa `database-url-api` (`rgb_api`): no los intercambies. Si el servicio `rgb-api` se despliega con `database-url`, vuelve a conectar como propietario y puede desactivar el disparador de auditoría.
 
 ### Notas
 
 - Escala a cero: la primera petición tras un rato sin uso tarda 6–7 s (arranque en frío). `--min-instances 1` lo evita, pero sale de la capa gratuita (~9–10 $/mes).
 - Mientras no exista autenticación (RGB-2) la API usa un estudio y usuario ficticios (`DEV_ESTUDIO_ID`, `DEV_USUARIO_ID`). No publiques endpoints de negocio ni datos reales hasta tenerla.
-- **Estudio ficticio de desarrollo.** Las escrituras de la API (por ejemplo `PUT /api/settings/plan/...`) necesitan que exista la fila de `studies` con el id `DEV_STUDY_ID` (por defecto `00000000-0000-0000-0000-00000000e001`); sin ella la clave foránea falla. En local la siembra `bash scripts/dev.sh` con `python -m backend.app.shared.seed_dev` (idempotente, nombre «Estudio de desarrollo»). No es una migración a propósito: producción y Supabase no la reciben, y el script se niega a correr contra un host que no sea local salvo con `--force`. Cuando llegue la autenticación (RGB-2) los estudios reales se crearán por su propio flujo.
+- **Estudio ficticio de desarrollo.** Las escrituras de la API (por ejemplo `PUT /api/settings/plan/...`) necesitan que exista la fila de `studies` con el id `DEV_STUDY_ID` (por defecto `00000000-0000-0000-0000-00000000e001`); sin ella la clave foránea falla. En local la siembra `bash scripts/dev.sh` con `python -m backend.app.shared.seed_dev` (idempotente, nombre «Estudio de desarrollo»). No es una migración a propósito: producción y Supabase no la reciben, y el script se niega a correr contra un host que no sea local salvo con `--force`; esa excepción tampoco acepta la base de producción (`PRODUCTION_DB_MARKERS`) ni `ENVIRONMENT=production`. Para staging existe la vía explícita `--staging` (ver [staging.md](staging.md)). Cuando llegue la autenticación (RGB-2) los estudios reales se crearán por su propio flujo.
 - Topes de los ajustes del plan: semanas enteras entre 1 y 520 (7 valores) y factor de escala entre 0,1 y 10; fuera de rango la API responde 422 con `{detail:{code,message}}` (`invalid_weeks`, `invalid_factor`). Cualquier otra petición mal formada responde 422 con `code: "invalid_request"` (no el `detail` en lista de FastAPI).
 - El Dockerfile y las dependencias de Python viven en `backend/`; el contexto de construcción es esa carpeta. `railway.toml` (primera opción, Railway) se eliminó.
 
@@ -100,7 +124,9 @@ Un estudio de ejemplo para ver la app con contenido: **«Estudio de demostració
 ### Cómo ejecutarla en local
 
 ```bash
-bash scripts/seed-demo.sh                      # Postgres + migraciones + siembra
+npm --prefix frontend run seed                 # Postgres + migraciones + siembra
+# equivale a:
+bash scripts/seed-demo.sh
 # o, con la base local ya levantada y migrada:
 python -m backend.app.shared.seed_demo
 ```
@@ -112,10 +138,11 @@ Es idempotente: si el estudio de demostración ya tiene proyectos no escribe nad
 La siembra no es una migración y se protege por varias vías (con tests):
 
 1. **Siempre se niega**, incluso con `--force`, si `ENVIRONMENT` no es de desarrollo (`development`, `dev`, `local`, `test`; `production`, `staging` o vacío se rechazan) o si el host contiene `supabase` o `pooler`.
-2. Reutiliza `assert_local_database`: un host que no sea local exige `--force` (solo para un Postgres propio, p. ej. en una red de Docker).
-3. Usa un estudio **propio y fijo** (`00000000-0000-0000-0000-00000000de00`), distinto de `DEV_STUDY_ID` (`...e001`). Si ese id existe con otro nombre, aborta. Corre como el rol `rgb_app` con la RLS del estudio de demostración: no puede ver ni tocar otro estudio ni la tabla de miembros reales.
-4. Los mensajes de error nunca incluyen la URL ni credenciales.
-5. Quien actúa es `seed` (no una persona) en la auditoría, las promociones, el scoring, las pausas y las asignaciones. Ninguna acción de IA interviene.
+2. `scripts/seed-demo.sh` comprueba el destino **antes de migrar** con `python -m backend.app.shared.seed_demo --check-only`: si se rechaza, sale con error sin tocar la base y `schema_migrations` no cambia.
+3. Reutiliza `assert_local_database`: un host que no sea local exige `--force` (solo para un Postgres propio, p. ej. en una red de Docker).
+4. Usa un estudio **propio y fijo** (`00000000-0000-0000-0000-00000000de00`), distinto de `DEV_STUDY_ID` (`...e001`). Si ese id existe con otro nombre, aborta. Corre como el rol `rgb_app` con la RLS del estudio de demostración: no puede ver ni tocar otro estudio ni la tabla de miembros reales.
+5. Los mensajes de error nunca incluyen la URL ni credenciales.
+6. Quien actúa es `seed` (no una persona) en la auditoría, las promociones, el scoring, las pausas y las asignaciones. Ninguna acción de IA interviene.
 
 ### Qué crea
 
@@ -199,7 +226,7 @@ La guía de abajo se conserva como referencia del procedimiento.
 
 1. **Antes:** CI en verde en `main` y `curl https://rgb-api-368607571687.europe-west1.run.app/api/health` responde `ok`.
 2. **Migraciones (en este orden, una sola ejecución):** `006`, `007`, `008` solo crean tablas nuevas (con RLS; `opportunity_scorings` es de solo inserción), sin tocar datos existentes. Aplícalas con el Job (`gcloud run jobs deploy rgb-migrar …` y `execute --wait`, ver arriba) o a mano con `python -m backend.app.shared.migrate`. Salida esperada: `006_opportunities.sql, 007_pauses.sql, 008_scoring.sql`. El migrador corre cada archivo en su transacción: si una falla, las anteriores quedan aplicadas y se puede reintentar.
-3. **Estudio ficticio:** las escrituras (alta de oportunidad, pausas, scoring, ajustes) fallan por clave foránea si no existe la fila de `studies` con `DEV_STUDY_ID`. La siembra no es una migración y se niega a correr contra un host no local, así que en producción es una decisión consciente: `DATABASE_URL=<pooler> python -m backend.app.shared.seed_dev --force` (idempotente). Hazlo solo mientras la API siga usando el contexto ficticio y la base solo tenga datos de demo (RGB-2 trae los estudios reales).
+3. **Estudio ficticio:** las escrituras (alta de oportunidad, pausas, scoring, ajustes) fallan por clave foránea si no existe la fila de `studies` con `DEV_STUDY_ID`. La siembra no es una migración y la guarda de producción impide ejecutarla contra la base de producción (identificadores en `PRODUCTION_DB_MARKERS` y `ENVIRONMENT=production` se rechazan aunque se pase `--force`). El procedimiento histórico con `seed_dev --force` ya no es una vía válida; producción tiene datos reales y `AUTH_MODE=supabase`, así que no debe recibir datos de demostración.
 4. **Backend:** `gcloud run deploy rgb-api --source backend --region $REGION` (conserva secretos y variables del servicio actual).
 5. **Comprobar (solo lectura):** `GET /api/health`, `GET /api/portfolio` (200 con `projects` vacío o con las filas sembradas), `GET /api/settings/scoring` (200 con los pesos por defecto) y `GET /api/projects/PRY-0000-000/pauses` (404 con `{detail:{code,message}}`, no el 404 genérico de ruta). No lances `POST`/`PUT` de prueba contra Cloud Run: la API es pública, sin autenticación, y cada escritura queda en la auditoría.
 6. **Front:** no hace falta redesplegar (`NEXT_PUBLIC_API_URL` ya está fijada). Abre `/portfolio` y `/projects` en producción y comprueba que cargan.
@@ -226,12 +253,13 @@ Hasta ahora la API corre con un estudio y un usuario ficticios (`AUTH_MODE=dev`,
 | --- | --- | --- |
 | `AUTH_MODE` | `dev` (por defecto) o `supabase` | Con `supabase` los endpoints de negocio exigen `Authorization: Bearer <token>`; `/api/health` sigue público. Un valor distinto no arranca. |
 | `SUPABASE_URL` | `https://teiegxepgraxxsuisgtb.supabase.co` | Obligatoria con `AUTH_MODE=supabase`: sin ella la API no arranca. De ahí salen el emisor del token y las claves públicas (`/auth/v1/.well-known/jwks.json`). |
-| `ENVIRONMENT` | `production` | Con `AUTH_MODE=dev` y `ENVIRONMENT=production` la API arranca, pero deja un aviso en el registro. |
+| `ENVIRONMENT` | `production` | Informativo para los datos y las guardas de siembra. No decide el modo de acceso. |
+| `RGB_ENV` | vacío | Marca explícita de entorno. `production` impide `AUTH_MODE=dev`; en Cloud Run, dev solo se permite con `staging` o `local`. |
 | `MFA_REQUIRED` | `true` (por defecto) o `false` | RGB-58. Con `false` la API no exige el segundo factor al socio. Vacía o con un valor distinto de `true`/`false` (también `0`, `off` o `FALSE`), la API no arranca. Ver el apartado 6. |
 
 ```bash
 gcloud run services update rgb-api --region $REGION \
-  --update-env-vars AUTH_MODE=dev,ENVIRONMENT=production,SUPABASE_URL=https://teiegxepgraxxsuisgtb.supabase.co
+  --update-env-vars AUTH_MODE=supabase,ENVIRONMENT=production,SUPABASE_URL=https://teiegxepgraxxsuisgtb.supabase.co
 ```
 
 ### 2b. Variables del front en Vercel (RGB-2b)
@@ -269,7 +297,7 @@ Son `NEXT_PUBLIC_*`: Next las incrusta en el build, así que cambiar cualquiera 
 
 ### 4. Vuelta atrás
 
-Vuelve a `dev`: `gcloud run services update rgb-api --region $REGION --update-env-vars AUTH_MODE=dev`. Es inmediato y no pierde datos. En el front, vuelve a `NEXT_PUBLIC_AUTH_MODE=dev` en Vercel y redespliega (sin variables de Supabase vuelve el comportamiento anterior). Si solo vuelves el back a `dev`, el front en `supabase` sigue pidiendo acceso, pero funciona. La migración 010 solo añade una tabla y una función, así que se puede dejar aplicada con el backend anterior.
+En producción no se vuelve a `dev` sin querer: en Cloud Run la API se niega a arrancar con `AUTH_MODE=dev` salvo que `RGB_ENV` sea `staging` o `local`, y `RGB_ENV=production` también lo impide. Para una vuelta atrás de emergencia hay que hacer el opt-in explícito (`AUTH_MODE=dev,RGB_ENV=local`), comprobar `/api/health` y volver a `AUTH_MODE=supabase` en cuanto se arregle el acceso. Lo normal es probar sin acceso en [staging](staging.md). En el front, vuelve a `NEXT_PUBLIC_AUTH_MODE=dev` en Vercel y redespliega solo si el back también está en `dev`; si el back sigue en `supabase`, el front en `dev` no envía token y las rutas de negocio responden 401. La migración 010 solo añade una tabla y una función, así que se puede dejar aplicada con el backend anterior.
 
 ### 5. Qué no está verificado aún
 
@@ -299,8 +327,68 @@ Hay un interruptor en cada lado, **encendido por defecto**: `MFA_REQUIRED` (Clou
 
 No se borra nada: la pantalla `/login/mfa` y los factores TOTP de Supabase siguen ahí, así que al volver a ponerlo cada socio usa el mismo código de antes. Una cookie `rgb-mfa-required` antigua se ignora mientras está apagado y caduca sola en 1 hora. Una pestaña abierta con el front anterior conserva el valor antiguo hasta que se recarga.
 
+### Despliegue del 2026-12-04 (RGB-58, segundo factor apagado para demos)
+
+- **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1 --update-env-vars MFA_REQUIRED=false`.
+  - La primera revisión, `rgb-api-00003-2g8` desde `main` (`b1839e5`), daba 500 en todas las rutas. La imagen instaló `opentelemetry-api` 1.46.0, que rompe la telemetría de FastAPI 0.165 (`TypeError` en `get_logger`).
+  - Se volvió a `rgb-api-00002-9wd` en un par de minutos y se fijó `opentelemetry-api<1.46` en `backend/requirements.txt`.
+  - Revisión buena: `rgb-api-00004-k9p`, con el 100 % del tráfico. Se probó con una etiqueta antes de pasarle el tráfico.
+- **Front:** `NEXT_PUBLIC_MFA_REQUIRED=false` en Vercel (producción) y redespliegue de `b1839e5`.
+- **Vuelta atrás:** apartado 6, «Volver a ponerlo».
+- **Lección:** `requirements.txt` solo pone versiones mínimas, así que cada despliegue puede traer versiones nuevas. Después de desplegar, prueba siempre `/api/health`, o mejor una revisión etiquetada antes de pasarle el tráfico.
+
+### Despliegue del 2026-12-09 (E3 revisada y RGB-23 B)
+
+- **Qué entra:** PR #111 (arreglos de la ficha de E3: referencia catastral validada en el servidor) y PR #112 (`GET /api/projects/{code}/timing` y «Plan y tiempos» con el reloj real).
+- **Migraciones:** ninguna; producción ya tenía la `021`.
+- **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1 --no-traffic --tag candidate` desde `main` (`c553e29`). Revisión `rgb-api-00023-yan`, probada por la etiqueta (`/api/health` 200; `/api/portfolio` y `/timing` 401 sin sesión, la ruta existe) y luego con el 100 % del tráfico. La anterior, `rgb-api-00015-z6h`. Sin errores en los logs de la revisión nueva.
+- **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00015-z6h=100`.
+- **Front:** Vercel publicó `main` al mergear (`c553e29`, `READY`).
+
+### Despliegue del 2026-12-10 (RGB-16, arreglos de la auditoría)
+
+- **Qué entra:** PR #116 (un descartado no se puede promover; la fase 0 cerrada enseña el scoring y el plan congelados).
+- **Migraciones:** ninguna.
+- **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1` desde `main` (`5135ccd`). **Ojo:** el tráfico seguía fijado a `rgb-api-00023-yan` (etiqueta `candidate` del despliegue anterior), así que la revisión nueva `rgb-api-00017-qwr` se creó como «Retired», sin tráfico; se le pasó con `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00017-qwr=100`. Tras un despliegue con `--no-traffic`, el siguiente `deploy` no mueve el tráfico solo: comprueba `status.traffic`. `/api/health` 200; rutas de negocio 401 sin sesión.
+- **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00023-yan=100`.
+- **Front:** Vercel publicó `main` al mergear (`5135ccd`).
+- **Prueba en producción:** oportunidad ficticia PRY-2026-005 descartada; `POST /start` respondió 409 `project_discarded`.
+
+### Despliegue del 2026-12-10 (RGB-21, aviso de pausa vencida)
+
+- **Qué entra:** PR #120 (`GET /api/notices`, página `/notices` y contador «Avisos»).
+- **Migraciones:** ninguna.
+- **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1` desde `main` (`a74150c`), revisión `rgb-api-00018-bb5`, y `update-traffic --to-revisions rgb-api-00018-bb5=100`. `/api/health` 200; `/api/notices` 401 sin sesión y 200 con sesión.
+- **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00017-qwr=100`.
+- **Front:** Vercel publicó `main` al mergear (`a74150c`).
+
+### Despliegue del 2026-12-11 (E5, arreglos de la auditoría)
+
+- **Qué entra:** PR #126: recálculo de `slopeType` con auditoría `recalculate`, origen real en la alerta de superficies, `Consulta_DNPRC` por el servicio REST con la superficie de parcela y PVGIS sin barra final.
+- **Migraciones:** ninguna.
+- **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1` desde `main` (`e536e4c`), revisión `rgb-api-00019-jrz`. El tráfico seguía fijado a `rgb-api-00018-bb5`; se movió con `update-traffic --to-revisions rgb-api-00019-jrz=100`. `/api/health` 200; `/api/portfolio` 401 sin sesión.
+- **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00018-bb5=100`.
+- **Front:** Vercel publicó `main` con los PRs #124 (botón de tema), #125 y #127.
+
+### Despliegue del 2026-12-12 (E6: RGB-35 y arreglos del visor)
+
+- **Qué entra:** PR #130 (RGB-35, paquete de anteproyecto como entregable de salida de la fase 3 y su promoción a 4 · Proyecto básico) y PR #129 (arreglos del visor de relieve, solo front).
+- **Migraciones:** `022_preliminary_packages` aplicada con el MCP de Supabase y registrada en `schema_migrations` (`022_preliminary_packages.sql`). Comprobado: RLS forzada con su política, `rgb_app` con SELECT/INSERT/UPDATE y sin DELETE, como las demás tablas de negocio.
+- **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1` desde la rama del PR #130 (`ce33d95`, igual a lo mergeado en `main` `29cc86c`), revisión `rgb-api-00020-r8k`. El tráfico seguía fijado a `rgb-api-00019-jrz`; se movió con `update-traffic --to-revisions rgb-api-00020-r8k=100`. `/api/health` 200; `/api/projects/PRY-2026-003/preliminary-package` y `/api/portfolio` 401 sin sesión.
+- **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00019-jrz=100`. La 022 solo añade una tabla; con la API anterior el front de la fase 3 fallaría al pedir el paquete, así que revertir el back implica revertir también el front (Vercel) a antes del PR #130.
+- **Front:** Vercel publicó `main` (`29cc86c`).
+- **Sin verificar en el navegador:** la extensión de Chrome no estaba conectada; queda probar la fase 3 de PRY-2026-003 con sesión.
+
 ## Orden recomendado
 
 1. Supabase y probar migraciones.
 2. Cloud Run + Job de migraciones + comprobar `/api/health`.
 3. Vercel con `NEXT_PUBLIC_API_URL` y ajustar `CORS_ORIGINS`.
+
+### Despliegue del 2026-12-16 (RGB-36: entregables con estados documentales)
+
+- **Base de datos:** migración `023_deliverables.sql` aplicada en Supabase (`deliverables` y `deliverable_versions`; RLS forzada con una política cada una; `rgb_app` sin DELETE, y sin UPDATE en `deliverable_versions`, que además tiene el trigger `reject_alteration`).
+- **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1` desde el commit `bb3ed00` (merge del PR #134), **no** desde la punta de `main`: `main` ya trae los backends de RGB-38 y RGB-39, que necesitan las migraciones 024 y 025, aún sin aplicar. Revisión `rgb-api-00021-fjn`; el tráfico seguía en `rgb-api-00020-r8k` y se movió con `update-traffic --to-revisions rgb-api-00021-fjn=100`. `/api/health` 200; `/api/projects/{code}/deliverables` 401 sin sesión; `/change-requests` 404 (no desplegado, a propósito).
+- **Front:** PR #135 mergeado (`e83fa35`), Vercel en producción. Verificado con sesión: la pestaña «Entregables» de PRY-2026-003 carga la lista real (vacía) y el formulario; no se creó nada.
+- **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00020-r8k=100` y revertir el PR #135 en el front (si no, la pestaña daría 404). La migración 023 solo añade tablas: se puede dejar.
+- **Siguiente despliegue de la API:** aplicar antes 024 y 025, porque la punta de `main` las necesita.

@@ -81,10 +81,13 @@ describe("ReliefViewer · initial state", () => {
     expect(screen.getByRole("button", { name: "Ver relieve" })).toBeEnabled();
   });
 
-  it("without a reference: guide message and nothing queried", () => {
+  it("without a reference: guide message, the sheet shortcut is disabled and explains why, nothing queried", () => {
     const fetcher = makeFetcher();
     render(<ReliefViewer projectCode="PRY-EJ-001" initialReference="" fetcher={fetcher} />);
     expect(screen.getByText(NO_REFERENCE_MESSAGE)).toBeInTheDocument();
+    const shortcut = screen.getByRole("button", { name: "La de la ficha" });
+    expect(shortcut).toBeDisabled();
+    expect(shortcut).toHaveAccessibleDescription("La ficha no tiene referencia catastral.");
     expect(fetcher).not.toHaveBeenCalled();
     expect(mount).not.toHaveBeenCalled();
   });
@@ -137,10 +140,18 @@ describe("ReliefViewer · validation and query", () => {
     render(<ReliefViewer projectCode="PRY-EJ-001" initialReference="" fetcher={fetcher} />);
     await user.type(screen.getByLabelText("Referencia catastral"), "ABC");
     await user.click(screen.getByRole("button", { name: "Ver relieve" }));
-    const notice = await screen.findByText("La referencia catastral debe tener 20 caracteres.");
+    const notice = await screen.findByText("La referencia catastral tiene 20 caracteres (14 de la parcela y 6 del inmueble) y has escrito 3.");
     expect(inLiveRegion(notice)).toBe(true);
     expect(fetcher).not.toHaveBeenCalled();
     expect(mount).not.toHaveBeenCalled();
+  });
+
+  it("announces when the relief has finished loading", async () => {
+    const user = userEvent.setup();
+    render(<ReliefViewer projectCode="PRY-EJ-001" initialReference="" fetcher={makeFetcher()} />);
+    await viewRelief(user, REF);
+    const loaded = screen.getByText("Relieve cargado.");
+    expect(inLiveRegion(loaded)).toBe(true);
   });
 
   it("valid query: «Cargando relieve…» and then a single scene with host, relief and exaggeration", async () => {
@@ -224,20 +235,27 @@ describe("ReliefViewer · readings and notices", () => {
     expect(screen.queryByText("El borde se corta en el límite de la vista.")).not.toBeInTheDocument();
   });
 
-  it("clamped: warns that the plot is shown centred on its centroid", async () => {
+  it("clamped without plotClipped: only says the view was limited because of the margin, the plot fits", async () => {
     const user = userEvent.setup();
     render(<ReliefViewer projectCode="PRY-EJ-001" initialReference="" fetcher={makeFetcher({ clamped: true })} />);
     await viewRelief(user, RURAL);
-    expect(screen.getByText(/Parcela mayor que la ventana: se muestra centrada en su centroide\./)).toBeInTheDocument();
+    expect(
+      screen.getByText("La vista se ha limitado al lado máximo: la parcela cabe entera y se muestra centrada; solo se recorta el margen."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Parcela mayor que la ventana: se muestra centrada en su centroide.")).not.toBeInTheDocument();
     expect(screen.queryByText("El borde se corta en el límite de la vista.")).not.toBeInTheDocument();
   });
 
-  it("plotClipped: warns that the border is cut at the limit of the view", async () => {
+  it("plotClipped: warns that the border is cut and the readings say they are of the visible part", async () => {
     const user = userEvent.setup();
     render(<ReliefViewer projectCode="PRY-EJ-001" initialReference="" fetcher={makeFetcher({ plotClipped: true })} />);
     await viewRelief(user, RURAL);
     expect(screen.getByText(/El borde se corta en el límite de la vista\./)).toBeInTheDocument();
     expect(screen.queryByText("Parcela mayor que la ventana: se muestra centrada en su centroide.")).not.toBeInTheDocument();
+    expect(screen.getByText("Altitud en la parte visible")).toBeInTheDocument();
+    expect(screen.getByText("Desnivel de la parte visible")).toBeInTheDocument();
+    expect(screen.queryByText("Altitud en la parcela")).not.toBeInTheDocument();
+    expect(screen.queryByText("Desnivel")).not.toBeInTheDocument();
   });
 
   it("still shows the indicative notice with both clipping notices", async () => {
@@ -262,6 +280,38 @@ describe("ReliefViewer · controls with a relief shown", () => {
     expect(scenes[0].release).toHaveBeenCalledTimes(1);
     expect(scenes[0].release.mock.invocationCallOrder[0]).toBeLessThan(mount.mock.invocationCallOrder[1]);
     expect(scenes[1].release).not.toHaveBeenCalled();
+  });
+
+  it("changing «Recorte» with another valid reference typed queries the typed one, not the previous", async () => {
+    const user = userEvent.setup();
+    const fetcher = makeFetcher();
+    render(<ReliefViewer projectCode="PRY-EJ-001" initialReference="" fetcher={fetcher} />);
+    await viewRelief(user, REF);
+    const field = screen.getByLabelText("Referencia catastral");
+    await user.clear(field);
+    await user.type(field, REF2);
+    await user.selectOptions(screen.getByLabelText("Recorte"), "Parcela + 50 m");
+    await waitFor(() =>
+      expect(fetcher).toHaveBeenLastCalledWith({ reference: REF2, margin: 50, maxSide: 200 }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("img", { name: `Relieve 3D del terreno de ${REF2}` })).toBeInTheDocument(),
+    );
+  });
+
+  it("while the field has another reference, the relief shown is clearly marked with its own", async () => {
+    const user = userEvent.setup();
+    render(<ReliefViewer projectCode="PRY-EJ-001" initialReference="" fetcher={makeFetcher()} />);
+    await viewRelief(user, REF);
+    const field = screen.getByLabelText("Referencia catastral");
+    await user.clear(field);
+    await user.type(field, REF2);
+    const notice = screen.getByText(
+      `El relieve mostrado es de ${REF}. Para consultar otra referencia, pulsa «Ver relieve».`,
+    );
+    expect(notice).toBeInTheDocument();
+    expect(inLiveRegion(notice)).toBe(true);
+    expect(screen.getByRole("img", { name: `Relieve 3D del terreno de ${REF}` })).toBeInTheDocument();
   });
 
   it("changing «Lado máximo de la vista» queries again and releases the previous one", async () => {

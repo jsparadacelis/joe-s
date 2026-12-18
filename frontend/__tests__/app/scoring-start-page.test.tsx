@@ -43,7 +43,19 @@ interface Calls {
   posts: { url: string; body: unknown }[];
 }
 
-function stubApi({ phase = 0, scoringStatus = 200, startReply }: { phase?: number; scoringStatus?: number; startReply?: ReturnType<typeof reply> } = {}) {
+function stubApi({
+  phase = 0,
+  scoringStatus = 200,
+  startReply,
+  discarded = false,
+  discardReason = null,
+}: {
+  phase?: number;
+  scoringStatus?: number;
+  startReply?: ReturnType<typeof reply>;
+  discarded?: boolean;
+  discardReason?: string | null;
+} = {}) {
   const calls: Calls = { urls: [], posts: [] };
   const original = globalThis.fetch;
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
@@ -72,7 +84,14 @@ function stubApi({ phase = 0, scoringStatus = 200, startReply }: { phase?: numbe
         ? reply(200, SCORING)
         : reply(scoringStatus, { detail: { code: "scoring_not_found", message: "La oportunidad aún no tiene scoring." } });
     }
-    return reply(200, { code: "PRY-2026-001", name: "Test house", current_phase: phase, project_type: "single_family_house" });
+    return reply(200, {
+      code: "PRY-2026-001",
+      name: "Test house",
+      current_phase: phase,
+      project_type: "single_family_house",
+      discarded,
+      discard_reason: discardReason,
+    });
   }) as unknown as typeof fetch;
   return { calls, restore: () => (globalThis.fetch = original) };
 }
@@ -166,6 +185,18 @@ describe("/projects/[code]/scoring · start panel", () => {
     expect(screen.queryByRole("heading", { name: "Plan propuesto" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "No perseguir" })).not.toBeInTheDocument();
     expect(stub.calls.urls).toEqual([]);
+  });
+
+  it("a discarded opportunity, after reloading, says so and does not offer to promote", async () => {
+    const stub = stubApi({ discarded: true, discardReason: "Budget too low" });
+    restore = stub.restore;
+    render(await page("PRY-2026-001"));
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Oportunidad descartada");
+    expect(status).toHaveTextContent("Budget too low");
+    expect(screen.queryByRole("button", { name: "Promover a 1 · Inicio" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "No perseguir" })).not.toBeInTheDocument();
+    expect(stub.calls.posts).toEqual([]);
   });
 
   it("a project past phase 0 shows no panel (scoring and plan are frozen)", async () => {

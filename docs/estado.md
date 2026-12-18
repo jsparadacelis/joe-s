@@ -1,10 +1,8 @@
 # Estado del MVP
 
-Actualizado: 2026-12-04
+Actualizado: 2026-12-16 (RGB-36, entregables con estados documentales, **backend en revisión** en la rama `rgb-36/document-deliverables`: migración 023 sin aplicar y nada desplegado; el front va en otro PR. Antes, 2026-12-12 (E6: RGB-35, paquete de anteproyecto, mergeado en PR #130 con la migración 022 y la API `rgb-api-00020-r8k`; arreglos del visor de relieve de RGB-33/52 en PR #129. Deepseek y subagentes; revisado y mergeado por Claude. Antes, 2026-12-11: turno de noche: botón de tema claro/oscuro en la barra lateral (PR #124); arreglos de la auditoría de E5 en producción: front PR #125 (RGB-28, 32, 51), back PR #126 (RGB-24, 26, 28; API `rgb-api-00019-jrz`) y tipo de pendiente sincronizado en pantalla, PR #127. Implementado por deepseek y revisado y mergeado por Claude. RGB-11: arreglos B1–B4 en PR #122. Antes, 2026-12-10: E1, E2, E3 y E4 cerradas. E4: aviso en la app de pausas vencidas (RGB-21, PR #120, API `rgb-api-00018-bb5`) y RGB-21 y RGB-23 en «Hecho» tras revisarlas en producción. E3: arreglos de la revisión en producción en PR #118, solo front, y RGB-17, 18 y 19 en «Hecho» tras probarlas en producción, con el proyecto ficticio PRY-2026-006 promovido a Briefing. E1 y E2: RGB-11 y RGB-16 en «Hecho» tras revisarlas en producción; arreglos de RGB-16 en PR #116, desplegados con la API `rgb-api-00017-qwr`; antes, 2026-12-09: RGB-23 B mergeada, PR #112, sin desplegar; revisión E3 mergeada, PR #111, sin desplegar; antes, RGB-11 desplegada con la API `rgb-api-00015-z6h`). Notion: 31 tareas en «Hecho», 7 en «En revisión», 8 en curso y 15 en backlog. RGB-5, 7, 8, 9 y 59 ya están en «Hecho»; RGB-49 mantiene abierto el hallazgo de que, si falla `/api/me`, no hay «Reintentar»; RGB-48 mantiene seguimientos menores y RGB-2, 27, 55 y 58 esperan una comprobación que no es de código. RGB-11 pasa a «En revisión»; RGB-12 (épica E1) sigue en curso con las decisiones de diseño del 2026-12-06 en sus hilos de Notion. Fuente de verdad del backlog: Notion («RGB Proyectos · PRD y backlog del MVP»).
 
-## Entregas y seguimientos
-
-Esta tabla resume lo implementado y lo que sigue en revisión; el estado formal vigente de cada tarea está en Notion.
+## Hecho
 
 | Tarea | Qué quedó | Plan |
 | --- | --- | --- |
@@ -17,24 +15,26 @@ Esta tabla resume lo implementado y lo que sigue en revisión; el estado formal 
 | **RGB-1** · Baseline del backend (PR #10) | Backend FastAPI en `backend/` con `/api/health`, Postgres 16 local con Docker, migrador propio, `bash scripts/dev.sh` levanta todo, CI de front y backend, test de arquitectura DDD | [plan](plans/RGB-1/plan.md) · [log](plans/RGB-1/implementation_log.md) |
 | **RGB-3** · Modelo multiestudio con seguridad por fila | Tabla `studies`, rol `rgb_app`, plantilla `protect_study_table`, comprobación `tables_without_rls()` en CI, `RequestContext` y `study_transaction`; test de aislamiento A/B con Postgres real | [plan](plans/RGB-3/plan.md) · [log](plans/RGB-3/implementation_log.md) |
 | **RGB-5** · Registro de auditoría inalterable | Tabla `audit_events` solo de inserción (permisos y disparador), `AuditEvent`, puerto `AuditLog`, `audit()` y adaptador Postgres que escribe en la transacción de negocio; 61 tests | [plan](plans/RGB-5/plan.md) · [log](plans/RGB-5/implementation_log.md) |
-| **RGB-8** · Modelo de ciclo de vida | Migración `004`: `phase_config` (8 fases), `projects`, `exit_deliverables`, `frozen_versions` e `promotions` inmutables, `internal_milestones`; dominio `PHASES`, `Proyecto`, `FrozenVersion`, `Promocion`; 147 tests | [plan](plans/RGB-8/plan.md) · [log](plans/RGB-8/implementation_log.md) |
+| **RGB-8** · Modelo de ciclo de vida | Migración `004`: `phase_config` (8 fases), `projects`, `exit_deliverables`, `frozen_versions` e `promotions` inmutables, `internal_milestones`; dominio `PHASES`, `Proyecto`, `FrozenVersion`, `Promocion`; 147 tests. **Corregido el 2026-12-05:** una sola regla `activation_gaps` (fase iniciada, responsable, hito y semáforo), migración `018` que la lleva al CHECK y `active` en `GET /api/portfolio`; excluye oportunidades y «no perseguir» | [plan](plans/RGB-8/plan.md) · [log](plans/RGB-8/implementation_log.md) |
 | **RGB-9** · Servicio de promoción | `PromotionService` (promover, retener, no perseguir) en una transacción con RLS: autoridad por rol o habilitación, validador de entregable por fase, congela versión, abre la fase siguiente y audita también los rechazos. Rutas `POST /api/projects/{code}/promote`, `/hold`, `/no-perseguir` con 403 (quién puede) y 422 (qué falta); 216 tests | [plan](plans/RGB-9/plan.md) · [log](plans/RGB-9/implementation_log.md) |
 | Preparación del despliegue (PR #17) | `Dockerfile` del backend para Cloud Run (EE. UU.), dependencias de desarrollo en `requirements-dev.txt`, guía en [despliegue](despliegue.md). Falta crear los proyectos en Supabase, Cloud Run y Vercel (cuentas) | — |
-| **RGB-11** · Cartera del estudio (full-stack, en curso) | `/portfolio` mantiene resumen, filtros y navegación; el backend deriva hito/fecha, responsable visible, antigüedad, semáforo y semanas con fuentes existentes. Datos desconocidos explícitos y `blocker` en `null`. Evidencia local actual: 22 pruebas focalizadas con PostgreSQL/RLS, 156 unitarias seleccionadas, typecheck, lint, Ruff, formato y E2E con API/PostgreSQL reales; la captura de «Sin fecha» está en el log. 2.845 Jest y build pasaron en ejecución previa, pero su repetición en Windows está limitada por SWC/EPERM. El Juez independiente aprobó el código y la evidencia local; CI Linux real pendiente. El criterio de ficha desactualizada está cubierto por pruebas | [plan](plans/RGB-11/plan.md) · [contrato](plans/RGB-11/contract.md) · [log](plans/RGB-11/implementation_log.md) |
+| **RGB-11** · Cartera del estudio (full-stack, desplegada, «Hecho» el 2026-12-10) | Front con resumen de 4 cifras, filtros y tabla (PR #32). Back por porciones: **A** contenido de la cartera (#104, arreglo #105: descartados fuera, bloqueo, días sin actualizar, en riesgo); **B** próximo hito como dato del proyecto con fecha (#106, migración 020, `PUT /api/projects/{code}/next-milestone`, editor en «Plan y tiempos»); **C** semáforo calculado en el servidor (#109, migración 021: regla en `timing`, `phase_weeks` y `traffic_light` calculados en una sola consulta, «Sin calcular» sin plan, la columna `traffic_light` queda sin uso). Verificado en producción el 2026-12-09: «Proyectos activos» 2 y «En riesgo» 1 (antes 0). Revisada otra vez en producción el 2026-12-10 (resumen, filtros, clic a la fase actual) y pasada a «Hecho» | [plan](plans/RGB-11/plan.md) · [A](plans/RGB-11/plan-slice-a.md) · [B](plans/RGB-11/plan-slice-b.md) · [C](plans/RGB-11/plan-slice-c.md) · [log](plans/RGB-11/implementation_log.md) |
 | **RGB-23** · Semanas de la fase y pausas en la cartera | Columna «Semanas de la fase» (activas / plan) en `/portfolio` con barra de consumo (`aria-valuenow` acotado a 100, `valuetext` con el porcentaje real), «Reloj parado» en pausa y «Sin plan hasta promover» en oportunidades; el color sale de `consumptionTrafficLight` y coincide con «Plan y tiempos». Datos de ejemplo hasta RGB-20/21 y el back de RGB-11; 1156 tests; 30 pantallazos | [plan](plans/RGB-23/plan.md) · [log](plans/RGB-23/implementation_log.md) |
+| **RGB-23 (B)** · «Plan y tiempos» con el reloj real (full-stack, PR #112, desplegada, «Hecho» el 2026-12-10 tras revisarla en producción) | `GET /api/projects/{code}/timing` en el contexto `timing` (dominio puro con `summarize_time`, lector Postgres bajo RLS, 404 `project_not_found` / `timing_not_available`, sin migración): mismas semanas de la fase actual que `phase_weeks` de la cartera, probado contra Postgres real. «Plan y tiempos» lee la API en los proyectos reales: resumen, consumo por fase e historial reales, con el editor del hito y el gestor de pausas, «Reloj parado» en pausa y refresco tras pausar o reanudar. Orquestada por Claude con subagentes tras quedarse sin créditos la sesión de deepseek. Veredicto del Juez: aprobado; 63 tests nuevos de back y 3167 de front; 6 pantallazos | [plan](plans/RGB-23/plan-real-timing.md) · [contrato](plans/RGB-23/contract-real-timing.md) · [log](plans/RGB-23/implementation_log.md) |
 | **RGB-13** · Alta de oportunidad (full-stack, lista salvo decisiones de producto) | Migración `006_opportunities`, contexto `opportunity` (alta con código `PRY-AAAA-NNN` y auditoría) y contexto `portfolio` de solo lectura; `POST /api/opportunities`, `GET /api/portfolio`, `GET /api/projects/{code}`. Front: `/opportunities/new`, cartera y fichas leen la API (los `PRY-EJ-00N` siguen locales). Verificado de punta a punta con la API real y Playwright (claro y oscuro, axe); 549 tests de back y 1278 de front; pantallazos `integration-*` | [plan](plans/RGB-13/plan.md) · [log](plans/RGB-13/implementation_log.md) |
-| **RGB-21** · Pausas con motivo, fecha prevista y reanudación (full-stack, lista salvo despliegue) | Migración `007_pauses`, contexto `timing` (pausar, reanudar, historial, auditoría y 403 auditado), `POST /api/projects/{code}/pause`, `.../resume`, `GET .../pauses` y campo `pause` en la cartera. Front: «Plan y tiempos» de un proyecto real con «Pausa activa», «Reanudar» con confirmación e historial; cartera con «En pausa», «Reanudación prevista el …» y «Vencida hace N días». Verificado de punta a punta con la API real y Playwright (claro y oscuro, axe, 403/409/422 reales); 658 tests de back y 1345 de front; pantallazos `integration-*` | [plan](plans/RGB-21/plan.md) · [log](plans/RGB-21/implementation_log.md) |
+| **RGB-21** · Pausas con motivo, fecha prevista y reanudación (full-stack, desplegada, «Hecho» el 2026-12-10) | Migración `007_pauses`, contexto `timing` (pausar, reanudar, historial, auditoría y 403 auditado), `POST /api/projects/{code}/pause`, `.../resume`, `GET .../pauses` y campo `pause` en la cartera. Front: «Plan y tiempos» de un proyecto real con «Pausa activa», «Reanudar» con confirmación e historial; cartera con «En pausa», «Reanudación prevista el …» y «Vencida hace N días». Verificado de punta a punta con la API real y Playwright (claro y oscuro, axe, 403/409/422 reales); 658 tests de back y 1345 de front; pantallazos `integration-*`. **Aviso de pausa vencida (PR #120, 2026-12-10):** `GET /api/notices` (pausas abiertas con `expected_resumption` anterior a hoy, filtradas por permiso de reanudar, ordenadas por días de retraso), página `/notices` y entrada «Avisos» con contador en la barra lateral. Revisada en producción (caso vacío) | [plan](plans/RGB-21/plan.md) · [aviso](plans/RGB-21/plan-overdue-notice.md) · [contrato](plans/RGB-21/contract-overdue-notice.md) · [log](plans/RGB-21/implementation_log.md) |
 | Topes y 422 uniformes en los ajustes del plan (PR #29) | Semanas enteras entre 1 y 520, factor entre 0,1 y 10, mismos mensajes que el front; los valores que no caben dan 422 con CORS (antes 500); cualquier 422 de FastAPI sale como `{detail:{code,message}}`; siembra idempotente del estudio ficticio de desarrollo (`python -m backend.app.shared.seed_dev`, la llama `scripts/dev.sh`) | [plan](plans/backend-plan-limits/plan.md) · [log](plans/backend-plan-limits/implementation_log.md) |
 | **RGB-15** · Plantillas de semanas y factor de escala | `make_plan(project_type, scale)` con redondeo half-up y mínimo 1 semana (industrial grande = 3-3-5-7-10-52-5); valores del PRD por defecto en el dominio y ajustes editables por estudio (`plan_templates`, `scale_factors`, con RLS y auditoría); rutas `GET /api/plan`, `GET /api/settings/plan` y `PUT` de plantillas y factores; 274 tests | [plan](plans/RGB-15/plan.md) · [log](plans/RGB-15/implementation_log.md) |
 | **RGB-20** · Reloj activo por fase y calendario | Funciones puras `summarize_time` y `phase_spans_from_entries` (días → semanas con un decimal): activas y pausa por fase, pausa por motivo, total activo, calendario y desviación; pausa que cruza fases repartida; 317 tests. Sin persistencia ni ruta (RGB-21) | [plan](plans/RGB-20/plan.md) · [log](plans/RGB-20/implementation_log.md) |
 | **RGB-14** · Scoring de oportunidades (full-stack, lista salvo despliegue y veredicto del Juez) | Migración `008_scoring` (`scoring_settings` por estudio, `opportunity_scorings` insert-only con ratings, pesos y umbral usados), dominio `compute_score` (half-up con `Decimal`), `GET/PUT /api/settings/scoring`, `POST/GET /api/projects/{code}/scoring`, auditoría; página `/projects/[code]/scoring` con nota en vivo, recomendación («la decisión es de la persona») e historial, sección «Scoring» en `/settings`, enlace desde la ficha de fase 0. Integración: mensajes de pesos del front iguales a los de la API y `computeScore` en aritmética entera (test cruzado con `score_cases.json`); 910 tests de back y 1479 de front en verde; prueba de punta a punta con la API real | [plan](plans/RGB-14/plan.md) · [log](plans/RGB-14/implementation_log.md) |
-| **RGB-16** · Plan propuesto y promoción a Inicio o «no perseguir» (full-stack, desplegada el 2026-10-25) | Migración `009_project_plans` (línea base solo de inserción, con RLS), caso de uso `StartProject` (autoridad de la fase 0 antes de escribir, exige scoring, guarda la línea base, deja scoring y plan en el entregable de salida y promueve en una sola transacción, con rechazos auditados), `POST /api/projects/{code}/start`, `GET /api/projects/{code}/plan` y `project_type` en `GET /api/projects/{code}`. Front: `StartPanel` bajo el scoring con escala, plan propuesto editable (7 semanas, 1–520), «Promover a 1 · Inicio» con confirmación y «No perseguir» con motivo. Veredicto del Juez: aprobado; 1085 tests de back y 1579 de front; 34 pantallazos con el build real | [plan](plans/RGB-16/plan.md) · [log](plans/RGB-16/implementation_log.md) |
+| **RGB-16** · Plan propuesto y promoción a Inicio o «no perseguir» (full-stack, desplegada el 2026-10-25) | Migración `009_project_plans` (línea base solo de inserción, con RLS), caso de uso `StartProject` (autoridad de la fase 0 antes de escribir, exige scoring, guarda la línea base, deja scoring y plan en el entregable de salida y promueve en una sola transacción, con rechazos auditados), `POST /api/projects/{code}/start`, `GET /api/projects/{code}/plan` y `project_type` en `GET /api/projects/{code}`. Front: `StartPanel` bajo el scoring con escala, plan propuesto editable (7 semanas, 1–520), «Promover a 1 · Inicio» con confirmación y «No perseguir» con motivo. Veredicto del Juez: aprobado; 1085 tests de back y 1579 de front; 34 pantallazos con el build real. **Arreglos de la auditoría en vivo (PR #116, 2026-12-10, «Hecho»):** un descartado no se puede promover (`check_promotable` con `discards_project`, 409 `project_discarded` con el motivo, auditado; `discarded` y `discard_reason` en `GET /api/projects/{code}`; `StartPanel` lo lee del servidor) y la fase 0 cerrada enseña el scoring y el plan congelados (`FrozenStartSummary`). Probado en producción con la oportunidad ficticia PRY-2026-005 (descartada) | [plan](plans/RGB-16/plan.md) · [arreglos](plans/RGB-16/plan-audit-fixes.md) · [log](plans/RGB-16/implementation_log.md) |
 | **RGB-17a** · Ficha del proyecto, parte de solo lectura (full-stack, mergeada) | `GET /api/projects/{code}/sheet`: 8 bloques (identificación, encargo, gobierno, cliente, tiempo, riesgo, información, estado) con 20 campos obligatorios, completitud por bloque y total, y datos precargados de la oportunidad y el plan confirmado. Sin migración: la ficha es el contenido del entregable de la fase 1. Front: ficha en `/projects/[code]/phase/1` con «Obligatorio · falta», «Falta N»/«Completo», etiqueta «del scoring» y resumen accesible. El semáforo es opcional y automático (si fuera obligatorio, la ficha nunca llegaría al 100 %). Veredicto del Juez: aprobado; 1154 tests de back y 1664 de front; 10 pantallazos con el build real | [plan](plans/RGB-17/plan.md) · [log](plans/RGB-17/implementation_log.md) |
 | **RGB-17b** · Edición de la ficha del proyecto (full-stack, desplegada el 2026-10-25) | `PUT /api/projects/{code}/sheet`: guarda los 15 campos manuales por bloque (texto, fechas ISO, límites de longitud, sin caracteres no almacenables) y el plan recalculado al cambiar tipología o escala. Solo con autoridad de la fase 1 y solo en la fase 1 (403/409/422 auditados). Sin migración: se fusiona en el contenido del entregable de la fase 1; la línea base `project_plans` no se toca y el plan recalculado gana al leer la ficha. Front: «Editar» por bloque con errores junto al campo, foco gestionado, recálculo con plan propuesto editable y «Confirmar recálculo». Veredicto del Juez: aprobado; 1355 tests de back y 1764 de front; 20 pantallazos `edit-*` | [plan](plans/RGB-17/plan-17b.md) · [log](plans/RGB-17/implementation_log.md) |
-| **RGB-19** · Completitud de la ficha y promoción a Briefing, ficha v1 (full-stack, desplegada el 2026-10-25) | `POST /api/projects/{code}/sheet/promote`: solo con la ficha al 100 % (20 obligatorios) y con autoridad de la fase 1; congela la ficha como versión 1 (con el `sheet` ya resuelto dentro, que no se recalcula), marca el entregable de la fase 1 completo y aprobado y promueve a Briefing en una sola transacción, con `FOR UPDATE` sobre el proyecto (la perdedora de una carrera recibe 409 auditado). `GET`/`PUT /sheet` devuelven `frozen_version` y `permissions {can_edit, can_promote}` que calcula el servidor; con la fase > 1 se muestra la versión congelada en solo lectura. Auditoría de `promote` y `freeze` y de los rechazos. Sin migración. Front: `PromotePanel` (porcentaje, faltantes por bloque, botón con la razón visible, confirmación, éxito con enlace a la fase 2, 403/409/422 accesibles) y aviso «Ficha v1 congelada · solo lectura». Veredicto del Juez: aprobado; 1491 tests de back y 1814 de front; 24 pantallazos | [plan](plans/RGB-19/plan.md) · [log](plans/RGB-19/implementation_log.md) |
+| **RGB-19** · Completitud de la ficha y promoción a Briefing, ficha v1 (full-stack, desplegada el 2026-10-25, «Hecho» el 2026-12-10 tras probarla en producción con PRY-2026-006) | `POST /api/projects/{code}/sheet/promote`: solo con la ficha al 100 % (20 obligatorios) y con autoridad de la fase 1; congela la ficha como versión 1 (con el `sheet` ya resuelto dentro, que no se recalcula), marca el entregable de la fase 1 completo y aprobado y promueve a Briefing en una sola transacción, con `FOR UPDATE` sobre el proyecto (la perdedora de una carrera recibe 409 auditado). `GET`/`PUT /sheet` devuelven `frozen_version` y `permissions {can_edit, can_promote}` que calcula el servidor; con la fase > 1 se muestra la versión congelada en solo lectura. Auditoría de `promote` y `freeze` y de los rechazos. Sin migración. Front: `PromotePanel` (porcentaje, faltantes por bloque, botón con la razón visible, confirmación, éxito con enlace a la fase 2, 403/409/422 accesibles) y aviso «Ficha v1 congelada · solo lectura». Veredicto del Juez: aprobado; 1491 tests de back y 1814 de front; 24 pantallazos | [plan](plans/RGB-19/plan.md) · [log](plans/RGB-19/implementation_log.md) |
 | **RGB-2a** · Autenticación y usuarios del estudio, parte del servidor (back, mergeada, `AUTH_MODE=dev` por defecto) | Verificación del JWT de Supabase Auth (solo ES256, `kid`, `iss`, `aud`, `exp`, `sub`, correo verificado; JWKS con caché y recarga acotada; la firma se verifica antes de abrir conexión). Tabla `study_members` (migración 010, RLS, `resolve_member` SECURITY DEFINER con rol `rgb_member_resolver`): invitación → activación al primer acceso. Doble factor (`aal2`) para socio, director y administración (`Role.ADMINISTRATION` nuevo). `POST /api/members/invitations`, `GET /api/members`, `POST /api/members/{id}/revoke` con auditoría; solo un socio invita o revoca a socio, director o administración y concede cualificaciones; no se puede revocar al último socio (con bloqueo de filas). Script `bootstrap_member` para el primer socio. En `AUTH_MODE=supabase` todas las rutas de negocio exigen token; en `dev` (por defecto) todo sigue como antes. Veredicto del Juez: aprobado; 1854 tests de back | [plan](plans/RGB-2/plan.md) · [log](plans/RGB-2/implementation_log.md) |
 | **RGB-4** · Roles de estudio y de proyecto con permisos (back, mergeada en el PR #47 y desplegada el 2026-10-26) | Contexto `access` con la función central `can(actor, acción, recurso)` y la matriz «quién promueve» del PRD en una sola tabla, probada fase a fase (0-1 socio y director; 2-3 director de proyecto; 4-5 firmante habilitado; 6 dirección facultativa; 7 sponsor). Las funciones de las fases 2 a 7 se tienen **por proyecto**: tabla `project_members` (migración 011, RLS, claves compuestas que impiden cruzar estudios, solo altas y bajas) y `GET/POST /api/projects/{code}/members`, `DELETE .../{id}` con auditoría; las funciones de firma, dirección facultativa y sponsor solo las da un socio o director a quien tiene la cualificación. Promoción, inicio, ficha y pausas dejan de decidir por su cuenta (`has_authority`, `who_can` y `can_manage_pauses` retirados; test de arquitectura que lo vigila). La IA solo puede leer: un test recorre todas las acciones. En `AUTH_MODE=dev` las funciones salen del rol y las cualificaciones del usuario ficticio, como antes. 2020 tests de back en verde (con Postgres real) | [plan](plans/RGB-4/plan.md) · [log](plans/RGB-4/implementation_log.md) |
-| **RGB-18** · Validación de la referencia catastral (back y módulo del front, en revisión) | Módulo de dominio `external_data/domain/cadastral_reference.py`: normaliza (mayúsculas, sin espacios) y valida 20 caracteres alfanuméricos, con mensajes en español, uno específico para la referencia de 14 (parcela) y códigos estables. Mismo módulo en `frontend/lib/cadastral-reference.ts` y 16 casos compartidos que leen los tests de los dos lados. `isValidCadastralReference` delega en él. 31 tests de back y 1845 de front. La pantalla aún muestra el mensaje genérico | [plan](plans/RGB-18/plan.md) · [log](plans/RGB-18/implementation_log.md) |
+| **RGB-18** · Validación de la referencia catastral (back y front, «Hecho» el 2026-12-10) | Reglas puras en el kernel compartido `shared/domain/cadastral_reference.py` (normaliza mayúsculas y espacios; valida 20 alfanuméricos con mensajes en español, uno específico para la referencia de 14 de parcela y códigos estables); `external_data/domain/cadastral_reference.py` queda como reexportación. Mismo módulo en `frontend/lib/cadastral-reference.ts` y 16 casos compartidos que leen los tests de los dos lados. La ficha valida y normaliza `cadastral_reference` al guardar (422 `invalid_field` con el mensaje de 20, antes aceptaba «ABC»), el formulario rechaza antes de enviar y enfoca el campo, y el relieve muestra el mensaje de 14 + 6 en vez del genérico. 31 tests de back y front en verde; pantallazos `sheet-format-error-*` y `relief-format-error-*` | [plan](plans/RGB-18/plan.md) · [log](plans/RGB-18/implementation_log.md) |
+| **Revisión E3** · Arreglos de la auditoría de RGB-17/18/19 (full-stack, en revisión) | Marca «Obligatorio · falta» visible también en edición; un único resumen de completitud (en `PromotePanel`, con `role=status`); bloque sin obligatorios y vacío como «Opcional»; referencia catastral validada en ficha, formulario y relieve con el kernel compartido; 422 de proyecto en pausa cubierto en el front. Back **4175** tests y front **3109** en verde; pantallazos `review-*` (RGB-17) y `*-format-error-*` (RGB-18) | [17](plans/RGB-17/implementation_log.md) · [18](plans/RGB-18/implementation_log.md) · [19](plans/RGB-19/implementation_log.md) |
 | **RGB-2b** · Pantalla de acceso con Google, sesión, doble factor y cierre de sesión (front + `GET /api/me`, en revisión; apagada con `NEXT_PUBLIC_AUTH_MODE=dev` por defecto) | `/login` con «Entrar con Google» y avisos (no invitada, acceso retirado, correo sin verificar), `/login/mfa` con alta del TOTP (QR y clave) y verificación, cierre de sesión y persona + rol en la cabecera. Sesión en cookies con `@supabase/ssr` y `proxy.ts` (que refresca y redirige a `/login`), para que las páginas que leen la API en el servidor envíen el token; `createApiClient` acepta un proveedor de token. `GET /api/me` devuelve rol y cualificaciones. En modo `dev` no cambia nada y el build no necesita variables de Supabase. Veredicto del Juez: aprobado; 2009 tests de front y 278 de la API; 18 pantallazos con el build real (claro y oscuro). Google, el TOTP y `aal2` reales **no están verificados**: el Tester usó un Supabase simulado | [plan](plans/RGB-2/plan-2b.md) · [log](plans/RGB-2/implementation_log.md) |
 | **RGB-2c** · Alta del doble factor sin bloqueos (PR #55, desplegada el 2026-11-01) | Corrige dos fallos que salieron al probar con Supabase real: el QR no se veía en tema oscuro (ahora sobre blanco) y, al recargar, la persona quedaba bloqueada sin poder terminar el alta. Muestra la causa del fallo. Acceso con Google y TOTP activado en producción el 2026-11-01 | [plan](plans/RGB-2c/plan.md) |
 | **RGB-53b** · Botón «Invitar a alguien» en la cabecera (en revisión) | Diálogo modal accesible para invitar desde cualquier pantalla (correo, rol, cualificaciones), con mensaje para copiar; reutiliza `inviteMember`, sin cambios de back. Seguimientos: `whitespace-nowrap` en el botón a 360 px e ignorar Escape mientras hay una petición en curso | [plan](plans/RGB-53/plan-53b.md) |
@@ -51,9 +51,10 @@ Esta tabla resume lo implementado y lo que sigue en revisión; el estado formal 
 | **RGB-12a · 12b** · «Por promover» (PR #71 y #72) | Servidor y vista del estudio: proyectos listos, en curso o bloqueados por pausa, con quién promueve y «Puedes promover» solo con autoridad; contador en la barra lateral. Solo informa. Por revisar con RGB: si «no perseguir» cuenta como listo y cómo se ve la fase 7 | [plan](plans/RGB-12/plan.md) · [12b](plans/RGB-12/plan-12b.md) |
 | **RGB-51b** · Avisos, alertas y capacidad en datos técnicos (PR #73, mergeada y desplegada) | Aviso cuando falla una fuente (`inspire`, `open_meteo`, `pvgis`), alertas de RGB-31 sobre los datos y capacidad del servidor en proyectos reales. El Juez rechazó una primera versión por una prueba debilitada; se corrigió y se aprobó. 2815 tests de front | [plan](plans/RGB-51b/plan.md) · [log](plans/RGB-51b/implementation_log.md) |
 | **PERF-1** · Acciones más rápidas | Grupo de conexiones (`DB_POOL_MAX=4`): el tiempo en servidor bajó de ~1,2 s a ~0,6 s. El resto es la distancia API (EE. UU.) – base (Irlanda) | [plan](plans/PERF-1/plan.md) · [log](plans/PERF-1/implementation_log.md) |
+| **SEC-1** · `schema_migrations` fuera de la API pública de Supabase (PR #107) | ERROR del asesor de seguridad (lint 0013): con la clave pública se podía leer, borrar e insertar en `schema_migrations` vía `/rest/v1`. Migración 019: RLS sin políticas y `REVOKE` a `anon`/`authenticated`/`PUBLIC`. Desplegada el 2026-12-08 (Job `rgb-migrar` reconstruido y ejecutado); el ERROR ya no aparece en el asesor. Quedan 8 WARN del asesor (ver plan) | [plan](plans/SEC-1/plan.md) · [log](plans/SEC-1/implementation_log.md) |
 | Regla de pantallazos (PR #4) | Todo PR de front incluye pantallazos en `docs/plans/RGB-N/screenshots/` | — |
 | Reordenado del repo (PR #23) y URLs en inglés (PR #24) | `frontend/` y `backend/` separados (Dockerfile y dependencias de Python dentro de `backend/`), URLs de página en inglés (`/projects`, `/portfolio`, `/to-promote`, `/settings`, `/weekly-report`, `plan-and-timing`, `phase`, `#content`). `main` protegida con el ruleset `main-rule`: todo por PR y checks `front`, `backend` y `Vercel` en verde | — |
-| Infra desplegada | API en Cloud Run (`europe-west1`), base en Supabase y front en Vercel (*Root Directory* `frontend`). El procedimiento, URL y vuelta atrás están en [despliegue](despliegue.md). Seguimiento RGB-54: falta verificar el flujo con sesión real y retirar el servicio/repositorio antiguos de `us-central1` tras confirmar que no reciben tráfico. |
+| Infra desplegada | API en Cloud Run (`https://rgb-api-368607571687.us-central1.run.app`, pública, con CORS para `https://joe-s.vercel.app` y `http://localhost:3000`), base en Supabase, front en Vercel (*Root Directory* `frontend`). Verificado el 2026-10-24: `/api/health`, `/api/settings/plan` y `/api/plan` responden. Falta `NEXT_PUBLIC_API_URL` en Vercel | [despliegue](despliegue.md) |
 | **Conexión front–API**, paso 1 · Ajustes del plan (PR #27) | Cliente HTTP (`lib/api.ts`) y pantalla `/settings` con las plantillas de semanas y los factores de escala conectados a la API, con topes en el cliente, errores accesibles y foco gestionado; 957 tests; 15 pantallazos. `NEXT_PUBLIC_API_URL` fijada en Vercel y aplicada: en producción `/settings` carga (200) con la URL de Cloud Run incrustada. Siguiente: botones de promoción | [plan](plans/connect-api-settings/plan.md) · [log](plans/connect-api-settings/implementation_log.md) |
 
 ## Decisiones
@@ -84,12 +85,10 @@ El PR incluye pantallazos. La tarea pasa a «En revisión» y una persona la pas
 - RGB-1 (infra): Postgres con Docker, migraciones, CI.
 - Observaciones menores del Juez: enlace «Saltar al contenido» con foco de contenido sobre la barra lateral clara; pares de contraste del test mantenidos a mano; versiones con `^`.
 
-## Siguiente trabajo (nota histórica; ruta vigente en [docs/loop-equipo.md](loop-equipo.md))
-
-El snapshot siguiente corresponde al 2026-11-12 y se conserva como contexto; no representa por sí solo el estado actual.
+## Siguiente trabajo (2026-11-12)
 
 - **Desplegado (comprobado el 2026-11-13):** front en Vercel en el commit `7cd8be6` (último de `main`), API en Cloud Run `rgb-api-00019-cmr` al 100 % con `/api/health` en `ok` y migraciones aplicadas hasta la 016. Relieve, «Por promover», RGB-51b, RGB-53 y RGB-53b están en producción.
-- **Seguimientos:** cablear las tablas de RGB-27 tras la revisión humana, `AlertConfig` por estudio, RGB-50 (correo, bloqueada por el proveedor) y la parte de servidor de RGB-11.
+- **Seguimientos:** cablear las tablas de RGB-27 tras la revisión humana, `AlertConfig` por estudio, RGB-50 (correo, bloqueada por el proveedor) y los seguimientos de RGB-11 (abajo).
 - **Siguiente épica:** E7 «Trabajo del proyecto» (6 tareas), E8 reporte semanal y E9 piloto.
 - **Decisiones del dueño pendientes:** qué proyectos entran en la cartera, origen del hito, semáforo calculado o fijo, dueño del «bloqueo», recuperación del segundo factor, proveedor de correo, mover la API cerca de la base, permisos de edición del Briefing, tablas de RGB-27 y reglas de RGB-31/32.
 
@@ -97,9 +96,9 @@ El snapshot siguiente corresponde al 2026-11-12 y se conserva como contexto; no 
 
 ## Siguiente trabajo de front (histórico)
 
-**Conexión con la API (paso 1 hecho; nota histórica):** esta sección describe el estado anterior al 2026-10-26. Desde entonces RGB-13 publicó `GET /api/portfolio` y `GET /api/projects/{code}`, y la cartera ya consume la API. Persisten datos de ejemplo en módulos que aún no tienen su servicio conectado; ver los seguimientos de cada tarea y el estado actual de [RGB-11](plans/RGB-11/backend-analysis.md).
+**Conexión con la API (paso 1 hecho):** la API de `main` solo ofrece promoción, `GET /api/plan` y los ajustes del plan; no hay lecturas de proyectos, entregables, tiempos, datos técnicos ni relieve, así que esas capas siguen con datos de ejemplo hasta que el backend las publique. Lo primero que se conecta son los ajustes del plan (`/settings`); ver [plan](plans/connect-api-settings/plan.md) y su [log](plans/connect-api-settings/implementation_log.md).
 
-Con RGB-6, 10, 22, 29 y 34 hechas, RGB-23 sigue pendiente: la cartera aún no entrega las semanas de fase que requiere. El resto de pendientes del front son seguimientos de tareas ya hechas y la conexión de capas de datos de ejemplo (`lib/timing.ts`, `lib/technical-data.ts`, `lib/relief.ts`) donde falte servicio real.
+Con RGB-6, 10, 22, 29 y 34 hechas, la única tarea de front que queda es RGB-23 (semanas de la fase y pausas en la cartera), que necesita la cartera (RGB-11, full-stack, sin hacer). El resto de pendientes del front son seguimientos de las tareas ya hechas y la conexión de las capas de datos de ejemplo (`lib/projects.ts`, `lib/timing.ts`, `lib/technical-data.ts`, `lib/relief.ts`) con la API real cuando existan los servicios.
 
 ## Pendientes de RGB-29 (front)
 
@@ -122,11 +121,30 @@ Qué falta en el backend para quitar los datos de ejemplo del front, con su tare
 - Resuelto en el PR #29: topes alineados, 422 en vez de 500 sin CORS y siembra del estudio ficticio de desarrollo. Desplegado en Cloud Run el 2026-10-25.
 - Scroll horizontal a 360 px por las migas del layout.
 
-## Seguimiento histórico de RGB-11 (front; actualizado 2026-12-04)
+## Pendientes de E6 (2026-12-12)
 
-- Resuelto en `codex/loop-equipo`: `GET /api/portfolio` mapea los campos, maneja `unknown`, hito sin fecha, responsable y `as_of`; una ficha sin fecha muestra «Sin fecha» y no se marca desactualizada.
-- Semántica preservada del resumen: las pausas cuentan como cartera, pero solo ámbar/rojo cuentan como «En riesgo»; una pausa se presenta por separado y detiene la barra.
-- Opcionales: columna «Proyecto» fija en el scroll horizontal; contorno de foco sobre toda la fila; aviso `act(...)` de `next/link` en los tests de `PortfolioTable`; barra lateral cortada a 900 px en capturas de página completa.
+- **RGB-35:** probar en producción con sesión la fase 3 de PRY-2026-003 (guardar, checklist, promoción por el director de proyecto). Reglas confirmadas por la persona el 2026-12-12: los cuatro puntos son obligatorios, promueve solo el director de proyecto y editan socio, director del estudio, director de proyecto, líder técnico, arquitecto y colaborador de obra.
+- **RGB-33:** diferencia de pendiente con fase 2 (decisión de RGB-26) y criterio de 9 ha sin probar en producción.
+- **RGB-52:** seguimientos del Juez del PR #129: aviso de ventana con referencia inválida, reintento al cambiar controles tras un error y «parte visible» en «Pendiente media» cuando se decida RGB-26. La corrección de media celda cambia algo los valores de pendiente mostrados (22,5 → 23,7 % en la parcela de prueba).
+
+## Pendientes de E5 (2026-12-11)
+
+- **Decisiones de producto sin tomar** (los arreglos no las tocan): qué pendiente cuenta (17,2 % frente a 72,8 %), los cortes de las categorías de pendiente, los requisitos de promoción de RGB-32, si socio y director pueden editar datos técnicos, y la revisión humana de las tablas de RGB-27.
+- **Catastro (RGB-24):** las consultas cacheadas (30 días) siguen sin superficie de parcela hasta que caduquen o se vuelva a consultar. Falta probar en producción con una referencia real.
+- **PVGIS (RGB-26):** la causa era la barra final en la URL (404). Comprobado contra el servicio real; falta ver una consulta real desde la app.
+
+## Pendientes de RGB-11
+
+- 2026-12-10: arreglos de la revisión (PR #122, desplegado en Vercel y comprobado en producción). Hito vencido con «Vencido hace N días» en la cartera y en «Plan y tiempos»; enlace de fila «CÓDIGO Nombre»; filtro «Responsable» por id, con «Sin responsable». B1 ya estaba resuelto por RGB-23 (B).
+- Que la lectura del próximo hito devuelva `as_of`, para que el editor y la cartera cuenten igual los días de retraso en cualquier zona horaria.
+- `responsible_id` es texto libre y `owner_name` va siempre a `null`: los homónimos del filtro solo se separarán cuando el responsable sea un usuario (RGB-4).
+
+- **Decisión de diseño del dueño (F3):** en una fila en pausa, el chip y la barra son grises, así que su ámbar o rojo no se ve aunque cuenta en «En riesgo».
+- Aviso en registro cuando datos incoherentes (promoción futura, pausas solapadas) dejan un proyecto «Sin calcular» (F2).
+- «Hoy» está en UTC (cartera, pausas, entrada en fase, un único punto: `clock_day`); pasar a Europe/Madrid es un cambio de todo el sistema.
+- Reloj inyectable en `to_promote/application/missing.py`; `promotions.created_at` sale del reloj del servidor y `audit_events.created_at` de `now()`.
+- Índice `promotions (project_id, to_phase) WHERE action='promote' AND outcome='ok'` si crece el volumen; borrar `projects.traffic_light` en otra migración.
+- Opcionales del front: columna «Proyecto» fija en el scroll horizontal; contorno de foco sobre toda la fila; aviso `act(...)` de `next/link` en los tests de `PortfolioTable`.
 
 ## Pendientes de RGB-13
 
@@ -141,7 +159,15 @@ Qué falta en el backend para quitar los datos de ejemplo del front, con su tare
 ## Pendientes de RGB-23 (front)
 
 - Contraste de la barra de pausa (`bg-off`) frente a su pista; barra de consumo compartida entre `PortfolioTable` y `TimingTable` (arregla también el `aria-valuenow` sin acotar de RGB-22); una comparación de fase del test B1 que compara un valor consigo mismo.
-- Sustituir `phaseWeeks` por el valor de la API cuando existan RGB-20/21 y `GET /api/portfolio`.
+- Resuelto: la cartera recibe `phase_weeks` de la API desde RGB-11 C y «Plan y tiempos» lee `GET /api/projects/{code}/timing` desde RGB-23 B.
+
+## Pendientes de RGB-23 (B)
+
+- Desplegar junto con la revisión E3 (#111).
+- Desviación total negativa sin explicar el signo: rotular «adelanto»/«retraso».
+- En pausa con el plan superado, «Reloj parado» oculta «Plan superado» (también en la cartera).
+- Exponer el `id` de la pausa en el contrato (clave React del historial).
+- Tests de Postgres sensibles a la medianoche UTC; otras rutas con `{code}` probablemente responden 500 con `%00`.
 
 ## Pendientes de RGB-13
 
@@ -153,7 +179,7 @@ Qué falta en el backend para quitar los datos de ejemplo del front, con su tare
 ## Pendientes de RGB-21
 
 - Desplegado el 2026-10-25: migración `007_pauses.sql` y backend (`/api/portfolio` responde 200).
-- Aviso diario al director de proyecto cuando una pausa vence: sin canal de avisos ni planificador (la API expone `overdue` y `days_overdue`).
+- Resuelto el 2026-12-10: aviso en la app de pausas vencidas (`/notices`, PR #120). Sin correo ni planificador.
 - No hay ruta para completar y aprobar el entregable de salida de la fase 0: para probar la promoción en local se inserta por SQL.
 - Semanas planificadas de un proyecto real «Sin calcular» hasta RGB-16; unificar el `Pause` de ejemplo (`lib/timing.ts`) con `ProjectPause`.
 - Permisos por rol real (RGB-2 y RGB-4): hoy el rol sale del contexto de desarrollo.
@@ -161,7 +187,8 @@ Qué falta en el backend para quitar los datos de ejemplo del front, con su tare
 
 ## Pendientes de RGB-21 (pausas)
 
-- Aviso diario al director de proyecto cuando una pausa pasa su fecha prevista: sin canal de avisos ni planificador; tarea aparte. Hoy solo existe el indicador «Vencida».
+- Resuelto el 2026-12-10: aviso en la app (`/notices` y contador «Avisos»). Seguimientos: los contadores de la barra lateral no se refrescan tras pausar o reanudar; nombre de test UTC en `test_overdue_notices.py`; anotar `roles` en `dependencies.py` con el puerto de `timing`. En producción no se ha visto aún un aviso con filas (no hay pausas vencidas).
+- KPI «Proyectos activos» 3 frente a «5 de 5» en la tabla de la cartera (revisión en producción del 2026-12-10): confirmar la definición.
 - Ruta para aprobar el entregable de salida de la fase 0 (para promover por la API sin SQL); unificar `Pause` de ejemplo y `ProjectPause`; pausa que cruza fases (RGB-20/22); «Proyectos activos» cuenta los proyectos en pausa.
 - Desplegado el 2026-10-25: migración 007 y backend en Cloud Run.
 
@@ -184,20 +211,27 @@ Qué falta en el backend para quitar los datos de ejemplo del front, con su tare
 
 ## Pendientes de RGB-19
 
+- 2026-12-10: probada en producción con PRY-2026-006 (queda como dato de prueba en fase 2). En Gobierno, Promotor, Dirección del proyecto y Responsable técnico son texto libre, no un selector de personas del equipo; hay que revisarlo con el PRD.
+
 - Desplegado el 2026-10-25: RGB-17 y RGB-19 en Cloud Run (revisión `rgb-api-00006-r42`, sin migración).
 - Tras un 409 o tras promover, la página queda desactualizada hasta recargar: siguen visibles «Guardar» y «Editar» (el servidor los rechaza) y «Cambios guardados» en los bloques.
-- El resumen de la ficha y el panel de promoción repiten «Faltan por rellenar» y el porcentaje; hay un aviso de lint por un import sin usar en un test.
+- Resuelto en la revisión E3: el resumen de la ficha y el panel de promoción ya no repiten «Faltan por rellenar» y el porcentaje; solo queda el del panel. Promover un proyecto en pausa responde 422 `project_paused` (ya en RGB-9) y el front lo cubre con test.
 - No verificado: roles reales (RGB-2 y RGB-4), producción y lector de pantalla real.
 - Siguiente en el backlog: la épica E5 (brief manual y promoción a Anteproyecto) y RGB-2/RGB-4 (acceso con usuarios y roles) antes de dar acceso a más personas.
 
 ## Pendientes de RGB-17
 
+- 2026-12-10, PR #118: el bloque Estado tiene el mismo criterio en la ficha editable y en la v1 («No registrado al congelar»), y las fechas salen en dd/mm/aaaa. Decisión: las etiquetas de origen («del scoring») solo se ven en la lectura, no al editar. Seguimiento del Juez: romper el ciclo de imports `projects → sheet → timing → projects` (`lib/samples.ts`).
+
 - Última escritura gana, sin control de versión; Escape y Cancelar descartan el borrador sin avisar; cambiar de escala descarta las semanas editadas.
 - Hay dos planes (el de la ficha y la línea base de `project_plans`) hasta que RGB-19 congele la ficha v1; `/plan` y `/plan-and-timing` siguen con la línea base.
 - Seguimientos de 17a: límite de tiempo en la carga de la ficha, `dl`/`dt`/`dd` para etiqueta y valor, la cabecera de la página desborda con nombres largos sin espacios (previo), «Guardar» del entregable convive con los de cada bloque, 360 px.
 - El semáforo lo rellenará el consumo de tiempos; RGB-19 no debe exigirlo. Falta añadir `.mcp.json` a `.gitignore`.
+- Resuelto en la revisión E3: «Obligatorio · falta» sigue visible al editar, el resumen de completitud ya no se duplica y un bloque sin obligatorios y vacío se muestra como «Opcional», no «Completo».
 
 ## Pendientes de RGB-16
+
+- 2026-12-10, tras la prueba en producción: `/scoring` sigue editable en una oportunidad descartada (selectores, «Guardar puntuación», escala); «Puntuado por» muestra un UUID en vez del nombre; `/phase/0` de un descartado no avisa del descarte. El mensaje de `ProjectDiscarded` queda con «..» si el motivo ya termina en punto; descartar y promover a la vez en dos pestañas no tiene bloqueo de fila. PRY-2026-005 queda en producción como dato de prueba descartado.
 
 - Desplegado el 2026-10-25: migración `009_project_plans.sql` en Supabase y backend en Cloud Run (revisión `rgb-api-00005-9tj`). Estudio ficticio sembrado en producción (`Estudio de desarrollo`), así que las escrituras ya funcionan.
 - «No perseguir» solo registra la decisión (heredado de RGB-9): la fase sigue en 0 y el panel vuelve a ofrecer «Promover». Decidir si descartar cierra la oportunidad (tarea aparte).
@@ -216,13 +250,14 @@ Qué falta en el backend para quitar los datos de ejemplo del front, con su tare
 - **RGB-4b (2026-10-26):** scoring, ajustes del plan y del scoring y alta de oportunidades ya consultan la política: puntuar y cambiar ajustes, solo socio y director (antes, cualquier rol); alta de oportunidades, socio, director y director de proyecto. Un rol sin permiso recibe 403 `no_authority`. Esos rechazos no se auditan.
 - `APPROVE_DELIVERABLE` y `MANAGE_STUDY_MEMBERS` existen en la política pero los usarán RGB-36 y la gestión de miembros de RGB-2a (que mantiene su propia regla de invitación).
 - Una persona con la cualificación pero sin la función en el proyecto no promueve: la cualificación solo la habilita para recibirla.
-- Veredicto del Juez: pendiente.
+- Veredicto del Juez: aprobado (PR #118).
 
 ## Pendientes de RGB-18
 
-- Mostrar en pantalla los mensajes del módulo (`TechnicalDataEditor` y `ReliefViewer` siguen con «debe tener 20 caracteres»): trabajo de interfaz con pantallazos.
-- La ficha del proyecto guarda `cadastral_reference` como texto libre; validarla al guardar es una decisión de producto aparte.
+- 2026-12-10, PR #118: «Probar con: La de la ficha» usa la referencia de la ficha real (vigente o v1). Seguimiento: con la API de la ficha caída, el botón desactivado dice «La ficha no tiene referencia catastral.» en vez del motivo real (`page.tsx:155`, `ReliefViewer.tsx:141`).
+
 - RGB-24 (cliente del Catastro) debe llamar a `validate_cadastral_reference` antes de consultar.
+- Resuelto en la revisión E3: la ficha valida y normaliza la referencia al guardar (antes aceptaba texto libre), el formulario de la ficha rechaza antes de enviar y el relieve muestra el mensaje de 14 + 6; las reglas viven en el kernel compartido `shared/domain/cadastral_reference.py`.
 - Veredicto del Juez: pendiente.
 
 ## Pendientes de RGB-2b
@@ -300,7 +335,7 @@ El visor de la fase 3 de un proyecto real pide el relieve a `GET /api/cadastre/{
 ## RGB-12a · «Por promover», servidor (2026-11-01, mergeado en #71)
 `GET /api/to-promote` (solo lectura, abierta al estudio): una fila por proyecto con fase, entregable de salida, estado (`ready` / `in_progress` / `blocked`), motivo, quién promueve (Socio o director · Director de proyecto · Firmante habilitado · Dirección facultativa) y si la persona que consulta puede promover (`can`), más `ready_count` para la barra lateral. Listos primero, luego en curso y bloqueados, por antigüedad en la fase y código. «Listo» reutiliza los requisitos de cada fase (scoring, ficha 100 %, brief completo, entregable aprobado); «bloqueado» = pausa activa; se excluyen la fase 7 y los «no perseguir». 4 lecturas en bloque más 1 de funciones, sin N+1. Sin migración. 3670 tests de back. **Para revisar con RGB:** que un scoring «no perseguir» siga contando como listo, y si la fase 7 debe verse como «cerrado». Plan: [plan](plans/RGB-12/plan.md) · [log](plans/RGB-12/implementation_log.md).
 
-## RGB-12b · Vista «Por promover» y contador de la barra lateral (2026-11-09, PR #72 mergeado)
+## RGB-12b · Vista «Por promover» y contador de la barra lateral (2026-11-09, PR abierto)
 `/to-promote` lee `GET /api/to-promote`: tabla con fase, entregable de salida, estado (chip con texto además de color), motivo, quién promueve y marca «Puedes promover» solo donde el servidor dice `can`; vacío, carga y error con «Reintentar». Solo lee: ningún botón promueve. Contador de listos en la barra lateral (oculto con 0 o ante un fallo; solo se pide con sesión o en modo dev). Veredicto del Juez: aprobado; 2736 tests de front (la suite completa tiene un fallo intermitente por carga en `TechnicalDataEditorConnected`, que pasa solo y en `main`); 6 pantallazos. Seguimientos menores: `role="status"` en «Cargando…» y pantallazos de vacío, error y móvil. Plan: [plan](plans/RGB-12/plan-12b.md) · [log](plans/RGB-12/implementation_log.md).
 
 ## RGB-51b · Seguimientos de datos técnicos (2026-11-09, PR abierto)
@@ -309,28 +344,124 @@ Front: aviso de fuentes no disponibles tras «Obtener datos técnicos» (`unavai
 
 ## RGB-55 · Una sola transacción por petición, piloto (2026-11-22, mergeado en #82 y desplegado el 2026-12-02)
 
-`GET /api/projects/{code}` resuelve a la persona dentro de la transacción del endpoint: pasa de 12 a 5 viajes a la base. Los demás endpoints bajan de 12 a 9 por dos piezas compartidas: el estudio se fija en `resolve_member` y el pool comprueba la conexión solo si puede estar muerta. La RLS, las respuestas 401/403/404, la revocación inmediata y la auditoría de la activación no cambian. Pendiente: medir en producción (criterio: ≤ 120 ms); la extensión al resto de rutas depende de este piloto y figura en Notion con orden 58 (ID interno 56). [Plan](plans/RGB-55/plan.md) · [log](plans/RGB-55/implementation_log.md)
+`GET /api/projects/{code}` resuelve a la persona dentro de la transacción del endpoint: pasa de 12 a 5 viajes a la base. Los demás endpoints bajan de 12 a 9 por dos piezas compartidas: el estudio se fija en `resolve_member` y el pool comprueba la conexión solo si puede estar muerta. La RLS, las respuestas 401/403/404, la revocación inmediata y la auditoría de la activación no cambian. Pendiente: medir en producción (criterio: ≤ 120 ms) y migrar el resto de endpoints en otra tarea. [Plan](plans/RGB-55/plan.md) · [log](plans/RGB-55/implementation_log.md)
 
 ## RGB-56 · Elegir cuenta de Google al entrar (2026-12-02)
-«Entrar con Google» pasa `prompt=select_account`: Google muestra siempre su selector de cuenta en vez de devolver a la persona sin preguntar (tras cerrar sesión se llegaba directo al segundo factor sin ver con qué cuenta). No cambian las pantallas propias, el TOTP ni el back. Veredicto del Juez: aprobado; 2842 tests de front; 6 pantallazos. Seguimiento restante: importar `AuthClient` desde `@supabase/supabase-js` en el test de integración (o declarar `@supabase/auth-js`). La actualización de Next se registró aparte en RGB-57. [Plan](plans/RGB-56/plan.md) · [log](plans/RGB-56/implementation_log.md)
+«Entrar con Google» pasa `prompt=select_account`: Google muestra siempre su selector de cuenta en vez de devolver a la persona sin preguntar (tras cerrar sesión se llegaba directo al segundo factor sin ver con qué cuenta). No cambian las pantallas propias, el TOTP ni el back. Veredicto del Juez: aprobado; 2842 tests de front; 6 pantallazos. Seguimientos: importar `AuthClient` desde `@supabase/supabase-js` en el test de integración (o declarar `@supabase/auth-js`) y actualizar Next (el build se corta a veces con `SecurityFatalError`). [Plan](plans/RGB-56/plan.md) · [log](plans/RGB-56/implementation_log.md)
 
 ## RGB-57 · Next.js 16.4.6 (2026-12-03)
 `next` y `eslint-config-next` de 16.4.2 a 16.4.6 (solo cambian `next`, `eslint-config-next` y `@next/*` en el lockfile): quita los 7 avisos moderados de `npm audit` (caché de `use cache`, SVG en la optimización de imágenes, cabeceras en Edge, respuestas reenviadas) y el `SecurityFatalError` que cortaba el build. Sin cambios de código. Veredicto del Juez: aprobado; 2842 tests de front; 18 pantallazos. Seguimientos: probar login, cartera con datos y visor 3D en la vista previa de Vercel; no usar `npm update` (el `^` resolvería 16.5.0) hasta una tarea propia para 16.5. [Plan](plans/RGB-57/plan.md) · [log](plans/RGB-57/implementation_log.md)
 
-## RGB-58 · Interruptor del segundo factor (2026-12-03, PR #86 mergeada, sin desplegar)
-Permite quitar de momento el TOTP del socio y volver a ponerlo sin rehacer nada: `MFA_REQUIRED` en la API y `NEXT_PUBLIC_MFA_REQUIRED` en el front. **Por defecto sigue encendido**: mergear no cambia nada; hay que fijar las dos variables y desplegar, primero la API y después el front para quitarlo, y al revés para volver a ponerlo ([pasos](despliegue.md)). No se borran la pantalla, los tests ni los factores. Riesgo aceptado mientras esté apagado: quien entre en la cuenta de Google de un socio tiene todos sus permisos. Pendiente: probar en producción con una cuenta de socio. [Plan](plans/RGB-58/plan.md) · [log](plans/RGB-58/implementation_log.md)
+## RGB-58 · Interruptor del segundo factor (2026-12-04, desplegado y **apagado** para demos)
+Permite quitar de momento el TOTP del socio y volver a ponerlo sin rehacer nada: `MFA_REQUIRED` en la API y `NEXT_PUBLIC_MFA_REQUIRED` en el front. **Por defecto sigue encendido**: mergear no cambia nada; hay que fijar las dos variables y desplegar, primero la API y después el front para quitarlo, y al revés para volver a ponerlo ([pasos](despliegue.md)). No se borran la pantalla, los tests ni los factores. Riesgo aceptado mientras esté apagado: quien entre en la cuenta de Google de un socio tiene todos sus permisos. **Estado actual (2026-12-04): apagado en producción.**
 
-## Seguridad, CI y recuperación (2026-12-04)
+- API: `MFA_REQUIRED=false`, revisión `rgb-api-00004-k9p`.
+- Front: `NEXT_PUBLIC_MFA_REQUIRED=false` y redesplegado.
 
-- `frontend/vercel.json` fija `cdg1` y añade `nosniff`, `DENY` y política de referencia. Madrid (`mad1`) no figura en la lista de regiones de Vercel consultada; el failover depende de la cuenta y no se activa a ciegas.
-- La API desactiva Swagger, ReDoc y OpenAPI en `ENVIRONMENT=production`. Verificación local: `backend/tests/api/test_openapi_environment.py` (2 tests pasados).
-- La CI conserva su suite backend con `tables_without_rls()` y añade un job Playwright contra una base PostgreSQL sembrada con datos ficticios. El resultado real del workflow de GitHub está pendiente.
-- No se modificó Cloud Run ni se volcó producción a GitHub Actions. La eliminación de `us-central1` requiere antes comprobar tráfico y vuelta atrás.
+**Segunda revisión del Juez:** aprobado. Se ajustó que la API solo acepte `true`/`false`, igual que el front.
 
-## RGB-69 · Copias de seguridad y prueba de restauración (En curso en Notion)
+**Incidente al desplegar:**
 
-La tarea de Notion (ID interno 42, orden 45) pide copias diarias, retención de 30 días en la UE y una restauración completa en otro entorno. Se preparó el diseño en [plan](plans/RGB-69/plan.md). La propuesta de restauración desde un runner de GitHub se descarta para producción; la configuración real espera confirmar el bucket y el entorno de restauración europeos.
+- `opentelemetry-api` 1.46.0 rompió FastAPI y la API dio 500 un par de minutos.
+- Se volvió a la revisión anterior y se fijó `opentelemetry-api<1.46` en el #87.
+- Seguimiento: fijar las versiones exactas de la imagen.
 
-## Extender la unidad autenticada a las demás rutas (Notion · orden 58, ID interno 56)
+**Pendiente:** confirmar con la cuenta de socio que se entra sin código.
 
-Tarea en Backlog, dependiente del piloto RGB-55. Antes de migrar rutas, pide inventariarlas y ordenar su prioridad; después, preservar respuestas, permisos, RLS, auditoría, activación y errores, con pruebas PostgreSQL y medidas antes/después. El repo ya usa el nombre `RGB-58` para el interruptor TOTP; se conserva ese plan y se evita usar el mismo alias para esta tarea de Notion hasta resolver la colisión de nombres.
+[Plan](plans/RGB-58/plan.md) · [log](plans/RGB-58/implementation_log.md)
+
+## Arreglos de la revisión del Tester (2026-12-05, PRs #90 a #95, mergeados)
+El Tester dejó comentarios en seis tareas en revisión. Cada una se arregló con el flujo de siempre (tests rojos, desarrollo, Tester, Juez) y lleva en Notion un comentario con lo que cambió.
+
+| Tarea | PR | Qué se arregló |
+| --- | --- | --- |
+| **RGB-5** · Auditoría | #94 | Migración `017_audit_hardening.sql`: la base fija `created_at = now()` en todo evento (nadie puede inventarse la fecha). Rol nuevo `rgb_api`, sin propiedad, que no puede apagar el disparador de inmutabilidad. **Activado en producción el 2026-12-05** (ver abajo). |
+| **RGB-7** · Semillas | #90 | `npm --prefix frontend run seed` siembra la demo. RGB-59: el script comprueba el destino con `--check-only` antes de migrar. |
+| **RGB-27** · Tablas técnicas | #92 | `climate_zone` devuelve `None` con una altitud no finita o no numérica, en vez de fallar. |
+| **RGB-48** · Equipo del estudio | #95 | Invitar y retirar solo para socio y director; nadie puede retirarse a sí mismo (409 `cannot_revoke_self`, `is_self` en `GET /api/members`); foco accesible tras retirar; barra lateral plegable con botón «Menú» por debajo de `md`. |
+| **RGB-49** · Equipo del proyecto | #93 | Aviso claro en la pestaña «Equipo» de los proyectos de ejemplo; «Asignar» y «Quitar» solo para quien tiene autoridad. |
+| **RGB-53** · Invitar desde la cabecera | #91 | La lista del equipo se refresca al invitar; el botón solo lo ven socio y director; no se parte a 360 px. |
+
+**RGB-5 en producción (activado el 2026-12-05)**, detalle en el [log](plans/RGB-5/implementation_log.md):
+- Migración 017 aplicada con el Job `rgb-migrar` (15:37).
+- La API se conecta como `rgb_api` con el secreto `database-url-api`; revisión `rgb-api-00008-w7q` con el 100 % del tráfico (el tráfico ya no está fijado a una revisión: sigue a la última). Después RGB-48 desplegó `rgb-api-00009-dkt` con el mismo secreto.
+- `database-url` (propietario) queda solo para el Job de migraciones y para `bootstrap_member`, `seed_dev` y `seed_demo`.
+- Comprobado: `rgb_api` no puede desactivar el disparador, y una escritura real (`PUT /api/settings/scoring`, 204) quedó en `audit_events` con la fecha de la base.
+- Incidente: la primera versión del secreto llevaba la plantilla sin rellenar y la API no conectó durante unos minutos; se volvió a `rgb-api-00004-k9p` y se corrigió con una versión nueva del secreto.
+- Vuelta atrás: `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00004-k9p=100`.
+
+**Seguimientos**
+- **RGB-59** (corregida 2026-12-05, pendiente de revisión): `scripts/seed-demo.sh` comprueba el destino con `seed_demo --check-only` antes de migrar; test de orden en `package-scripts.test.ts` y tests de CLI.
+- 4 tests `test_row_level_security_is_forced_on_the_table` de `external_data` buscan la tabla en `pg_class` solo por nombre: fallan si dos ejecuciones comparten base.
+- RGB-5: una tabla temporal `audit_events` podría tapar la real en una conexión del pool (anterior a este cambio).
+- RGB-48: el panel del menú tapa el botón «Menú» y no retiene el foco con Tab; el arquitecto aún ve «Guardar» en plan y scoring.
+- RGB-49: si falla `/api/me`, un socio ve la nota de permisos sin opción de reintentar.
+- RGB-53: en modo supabase `/api/me` se pide dos veces por página.
+- Salvo RGB-48, que se verificó en producción con sesión real de socio el 2026-12-05, nada de lo anterior se ha probado con una sesión real de Supabase.
+
+## Segunda revisión del Tester (2026-12-05)
+Un Tester de repositorio y otro de interfaz (Claude in Chrome y Chromium) repasaron las tareas en «En revisión» y luego los arreglos de los PRs #90 a #95. Cada hallazgo está en el hilo de la tarea en Notion (`[Tester]`, `[Re-test]`), escrito para que otro agente lo arregle.
+
+**Pasadas a «Hecho»:** RGB-1, 3, 4, 20, 56 y 57 (primera revisión, sin hallazgos) y RGB-53 (arreglos verificados contra la API real local).
+
+**API desplegada:** `rgb-api-00009-dkt` desde `main` (76d28b4, incluye el #95), sin migraciones nuevas (la 017 ya estaba) y conservando el secreto `database-url-api` (rol `rgb_api`). Health 200, 401 sin token y sin errores. Verificado con sesión real de socio: la fila propia de `/settings` muestra «—». Vuelta atrás: `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00008-w7q=100`.
+
+| Tarea | Estado | Qué falta |
+| --- | --- | --- |
+| **RGB-5** · Auditoría | En revisión | Arreglo sólido (nadie inventa la fecha ni apaga el disparador; 3782 tests). **Media resuelta:** `docs/despliegue.md` ya usa `database-url-api` para la API y deja `database-url` para migraciones y semillas; el log y la página de Notion reflejan la activación en producción. |
+| **RGB-7** · Semillas | En revisión | `npm run seed` funciona e idempotente. **Media resuelta:** el script comprueba el destino con `--check-only` antes de migrar (RGB-59). |
+| **RGB-27** · Tablas técnicas | En revisión | Arreglo correcto. Falta la revisión humana de las tablas. Nota: un `Decimal` finito devuelve `None`; importará al cablearlo. |
+| **RGB-48** · Equipo del estudio | En revisión | Los 4 arreglos funcionan y están desplegados. Baja: el director ve opciones de socio y administración (403 al usarlas, también en el diálogo de RGB-53); el panel del menú móvil tapa «Menú» y no retiene el foco. |
+| **RGB-49** · Equipo del proyecto | En revisión | **Resuelto:** `canManageTeam` usa `is_self` y el director de proyecto ya ve los controles en modo dev. Queda baja: si falla `/api/me` no hay «Reintentar»; sin comprobar con sesión real. |
+| **RGB-2** · Autenticación | En revisión | Sin hallazgos; falta entrar con una cuenta de Google real invitada y otra sin invitar. Por verificar en Supabase: si `anon`/`authenticated` pueden ejecutar `resolve_member` (SECURITY DEFINER) por `/rest/v1/rpc`. |
+| **RGB-55** · Una transacción por petición | En revisión | Sin hallazgos; falta medir en producción con sesión real (≤ 120 ms). |
+| **RGB-58** · Interruptor del segundo factor | En revisión | Sin hallazgos; el socio entra solo con Google (`aal1`). Falta probar un socio con TOTP ya configurado. |
+
+**Fuera de estas tareas:** el arquitecto ve «Guardar» en plan y scoring (403 al usarlo); 4 tests de RLS de las cachés de `external_data` fallan si el esquema `public` ya está migrado.
+
+## Auditoría en vivo de RGB-8 (2026-12-05; desplegada y en «Hecho» el 2026-12-06)
+La auditoría del 2026-12-03 vio que la cartera contaba 4 «Proyectos activos» sin que ninguno cumpliese el criterio (responsable, fase iniciada, próximo hito y semáforo) y que una oportunidad «no perseguir» también contaba.
+
+- La regla es única: `activation_gaps` en el dominio de ciclo de vida (fase iniciada, responsable, próximo hito y semáforo). `Project.missing_for_activation()`, la cartera y el CHECK `active_requires_data` la comparten; la migración `018` añade `current_phase > 0` al CHECK sin editar la `004`.
+- La fase 0 es una oportunidad (incluidas las descartadas) y nunca cuenta; un proyecto en pausa sigue contando si conserva esos datos.
+- `GET /api/portfolio` devuelve `active` por proyecto y el resumen del front cuenta ese campo en vez de `rows.length`. Si la API no envía el campo, el front mantiene el recuento anterior (`project.active ?? true`).
+- Tests: dominio de ciclo de vida y cartera, consultas y contrato de la ruta, migración con Postgres real, arquitectura (la cartera reutiliza la regla), mapeo y resumen del front.
+
+**Para tener en cuenta:** ningún caso de uso escribe todavía responsable, próximo hito ni semáforo (`seed_demo._track` solo lo hace con la demo). Fuera de la demo, «Proyectos activos» marcará 0 en producción; es correcto según el PRD y no es un fallo.
+- Despliegue (2026-12-06): PR #100 (`eb9bca2`); el Job `rgb-migrar` aplicó la `018` (ejecución `rgb-migrar-jwgbt`) y después se desplegó la API `rgb-api-00010-26j` (100 % del tráfico, con `database-url-api`). `/api/health` → 200, `/api/portfolio` sin token → 401 y sin errores en los registros. Vuelta atrás de la API: `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00009-dkt=100` (la `018` no hace falta deshacerla).
+
+## Auditoría en vivo de RGB-9 (2026-12-06; desplegada y en «Hecho»)
+
+La auditoría del 2026-12-03 vio que un proyecto en pausa se podía promover y que faltaba el botón «Retener». Arreglado en PR #102 (`9abc991`):
+
+- La regla «un proyecto en pausa no se promueve» vive solo en `PromotionService` (`check_promotable`: fase final, autoridad y pausa, en ese orden). La ficha, el brief y el arranque del proyecto la llaman antes de escribir y auditan el rechazo (`project_paused`, 409). Sus DTOs ya no leen `paused`; un test de arquitectura lo protege.
+- `HoldControl`: botón «Retener» con motivo obligatorio en la ficha y en el brief (`POST /api/projects/{code}/hold`). Retener no cambia de fase y «Promover» sigue disponible.
+- Despliegue: API `rgb-api-00011-mr2` (sin migraciones) y Vercel. Vuelta atrás de la API: `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00010-26j=100`.
+- Comprobado en producción, solo lectura: «Retener» en la ficha (PRY-2026-004) y en el brief (PRY-2026-001), y el error de motivo vacío. La retención real y el bloqueo por pausa se verificaron en local con la demo y en los tests. Capturas en `docs/plans/RGB-9/screenshots/`.
+
+## RGB-36 · Entregables con estados documentales, servidor (2026-12-16, PR #134)
+
+Backend de los entregables de trabajo del proyecto (memoria, planos, informes), distintos del entregable de salida de
+cada fase. Ciclo del PRD: borrador → en revisión → aprobado → emitido → subsanado → final, y borrador / en revisión /
+aprobado / final → archivado.
+
+- Migración `023_deliverables.sql` (la 017 ya estaba ocupada): `deliverables` (documento vivo) y
+  `deliverable_versions` (copias inmutables de lo emitido), RLS forzada por estudio, `rgb_app` sin `DELETE`/`TRUNCATE`
+  y sin `UPDATE` en las versiones (disparador `reject_alteration()` de la 004), CHECK de enlace `http`/`https` y de
+  emitido con firmante y fecha. **Sin aplicar en Supabase.**
+- Contexto nuevo `backend/app/deliverables/` (DDD, dominio Python puro): `Deliverable`/`DocumentStatus`/`Transition`,
+  `allowed_transitions`, `permissions_for`, cuatro casos de uso (`create`, `edit`, `transition`, `list`), adaptador
+  Postgres y rutas `GET/POST /api/projects/{code}/deliverables`, `PATCH /{id}` y `POST /{id}/transitions`. Errores
+  `{detail:{code,message}}`: 404 `project_not_found`/`deliverable_not_found`, 403 `forbidden` (con `allowed`), 409
+  `invalid_transition`/`deliverable_locked`, 422 `invalid_link`/`invalid_field`.
+- Política: `APPROVE_DOCUMENT` solo para el líder técnico del proyecto y `ISSUE_DOCUMENT` solo para el firmante
+  habilitado del proyecto; ni socio ni director suplen. El resto de actos documentales van con `EDIT_PROJECT` (equipo
+  de RGB-35: socio, director, director de proyecto, líder técnico, arquitecto y colaborador de obra).
+- Emitir guarda una copia inmutable de la versión y deja la fila bloqueada; subsanar abre la versión n+1 con los datos
+  emitidos y limpia firma, aprobador, revisor y fecha. Cada transición y cada rechazo queda en auditoría con quién,
+  qué, cuándo y versión. Ninguna acción de IA toca el estado.
+- 222 tests nuevos; `pytest backend` **5046 en verde** con Postgres real y `ruff` limpio. Sin tocar Notion, sin
+  desplegar y sin aplicar la migración.
+- Decisiones a confirmar con RGB antes de desplegar: permisos documentales sin suplencias y número de migración
+  (detalle en [plan](plans/RGB-36/plan.md) y [log](plans/RGB-36/implementation_log.md)). El front (pestaña
+  «Entregables») va en otro PR.

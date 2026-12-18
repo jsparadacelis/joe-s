@@ -16,18 +16,12 @@ from typing import Any
 from backend.app.external_data.domain.cadastral_reference import PLOT_LENGTH
 from backend.app.external_data.domain.plot import Plot, Position
 
-# Exactly the options of the `slopeType` technical datum (RGB-28 catalog).
-SLOPE_CATEGORIES = (
-    "Llana (< 3 %)",
-    "Suave (3–10 %)",
-    "Moderada (10–20 %)",
-    "Pronunciada (20–35 %)",
-    "Muy pronunciada (> 35 %)",
+# The category rule is shared with the technical data (re-exported here, its historical home).
+from backend.app.shared.domain.slope import (  # noqa: F401
+    SLOPE_CATEGORIES,
+    STEEP_LIMIT_PCT,
+    slope_category,
 )
-# Lower limit (inclusive) of every category but the first; "> 35" is strict, so 35 % itself is
-# still "Pronunciada" and the last category starts above its limit.
-_UPPER_LIMITS_PCT = (3.0, 10.0, 20.0)
-STEEP_LIMIT_PCT = 35.0
 
 FARTHEST_VERTICES = 2
 SLOPE_DECIMALS = 1
@@ -36,17 +30,6 @@ ALTITUDE_DECIMALS = 1
 
 class InvalidTerrainData(ValueError):
     """The elevations or the slope are not usable numbers."""
-
-
-def slope_category(slope_pct: float) -> str:
-    """The catalog category of a slope in %. Raises `ValueError` for a negative or non-finite
-    slope."""
-    if not math.isfinite(slope_pct) or slope_pct < 0:
-        raise ValueError("A slope is a finite, non-negative percentage")
-    for limit, category in zip(_UPPER_LIMITS_PCT, SLOPE_CATEGORIES, strict=False):
-        if slope_pct < limit:
-            return category
-    return SLOPE_CATEGORIES[3] if slope_pct <= STEEP_LIMIT_PCT else SLOPE_CATEGORIES[4]
 
 
 def estimate_slope_pct(

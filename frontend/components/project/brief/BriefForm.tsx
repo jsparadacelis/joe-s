@@ -29,6 +29,7 @@ export interface BriefFormProps {
 type Drafts = Record<BriefFieldId, string>;
 type FocusTarget = BriefFieldId | "status" | "alert";
 
+const APPROVAL_HINT = "Obligatorio: no puede quedar en «Pendiente» para promover";
 const UNEXPECTED_MESSAGE = "Ocurrió un error inesperado. Inténtalo de nuevo.";
 const DEADLINE_INCOMPLETE = "El plazo debe ser una fecha real con el formato AAAA-MM-DD, entre los años 2000 y 2100.";
 const TEXTAREAS: readonly BriefFieldId[] = ["needs", "program", "constraints", "topographic_survey", "alignment"];
@@ -216,7 +217,8 @@ export function BriefForm({ brief: incoming, save, onSaved }: BriefFormProps) {
         <fieldset disabled={busy} className="grid min-w-0 gap-3 border-0 p-0 sm:grid-cols-2">
           {BRIEF_FIELD_IDS.map((id) => {
             const controlId = `${idPrefix}-${id}`;
-            const required = REQUIRED_BRIEF_FIELDS.includes(id);
+            // Promoting also needs the client approval recorded (not «Pendiente»), so it is required too.
+            const required = REQUIRED_BRIEF_FIELDS.includes(id) || id === "client_approval";
             const error = errors[id];
             const common = {
               id: controlId,
@@ -253,7 +255,7 @@ export function BriefForm({ brief: incoming, save, onSaved }: BriefFormProps) {
                   />
                 )}
                 <p id={`${controlId}-hint`} className="text-xs text-muted">
-                  {required ? "Obligatorio" : "Opcional"}
+                  {id === "client_approval" ? APPROVAL_HINT : required ? "Obligatorio" : "Opcional"}
                 </p>
                 {error ? (
                   <p id={`${controlId}-error`} className="text-s text-bad">

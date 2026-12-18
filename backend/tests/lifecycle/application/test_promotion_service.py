@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from unittest.mock import create_autospec
 
 import pytest
@@ -13,25 +14,29 @@ from backend.app.lifecycle.domain.errors import (
     IncompleteDeliverable,
     NoAuthority,
     NoNextPhase,
+    ProjectDiscarded,
     ProjectNotFound,
+    ProjectPaused,
     ReasonRequired,
 )
 from backend.app.lifecycle.domain.frozen_version import FrozenVersion
 from backend.app.lifecycle.domain.ports import DeliverableValidator, LifecycleRepository
 from backend.app.lifecycle.domain.project import Project
-from backend.app.lifecycle.domain.promotion import Action, Promotion
+from backend.app.lifecycle.domain.promotion import Action, Promotion, PromotionOutcome
 from backend.app.study.domain.context import RequestContext, Role
 
 CODE = "PRY-EJ-001"
+NOW = datetime(2026, 10, 24, 15, 0, tzinfo=timezone.utc)
 
 
-def a_project(phase):
+def a_project(phase, paused=False):
     return Project(
         id="project-1",
         study_id="demo-study",
         code=CODE,
         name="House (sample)",
         current_phase=phase,
+        paused=paused,
     )
 
 
@@ -54,12 +59,25 @@ def a_deliverable(phase, **overrides):
     return ExitDeliverable(**{**values, **overrides})
 
 
+def a_discard(reason="Below threshold", outcome=PromotionOutcome.OK, phase=0):
+    return Promotion(
+        study_id="demo-study",
+        project_id="project-1",
+        action=Action.DO_NOT_PURSUE,
+        from_phase=phase,
+        user_id="demo-user",
+        reason=reason,
+        outcome=outcome,
+    )
+
+
 @pytest.fixture
 def repo():
     repo = create_autospec(LifecycleRepository, spec_set=True, instance=True)
     repo.get_project.return_value = a_project(phase=2)
     repo.get_deliverable.return_value = a_deliverable(phase=2)
     repo.next_version.return_value = 1
+    repo.discarding_decision.return_value = None
     return repo
 
 
@@ -83,7 +101,7 @@ def project_roles():
 
 @pytest.fixture
 def service(repo, audit, validators, project_roles):
-    return PromotionService(repo, audit, validators, project_roles)
+    return PromotionService(repo, audit, validators, project_roles, clock=lambda: NOW)
 
 
 def audited(audit):
@@ -151,6 +169,25 @@ class TestPromote:
         service.promote(a_context(), CODE)
 
         repo.get_project.assert_called_once_with(CODE)
+
+    def test_a_paused_project_cannot_be_promoted(self, service, repo, audit):
+        repo.get_project.return_value = a_project(phase=1, paused=True)
+
+        # Authority is checked before the pause: the context must have it so that
+        # the pause rule is the one that rejects.
+        transition = service.promote(a_context(role=Role.PARTNER), CODE)
+
+        assert transition.ok is False
+        assert isinstance(transition.error, ProjectPaused)
+        repo.change_phase.assert_not_called()
+        repo.freeze.assert_not_called()
+        repo.record_promotion.assert_not_called()
+        (event,) = [c.args[0] for c in audit.record.call_args_list]
+        assert (event.action, event.outcome, event.new_value) == (
+            "promote",
+            Outcome.REJECTED,
+            {"error": "project_paused"},
+        )
 
 
 class TestPromoteRejected:
@@ -270,6 +307,86 @@ class TestPromoteRejected:
         service.promote(a_context(Role.ARCHITECT), CODE)
 
         repo.record_promotion.assert_not_called()
+
+
+class TestDiscardedOpportunity:
+    """RGB-16 audit fix: a project the studio decided not to pursue cannot be promoted."""
+
+    def test_a_discarded_opportunity_cannot_be_promoted(self, service, repo, audit):
+        repo.get_project.return_value = a_project(phase=0)
+        repo.discarding_decision.return_value = a_discard("Budget too low")
+
+        transition = service.promote(a_context(Role.PARTNER), CODE)
+
+        assert transition.ok is False
+        assert isinstance(transition.error, ProjectDiscarded)
+        assert "Budget too low" in transition.error.message
+        repo.freeze.assert_not_called()
+        repo.record_promotion.assert_not_called()
+        repo.change_phase.assert_not_called()
+        (event,) = [c.args[0] for c in audit.record.call_args_list]
+        assert (event.action, event.outcome, event.new_value) == (
+            "promote",
+            Outcome.REJECTED,
+            {"error": "project_discarded"},
+        )
+
+    def test_check_promotable_reports_the_discard_without_writing_or_auditing(
+        self, service, repo, audit
+    ):
+        repo.get_project.return_value = a_project(phase=0)
+        repo.discarding_decision.return_value = a_discard("Out of scope")
+
+        error = service.check_promotable(a_context(Role.PARTNER), CODE)
+
+        assert isinstance(error, ProjectDiscarded)
+        assert "Out of scope" in error.message
+        repo.freeze.assert_not_called()
+        repo.change_phase.assert_not_called()
+        repo.record_promotion.assert_not_called()
+        audit.record.assert_not_called()
+
+    def test_a_rejected_discard_attempt_does_not_block(self, service, repo):
+        repo.get_project.return_value = a_project(phase=0)
+        repo.get_deliverable.return_value = a_deliverable(phase=0)
+        repo.discarding_decision.return_value = a_discard(outcome=PromotionOutcome.REJECTED)
+
+        assert service.promote(a_context(Role.PARTNER), CODE).ok is True
+
+    def test_an_old_discard_of_a_promoted_project_does_not_block_later_phases(self, service, repo):
+        repo.discarding_decision.return_value = a_discard()
+
+        assert service.promote(a_context(), CODE).ok is True
+
+
+class TestRecordedAt:
+    """RGB-11 (C): every recorded decision carries the instant the service's clock gives."""
+
+    def test_the_promotion_records_when_it_happened(self, service, repo):
+        service.promote(a_context(), CODE)
+
+        assert repo.record_promotion.call_args.args[0].recorded_at == NOW
+
+    def test_the_hold_records_when_it_happened(self, service, repo):
+        service.hold(a_context(), CODE, "Missing topographic survey")
+
+        assert repo.record_promotion.call_args.args[0].recorded_at == NOW
+
+    def test_the_do_not_pursue_decision_records_when_it_happened(self, service, repo):
+        repo.get_project.return_value = a_project(phase=0)
+
+        service.do_not_pursue(a_context(Role.PARTNER), CODE, "Below threshold")
+
+        assert repo.record_promotion.call_args.args[0].recorded_at == NOW
+
+    def test_the_default_clock_is_utc_now(self, repo, audit, validators, project_roles):
+        service = PromotionService(repo, audit, validators, project_roles)
+
+        service.promote(a_context(), CODE)
+
+        recorded_at = repo.record_promotion.call_args.args[0].recorded_at
+        assert recorded_at.tzinfo is not None
+        assert recorded_at.utcoffset().total_seconds() == 0
 
 
 class TestHold:

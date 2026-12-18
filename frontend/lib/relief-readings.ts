@@ -17,17 +17,22 @@ const clamp = (value: number, min: number, max: number) => Math.min(Math.max(val
 
 /**
  * Terrain height at (x, y) by bilinear interpolation. Row 0 = north.
- * Outside the window it is clamped to the edge.
+ * `cellCentered` grids (WCS) store each value at the centre of its cell, so the index is shifted by half a cell and
+ * the outer half-cell border is clamped to the nearest centre. Outside the window it is clamped to the edge.
  */
 export function heightAt(
-  relief: Pick<Relief, "viewWindow" | "columns" | "rows" | "heights">,
+  relief: Pick<Relief, "viewWindow" | "columns" | "rows" | "heights" | "cellCentered">,
   x: number,
   y: number,
 ): number {
-  const { viewWindow, columns, rows, heights } = relief;
+  const { viewWindow, columns, rows, heights, cellCentered = false } = relief;
   const [x0, y0, x1, y1] = viewWindow;
-  const u = clamp(((x - x0) / (x1 - x0)) * (columns - 1), 0, columns - 1);
-  const v = clamp(((y1 - y) / (y1 - y0)) * (rows - 1), 0, rows - 1);
+  const u = cellCentered
+    ? clamp(((x - x0) / (x1 - x0)) * columns - 0.5, 0, columns - 1)
+    : clamp(((x - x0) / (x1 - x0)) * (columns - 1), 0, columns - 1);
+  const v = cellCentered
+    ? clamp(((y1 - y) / (y1 - y0)) * rows - 0.5, 0, rows - 1)
+    : clamp(((y1 - y) / (y1 - y0)) * (rows - 1), 0, rows - 1);
   const i = Math.min(Math.floor(u), columns - 2);
   const j = Math.min(Math.floor(v), rows - 2);
   const fu = u - i;

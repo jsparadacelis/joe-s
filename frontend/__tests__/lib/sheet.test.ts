@@ -20,6 +20,7 @@ import {
   fetchProjectSheet,
   fieldLabel,
   planBreakdown,
+  sheetCadastralReference,
   sheetValueText,
   type SheetField,
 } from "@/lib/sheet";
@@ -206,6 +207,13 @@ describe("sheetValueText (value of a field, ready to show, in Spanish)", () => {
     expect(sheetValueText(field("traffic_light", raw))).toBe(text);
   });
 
+  it.each([
+    ["contract_signed_on", "2026-11-12", "12/11/2026"],
+    ["next_milestone_on", "2026-12-01", "01/12/2026"],
+  ])("%s shows the date as dd/mm/aaaa, like the portfolio", (name, iso, text) => {
+    expect(sheetValueText(field(name, iso))).toBe(text);
+  });
+
   it("an unknown enumerated value comes back as it is (never throws)", () => {
     expect(sheetValueText(field("scale", "huge"))).toBe("huge");
   });
@@ -213,6 +221,26 @@ describe("sheetValueText (value of a field, ready to show, in Spanish)", () => {
   it("the confirmed plan is «<total> semanas» (singular for 1)", () => {
     expect(sheetValueText(field("confirmed_plan", API_PLAN_VALUE))).toBe("65 semanas");
     expect(sheetValueText(field("confirmed_plan", { weeks_by_phase: { "1": 1, "2": 0, "3": 0, "4": 0, "5": 0, "6": 0, "7": 0 }, total: 1 }))).toBe("1 semana");
+  });
+});
+
+describe("sheetCadastralReference", () => {
+  const withReference = (value: string | null) => ({
+    ...API_SHEET,
+    blocks: API_SHEET.blocks.map((b) =>
+      b.block === "identification"
+        ? { ...b, fields: b.fields.map((f) => (f.field === "cadastral_reference" ? { ...f, value } : f)) }
+        : b,
+    ),
+  });
+
+  it("returns the reference of the sheet, also when it comes from a frozen version", () => {
+    expect(sheetCadastralReference(withReference("1234567DG3413S0001AB") as never)).toBe("1234567DG3413S0001AB");
+  });
+
+  it("returns an empty string when the sheet has no reference", () => {
+    expect(sheetCadastralReference(withReference(null) as never)).toBe("");
+    expect(sheetCadastralReference({ ...API_SHEET, blocks: [] } as never)).toBe("");
   });
 });
 

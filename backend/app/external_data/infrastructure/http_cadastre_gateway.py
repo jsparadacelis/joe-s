@@ -1,7 +1,9 @@
 """HTTP client of the public Catastro service (XML, no certificate needed).
 
-Two read-only calls per property: `Consulta_DNPRC` (20-character reference: data and
-constructive units) and `Consulta_CPMRC` (14-character plot reference: WGS84 coordinates).
+Two read-only calls per property: `Consulta_DNPRC` (20-character reference: data, plot
+surface and constructive units) and `Consulta_CPMRC` (14-character plot reference: WGS84
+coordinates). `Consulta_DNPRC` is asked of the REST data service (`OVCWcfCallejero`): its
+answer is the classic one plus `finca`, the only place with the plot's surface (E5 · RGB-24).
 Service errors arrive as HTTP 200 with an `<lerr>` body, so the body decides, not the status.
 """
 
@@ -20,7 +22,9 @@ from backend.app.external_data.infrastructure.cadastre_parser import (
 )
 from backend.app.external_data.infrastructure.http_retry import build_client, get_body
 
-BASE_URL = "https://ovc.catastro.meh.es/ovcservweb/OVCSWLocalizacionRC/"
+BASE_URL = "https://ovc.catastro.meh.es/OVCServWeb/"
+DNPRC_PATH = "OVCWcfCallejero/COVCCallejero.svc/rest/Consulta_DNPRC"
+CPMRC_PATH = "OVCSWLocalizacionRC/OVCCoordenadas.asmx/Consulta_CPMRC"
 
 
 class HttpCadastreGateway:
@@ -32,14 +36,11 @@ class HttpCadastreGateway:
     def fetch(self, reference: str) -> CadastralProperty:
         found = parse_property(
             reference,
-            self._get(
-                "OVCCallejero.asmx/Consulta_DNPRC",
-                {"Provincia": "", "Municipio": "", "RC": reference},
-            ),
+            self._get(DNPRC_PATH, {"RefCat": reference}),
         )
         latitude, longitude = parse_coordinates(
             self._get(
-                "OVCCoordenadas.asmx/Consulta_CPMRC",
+                CPMRC_PATH,
                 {
                     "Provincia": "",
                     "Municipio": "",

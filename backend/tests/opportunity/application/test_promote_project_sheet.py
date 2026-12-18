@@ -9,7 +9,7 @@ Names fixed here for the Developer:
   service rejects after the content was finalized, so the unit of work rolls everything back.
   `.error` is the BusinessError; `.code` its code.
 - backend.app.opportunity.application.promote_project_sheet:
-  PromoteProjectSheet(sheets, plans, promotion, audit_log).execute(context, code)
+  PromoteProjectSheet(sheets, plans, promotion, audit_log, clock=...).execute(context, code)
   -> PromoteSheetResult(sheet: ProjectSheet | None, transition: Transition | None,
   error: Exception | None). Business rejections are RETURNED (and audited); only an unknown
   project is RAISED (opportunity ProjectNotFound). Order: project, phase 1 (SheetNotEditable),
@@ -25,7 +25,7 @@ Names fixed here for the Developer:
 """
 
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
@@ -33,7 +33,11 @@ import pytest
 from backend.app.audit.domain.event import AuditEvent, Outcome
 from backend.app.audit.domain.ports import AuditLog
 from backend.app.lifecycle.application.promotion_service import PromotionService, Transition
-from backend.app.lifecycle.domain.errors import IncompleteDeliverable, NoAuthority, NoNextPhase
+from backend.app.lifecycle.domain.errors import (
+    IncompleteDeliverable,
+    NoAuthority,
+    NoNextPhase,
+)
 from backend.app.opportunity.application.promote_project_sheet import (
     PromoteProjectSheet,
     PromoteSheetResult,
@@ -54,8 +58,11 @@ from backend.app.opportunity.domain.project_sheet import (
     sheet_content,
 )
 from backend.app.study.domain.context import RequestContext, Role
+from backend.app.timing.domain.traffic_light import PhaseClock
 
 CODE = "PRY-2026-001"
+NOW = datetime(2026, 10, 24, 15, 0, tzinfo=timezone.utc)
+TODAY = date(2026, 10, 24)
 MANUAL = {
     name: f"{name} (sample)"
     for name in (
@@ -67,8 +74,7 @@ MANUAL = {
         "project_director",
         "technical_lead",
         "contact",
-        "next_milestone",
-        "next_milestone_on",
+        # RGB-11 (B): the next milestone is project data (see the project).
         "main_risk",
         "risk_owner",
         "repository_path",
@@ -80,6 +86,11 @@ def a_context(role=Role.PARTNER):
     return RequestContext(study_id="demo-study", user_id="demo-user", role=role)
 
 
+def a_clock(days_in_phase=15):
+    """Entered phase 1 `days_in_phase` days before NOW; its plan is 2 weeks: 15 days is red."""
+    return PhaseClock(1, NOW - timedelta(days=days_in_phase), (2, 2, 4, 5, 8, 40, 4), ())
+
+
 def a_project(phase=1):
     return SheetProject(
         id="project-1",
@@ -89,7 +100,9 @@ def a_project(phase=1):
         client="Client (sample)",
         location="Town (sample)",
         project_type=ProjectType.INDUSTRIAL,
-        traffic_light=None,
+        next_milestone="Kick-off (sample)",
+        next_milestone_on=date(2026, 12, 1),
+        clock=a_clock(),
     )
 
 
@@ -106,7 +119,10 @@ def a_baseline():
 
 def the_sheet(manual=None):
     return build_sheet(
-        project=a_project(), plan=a_baseline(), manual=MANUAL if manual is None else manual
+        project=a_project(),
+        plan=a_baseline(),
+        manual=MANUAL if manual is None else manual,
+        as_of=TODAY,
     )
 
 
@@ -136,6 +152,7 @@ def plans():
 def promotion(calls):
     service = create_autospec(PromotionService, spec_set=True, instance=True)
     service.promote.return_value = Transition(True, "promote", 1, 2, 1, None)
+    service.check_promotable.return_value = None
     calls.attach_mock(service.promote, "promote")
     return service
 
@@ -147,7 +164,7 @@ def audit_log():
 
 @pytest.fixture
 def use_case(sheets, plans, promotion, audit_log):
-    return PromoteProjectSheet(sheets, plans, promotion, audit_log)
+    return PromoteProjectSheet(sheets, plans, promotion, audit_log, clock=lambda: NOW)
 
 
 def events(audit_log) -> list[AuditEvent]:
@@ -171,6 +188,14 @@ class TestSuccess:
         assert values["client"] == "Client (sample)"
         assert values["sponsor"] == "sponsor (sample)"
         assert values["confirmed_plan"]["total"] == 65
+
+    def test_the_frozen_sheet_keeps_the_light_of_the_day_of_the_promotion(self, use_case, sheets):
+        """RGB-11 (C): the snapshot stores the calculated light (15 days of a 2-week plan: red)."""
+        use_case.execute(a_context(), CODE)
+
+        content = sheets.finalize_content.call_args.args[1]
+        values = {f["field"]: f["value"] for b in content["sheet"]["blocks"] for f in b["fields"]}
+        assert values["traffic_light"] == "red"
 
     def test_the_saved_recalculated_plan_is_what_gets_frozen(self, use_case, sheets):
         saved = {"project_type": "rehabilitation", "scale": "large", "weeks": [3] * 7, "total": 21}
@@ -333,7 +358,7 @@ class TestRejections:
         result = use_case.execute(a_context(), CODE)
 
         assert isinstance(result.error, IncompleteDeliverable)
-        assert len(result.error.missing) == 13
+        assert len(result.error.missing) == 11  # RGB-11 (B): milestone is project data
 
     def test_without_a_plan_the_plan_fields_are_missing(self, use_case, plans):
         plans.get.return_value = None
@@ -394,4 +419,4 @@ def test_the_incomplete_message_counts_in_plural(use_case, sheets):
 
     error = use_case.execute(a_context(), CODE).error
 
-    assert error.message == "La ficha no está completa: faltan 13 campos obligatorios."
+    assert error.message == "La ficha no está completa: faltan 11 campos obligatorios."

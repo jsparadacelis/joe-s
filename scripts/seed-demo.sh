@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Seed the fictitious demonstration study (RGB-7) into the LOCAL database.
-# Starts Postgres, applies the migrations and runs the seed. It refuses any non-local database,
-# and always refuses ENVIRONMENT=production and Supabase hosts (see docs/despliegue.md).
+# Checks the target before touching the database, starts Postgres, applies the migrations and
+# runs the seed. It refuses any non-local database, and always refuses ENVIRONMENT=production
+# and Supabase hosts (see docs/despliegue.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -10,6 +11,9 @@ cd "$(dirname "$0")/.."
 # shellcheck disable=SC1091
 . .venv-back/bin/activate
 pip install -q -r backend/requirements-dev.txt
+
+# RGB-59: refuse a non-local target before any migration touches schema_migrations.
+python -m backend.app.shared.seed_demo --check-only "$@"
 
 docker compose up -d --wait db
 python -m backend.app.shared.migrate

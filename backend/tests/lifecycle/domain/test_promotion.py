@@ -1,6 +1,14 @@
+from datetime import datetime, timezone
+
 import pytest
 
-from backend.app.lifecycle.domain.promotion import Action, Promotion, PromotionOutcome
+from backend.app.lifecycle.domain.promotion import (
+    DISCARDABLE_PHASE,
+    Action,
+    Promotion,
+    PromotionOutcome,
+    discards_project,
+)
 
 
 def a_promotion(**overrides):
@@ -69,3 +77,38 @@ class TestDoNotPursue:
     def test_requires_a_reason(self):
         with pytest.raises(ValueError):
             a_promotion(action=Action.DO_NOT_PURSUE, from_phase=0, to_phase=None, reason=None)
+
+
+class TestDiscardsProject:
+    """RGB-11: a recorded do-not-pursue decision takes the project out of the study's lists while
+    it is still an opportunity; promoted afterwards, it is pursued again."""
+
+    def test_a_successful_do_not_pursue_discards_an_opportunity(self):
+        assert discards_project(0, Action.DO_NOT_PURSUE, PromotionOutcome.OK)
+
+    def test_the_discardable_phase_is_the_opportunity(self):
+        assert DISCARDABLE_PHASE == 0
+
+    @pytest.mark.parametrize("phase", [1, 3, 7])
+    def test_a_discarded_opportunity_promoted_later_is_pursued_again(self, phase):
+        assert not discards_project(phase, Action.DO_NOT_PURSUE, PromotionOutcome.OK)
+
+    def test_a_rejected_do_not_pursue_does_not(self):
+        assert not discards_project(0, Action.DO_NOT_PURSUE, PromotionOutcome.REJECTED)
+
+    @pytest.mark.parametrize("action", [Action.PROMOTE, Action.HOLD])
+    @pytest.mark.parametrize("outcome", list(PromotionOutcome))
+    def test_promotions_and_holds_never_do(self, action, outcome):
+        assert not discards_project(0, action, outcome)
+
+
+class TestRecordedAt:
+    """RGB-11 (C): the instant a decision happened; None leaves it to the database clock."""
+
+    def test_defaults_to_none(self):
+        assert a_promotion().recorded_at is None
+
+    def test_carries_the_instant_it_is_given(self):
+        moment = datetime(2026, 10, 24, 15, 0, tzinfo=timezone.utc)
+
+        assert a_promotion(recorded_at=moment).recorded_at == moment

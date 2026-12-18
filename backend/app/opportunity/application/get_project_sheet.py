@@ -6,7 +6,9 @@ In phase 1 the sheet is built live; from phase 2 on the frozen version 1 is retu
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
+from datetime import datetime, timezone
 
 from backend.app.access.application.actors import decide
 from backend.app.access.domain.actions import Action as Permission
@@ -23,12 +25,23 @@ from backend.app.opportunity.domain.project_sheet import (
     sheet_permissions,
 )
 from backend.app.study.domain.context import RequestContext
+from backend.app.timing.domain.traffic_light import clock_day
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 class GetProjectSheet:
-    def __init__(self, sheets: ProjectSheets, plans: ProjectPlans) -> None:
+    def __init__(
+        self,
+        sheets: ProjectSheets,
+        plans: ProjectPlans,
+        clock: Callable[[], datetime] = _utc_now,
+    ) -> None:
         self._sheets = sheets
         self._plans = plans
+        self._clock = clock
 
     def read(self, context: RequestContext, code: str) -> ProjectSheet:
         project = self._sheets.get_project(code)
@@ -49,6 +62,7 @@ class GetProjectSheet:
             project=project,
             plan=self._plans.get(project.id),
             manual=self._sheets.get_content(project.id),
+            as_of=clock_day(self._clock()),
         )
         permissions = sheet_permissions(
             phase=project.current_phase,

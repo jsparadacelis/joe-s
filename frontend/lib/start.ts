@@ -129,3 +129,13 @@ export async function doNotPursue(code: string, reason: string, request: ApiRequ
     }),
   );
 }
+
+/** Pauses the project with a reason; keeps the phase. 403, 404, 409 and 422 come as ApiError. */
+export async function holdProject(code: string, reason: string, request: ApiRequest = defaultRequest): Promise<Transition> {
+  return toTransition(
+    await request<ApiTransition>(`/api/projects/${encodeURIComponent(code)}/hold`, {
+      method: "POST",
+      body: { reason },
+    }),
+  );
+}

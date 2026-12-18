@@ -263,3 +263,48 @@ describe("createSampleTechnicalDataApi (fictitious data, in memory)", () => {
     expect((await createSampleTechnicalDataApi().load("PRY-EJ-004")).data.find((d) => d.id === "buildability")?.value).toBe("");
   });
 });
+
+describe("createSampleTechnicalDataApi · slope type follows the slope (RGB-28)", () => {
+  const slopeType = async (api: ReturnType<typeof createSampleTechnicalDataApi>, code: string) =>
+    (await api.load(code)).data.find((d) => d.id === "slopeType");
+
+  it("editing the slope derives its type with the server cuts", async () => {
+    const api = createSampleTechnicalDataApi();
+    const slope = await api.edit("PRY-EJ-001", "slope", "15,5");
+    expect(slope).toMatchObject({ id: "slope", value: "15,5", edited: true });
+    expect(await slopeType(api, "PRY-EJ-001")).toMatchObject({
+      value: "Moderada (10–20 %)",
+      original: "Moderada (10–20 %)",
+      source: "calculated",
+      edited: false,
+      verified: false,
+    });
+  });
+
+  it("restoring the slope derives its type from the original value", async () => {
+    const api = createSampleTechnicalDataApi();
+    await api.edit("PRY-EJ-001", "slope", "15");
+    await api.restore("PRY-EJ-001", "slope");
+    expect(await slopeType(api, "PRY-EJ-001")).toMatchObject({
+      value: "Llana (< 3 %)",
+      original: "Llana (< 3 %)",
+      edited: false,
+    });
+  });
+
+  it("keeps a slope type chosen by a person", async () => {
+    const api = createSampleTechnicalDataApi();
+    await api.edit("PRY-EJ-001", "slopeType", "Muy pronunciada (> 35 %)");
+    await api.edit("PRY-EJ-001", "slope", "15");
+    expect(await slopeType(api, "PRY-EJ-001")).toMatchObject({
+      value: "Muy pronunciada (> 35 %)",
+      edited: true,
+    });
+  });
+
+  it("a blank slope derives nothing", async () => {
+    const api = createSampleTechnicalDataApi();
+    await api.edit("PRY-EJ-001", "slope", "");
+    expect(await slopeType(api, "PRY-EJ-001")).toMatchObject({ value: "Llana (< 3 %)" });
+  });
+});

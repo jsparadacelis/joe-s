@@ -91,6 +91,15 @@ class LastPartner(StudyError):
         )
 
 
+class CannotRevokeSelf(StudyError):
+    code = "cannot_revoke_self"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "No puedes retirarte el acceso a ti mismo. Pide a otro socio o director que lo haga."
+        )
+
+
 class MemberAlreadyExists(StudyError):
     code = "member_already_exists"
 

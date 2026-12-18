@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { ApiError } from "@/lib/api";
 import { PHASES } from "@/lib/phases";
 import { blockLabel, fieldLabel, promoteProjectSheet, type ProjectSheet, type PromoteResult } from "@/lib/sheet";
+import { HoldControl } from "@/components/project/HoldControl";
 
 export interface PromotePanelProps {
   sheet: ProjectSheet;
@@ -46,7 +47,13 @@ export function PromotePanel({ sheet, promote, onPromoted }: PromotePanelProps) 
     const target = pending.current;
     if (!target || busy) return;
     pending.current = null;
-    ({ confirm: confirmRef, alert: alertRef, promote: promoteRef, status: statusRef })[target].current?.focus();
+    const elements = {
+      confirm: confirmRef.current,
+      alert: alertRef.current,
+      promote: promoteRef.current,
+      status: statusRef.current,
+    };
+    elements[target]?.focus();
   });
 
   const doPromote = promote ?? (() => promoteProjectSheet(sheet.code));
@@ -81,10 +88,6 @@ export function PromotePanel({ sheet, promote, onPromoted }: PromotePanelProps) 
     setConfirming(false);
     setError(null);
     pending.current = "promote";
-  }
-
-  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape" && !busy) close();
   }
 
   async function confirm() {
@@ -133,23 +136,25 @@ export function PromotePanel({ sheet, promote, onPromoted }: PromotePanelProps) 
 
   return (
     <section aria-label="Promoción a Briefing" className="flex flex-col gap-3 rounded-base border border-hair p-3.5">
-      <p className="text-m">
-        <strong className="font-semibold">{percent} %</strong> completa · {filled} de {required} campos obligatorios rellenos
-      </p>
-      {missingByBlock.length > 0 ? (
-        <div className="text-s text-muted">
-          <p>Faltan por rellenar:</p>
-          <ul className="mt-1 flex flex-col gap-0.5">
-            {missingByBlock.map((g) => (
-              <li key={g.block}>
-                <strong className="font-medium text-ink">{blockLabel(g.block)}</strong>
-                {": "}
-                {g.fields.map((f) => fieldLabel(f.field)).join(", ")}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      <div role="status" aria-live="polite" className="flex flex-col gap-1.5">
+        <p className="text-m">
+          <strong className="font-semibold">{percent} %</strong> completa · {filled} de {required} campos obligatorios rellenos
+        </p>
+        {missingByBlock.length > 0 ? (
+          <div className="text-s text-muted">
+            <p>Faltan por rellenar:</p>
+            <ul className="mt-1 flex flex-col gap-0.5">
+              {missingByBlock.map((g) => (
+                <li key={g.block}>
+                  <strong className="font-medium text-ink">{blockLabel(g.block)}</strong>
+                  {": "}
+                  {g.fields.map((f) => fieldLabel(f.field)).join(", ")}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </div>
       <p className="text-s text-muted">Promover es una decisión de la persona; solo un socio o un director pueden tomarla.</p>
       <div className="flex flex-wrap items-center gap-3">
         <Button
@@ -170,11 +175,16 @@ export function PromotePanel({ sheet, promote, onPromoted }: PromotePanelProps) 
           </p>
         ) : null}
       </div>
+      <HoldControl code={sheet.code} disabled={busy} />
       {confirming ? (
         <div
           role="group"
           aria-label="Confirmar promoción"
-          onKeyDown={handleKeyDown}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !busy) {
+              close();
+            }
+          }}
           className="flex flex-col gap-3 rounded-base bg-surface-2 p-3.5"
         >
           <p className="text-s">{`Al promover a ${TARGET_PHASE.id} · ${TARGET_PHASE.name}, la ficha quedará congelada como versión 1 y no se podrá editar.`}</p>

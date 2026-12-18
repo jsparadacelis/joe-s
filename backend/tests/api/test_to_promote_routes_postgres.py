@@ -6,6 +6,7 @@ from collections import Counter
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from psycopg.types.json import Jsonb
 
 from backend.app.api.dependencies import get_settings
 from backend.app.api.main import create_app
@@ -53,11 +54,22 @@ def score(admin, code):
     )
 
 
+# RGB-35: phase 3 is validated by the preliminary package (the same rule the promotion applies),
+# so a complete phase 3 deliverable carries the four points filled in. Fictitious data.
+COMPLETE_PRELIMINARY_PACKAGE = {
+    "alternatives": ["Alternative (sample)"],
+    "target_cost": 250000,
+    "materiality_links": ["https://example.test/preliminary"],
+    "client_approval": {"date": "2026-10-01", "registered_by": "user-1"},
+}
+
+
 def finalize(admin, code, phase):
+    content = Jsonb({"preliminary_package": COMPLETE_PRELIMINARY_PACKAGE}) if phase == 3 else None
     admin.execute(
-        "INSERT INTO exit_deliverables (study_id, project_id, phase, complete, approved) "
-        "SELECT study_id, id, %s, true, true FROM projects WHERE code = %s",
-        (phase, code),
+        "INSERT INTO exit_deliverables (study_id, project_id, phase, content, complete, approved) "
+        "SELECT study_id, id, %s, %s, true, true FROM projects WHERE code = %s",
+        (phase, content, code),
     )
 
 
@@ -229,6 +241,11 @@ def test_phase_one_and_two_projects_are_judged_with_their_sheet_and_brief(url):
             "INSERT INTO project_plans (study_id, project_id, project_type, scale, weeks, "
             "confirmed_by) SELECT study_id, id, 'single_family_house', 'medium', "
             "ARRAY[2,3,4,5,6,7,8]::smallint[], 'user-1' FROM projects WHERE code = 'P-SHEET'"
+        )
+        # RGB-11 (B): the next milestone the sheet requires is project data.
+        admin.execute(
+            "UPDATE projects SET next_milestone = 'Kick-off (sample)', "
+            "next_milestone_on = '2026-12-01' WHERE code = 'P-SHEET'"
         )
         for code, phase, content in (
             ("P-SHEET", 1, COMPLETE_MANUAL_SHEET),

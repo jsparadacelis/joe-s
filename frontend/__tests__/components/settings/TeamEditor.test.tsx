@@ -5,12 +5,18 @@
  *   Panel h2 «Equipo del estudio»; table «Equipo del estudio» (Correo, Rol, Cualificaciones, Estado, Acciones);
  *   form «Invitar a una persona» (Correo electrónico, Rol, group Cualificaciones, button Invitar);
  *   per row button «Retirar acceso de <correo>» -> inline confirmation «Confirmar retiro de <correo>» / «Cancelar».
+ * RGB-48 review fixes:
+ *   meFetcher?(): Promise<Me> (defaults to fetchMe). The form and the «Retirar acceso» buttons only show when
+ *     canInvite(me.role) (partner or director); hidden while the role loads or if it fails. The table always shows.
+ *   Member.is_self?: boolean (from GET /api/members): that row has no «Retirar acceso» button.
+ *   After a revoke, focus goes to the «Acceso retirado a …» message, which has that text as its accessible name.
  */
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { TeamEditor } from "@/components/settings/TeamEditor";
 import { ApiError } from "@/lib/api";
+import type { Me } from "@/lib/me";
 import type { Member } from "@/lib/members";
 
 const PARTNER: Member = { id: "m-1", email: "socia@example.com", role: "partner", qualifications: ["licensed_signatory", "sponsor"], status: "active" };
@@ -23,17 +29,32 @@ const EMAIL_MESSAGE = "Escribe un correo electrónico válido.";
 const ROLE_MESSAGE = "Elige un rol.";
 const UNEXPECTED = "Ocurrió un error inesperado. Inténtalo de nuevo.";
 
-function setup(overrides: { fetcher?: jest.Mock; inviter?: jest.Mock; revoker?: jest.Mock } = {}) {
+const meWith = (role: string): Me => ({ role, qualifications: [] });
+
+function setup(overrides: { fetcher?: jest.Mock; inviter?: jest.Mock; revoker?: jest.Mock; meFetcher?: jest.Mock } = {}) {
   const fetcher = overrides.fetcher ?? jest.fn().mockResolvedValue(MEMBERS);
   const inviter = overrides.inviter ?? jest.fn().mockResolvedValue(NEW_MEMBER);
   const revoker = overrides.revoker ?? jest.fn().mockResolvedValue({ ...INVITED, status: "revoked" });
+  // The form and the revoke buttons now depend on the role. Most tests are about what a partner
+  // can do, so the default role is partner; the role tests pass their own meFetcher.
+  const meFetcher = overrides.meFetcher ?? jest.fn().mockResolvedValue(meWith("partner"));
   const user = userEvent.setup();
-  const view = render(<TeamEditor fetcher={fetcher} inviter={inviter} revoker={revoker} />);
-  return { fetcher, inviter, revoker, user, ...view };
+  const view = render(<TeamEditor fetcher={fetcher} inviter={inviter} revoker={revoker} meFetcher={meFetcher} />);
+  return { fetcher, inviter, revoker, meFetcher, user, ...view };
 }
+/** Waits for the table and, with the default partner role, for the form that appears once the role is known. */
 async function loaded(rest = setup()) {
   await screen.findByRole("table", { name: "Equipo del estudio" });
+  await screen.findByRole("form", { name: "Invitar a una persona" });
   return rest;
+}
+/** Lets the me promise settle and React commit whatever it renders after it. */
+async function settle() {
+  for (let i = 0; i < 5; i += 1) {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
 }
 
 const emailField = () => screen.getByLabelText("Correo electrónico") as HTMLInputElement;
@@ -67,7 +88,8 @@ describe("TeamEditor loading", () => {
     setup({ fetcher: jest.fn().mockResolvedValue([]) });
     expect(await screen.findByText("Todavía no hay personas en el equipo.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(inviteButton()).toBeInTheDocument();
+    // The form now waits for the role (GET /api/me), so it may appear after the empty state.
+    expect(await screen.findByRole("button", { name: "Invitar" })).toBeInTheDocument();
   });
 
   it("shows the error with a retry button when loading fails", async () => {
@@ -328,12 +350,17 @@ describe("TeamEditor revoking access", () => {
     expect(screen.queryByRole("button", { name: "Retirar acceso de ana@example.com" })).not.toBeInTheDocument();
   });
 
-  it("keeps focus inside the table after revoking (not lost to the body)", async () => {
+  // Replaces «keeps focus inside the table after revoking»: the review found that focus went to an
+  // unnamed div around the table. Focus now goes to the confirmation message, which a screen reader
+  // can name. The old check (focus not lost to the body) is kept here.
+  it("after revoking, moves focus to the «Acceso retirado» message, which has an accessible name", async () => {
     const { user } = await loaded();
     await user.click(revokeButton("ana@example.com"));
     await user.click(screen.getByRole("button", { name: "Confirmar retiro de ana@example.com" }));
     await screen.findByText("Acceso retirado a ana@example.com.");
-    expect(document.body).not.toHaveFocus();
+    await waitFor(() => expect(document.body).not.toHaveFocus());
+    expect(document.activeElement).toHaveAccessibleName("Acceso retirado a ana@example.com.");
+    expect(document.activeElement).toHaveTextContent("Acceso retirado a ana@example.com.");
   });
 
   it("409 last_partner: the server message in an alert that receives focus, access not marked as retired", async () => {
@@ -363,6 +390,59 @@ describe("TeamEditor revoking access", () => {
     await user.click(revokeButton("ana@example.com"));
     await user.click(screen.getByRole("button", { name: "Confirmar retiro de ana@example.com" }));
     expect(await screen.findByText(UNEXPECTED)).toBeInTheDocument();
+  });
+});
+
+describe("TeamEditor by role", () => {
+  const noManagementControls = () => {
+    expect(screen.queryByRole("button", { name: "Invitar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Invitar a una persona" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Retirar acceso de / })).not.toBeInTheDocument();
+  };
+
+  it("an architect sees the table but no invitation form and no Retirar acceso buttons", async () => {
+    const meFetcher = jest.fn().mockResolvedValue(meWith("architect"));
+    setup({ meFetcher });
+    await screen.findByRole("table", { name: "Equipo del estudio" });
+    await waitFor(() => expect(meFetcher).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(screen.getByRole("table", { name: "Equipo del estudio" })).toBeInTheDocument();
+    noManagementControls();
+  });
+
+  it("hides the controls while the role is still unknown", async () => {
+    const meFetcher = jest.fn().mockReturnValue(new Promise<Me>(() => undefined));
+    setup({ meFetcher });
+    await screen.findByRole("table", { name: "Equipo del estudio" });
+    await settle();
+    noManagementControls();
+  });
+
+  it("hides the controls if the role cannot be loaded", async () => {
+    const meFetcher = jest.fn().mockRejectedValue(new ApiError(0, "network_error", "Sin conexión."));
+    setup({ meFetcher });
+    await screen.findByRole("table", { name: "Equipo del estudio" });
+    await waitFor(() => expect(meFetcher).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(screen.getByRole("table", { name: "Equipo del estudio" })).toBeInTheDocument();
+    noManagementControls();
+  });
+
+  it("a director sees the invitation form and the Retirar acceso buttons", async () => {
+    setup({ meFetcher: jest.fn().mockResolvedValue(meWith("director")) });
+    expect(await screen.findByRole("form", { name: "Invitar a una persona" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Invitar" })).toBeInTheDocument();
+    expect(revokeButton("ana@example.com")).toBeInTheDocument();
+  });
+});
+
+describe("TeamEditor own row", () => {
+  it("offers no Retirar acceso on the row marked is_self, but does on the others", async () => {
+    const fetcher = jest.fn().mockResolvedValue([{ ...PARTNER, is_self: true }, { ...INVITED, is_self: false }, REVOKED]);
+    await loaded(setup({ fetcher }));
+    expect(screen.queryByRole("button", { name: "Retirar acceso de socia@example.com" })).not.toBeInTheDocument();
+    expect(revokeButton("ana@example.com")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Retirar acceso de / })).toHaveLength(1);
   });
 });
 

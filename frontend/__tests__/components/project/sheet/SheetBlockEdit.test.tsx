@@ -49,7 +49,8 @@ describe("<SheetBlock> edit button", () => {
     expect(screen.queryByRole("button", { name: /Editar/ })).not.toBeInTheDocument();
   });
 
-  it.each(["identification", "engagement", "governance", "client_contact", "timing", "risk", "information"])(
+  // RGB-11 (B): «timing» left the list: its only manual fields (the milestone) became project data.
+  it.each(["identification", "engagement", "governance", "client_contact", "risk", "information"])(
     "%s has an «Editar» button when editable",
     (id) => {
       render(<SheetBlock block={block(id)} code="PRY-2026-001" editable />);
@@ -70,9 +71,18 @@ describe("<SheetBlock> edit form", () => {
     for (const label of ["Promotor", "Dirección del proyecto", "Responsable técnico", "Equipo", "Colaboradores externos"]) {
       expect(screen.getByLabelText(label)).toBeInTheDocument();
     }
-    expect(screen.queryByText("Obligatorio · falta")).not.toBeInTheDocument();
+    // RGB-17 review: the required mark stays visible while the block is being edited.
+    expect(screen.getAllByText("Obligatorio · falta")).toHaveLength(3);
     expect(screen.getByRole("button", { name: "Guardar" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Cancelar" })).toBeEnabled();
+  });
+
+  it("keeps the required mark only on empty required fields while editing", async () => {
+    const { user } = setup("governance");
+    await user.click(editButton("Gobierno"));
+    expect(screen.getAllByText("Obligatorio · falta")).toHaveLength(3);
+    await user.type(screen.getByLabelText("Promotor"), "Promotora de prueba");
+    expect(screen.getAllByText("Obligatorio · falta")).toHaveLength(2);
   });
 
   it("prefills the current values", async () => {
@@ -100,12 +110,14 @@ describe("<SheetBlock> edit form", () => {
     expect(screen.getByLabelText("Responsable del riesgo").tagName).toBe("INPUT");
   });
 
-  it("only manual fields are editable: timing shows the milestone fields but not the confirmed plan", async () => {
-    const { user } = setup("timing");
-    await user.click(editButton("Tiempo"));
-    expect(screen.getByLabelText("Próximo hito")).toBeInTheDocument();
-    expect(screen.getByLabelText("Fecha del próximo hito")).toHaveAttribute("type", "date");
-    expect(screen.queryByLabelText("Plan confirmado")).not.toBeInTheDocument();
+  // RGB-11 (B): the milestone moved out of the sheet (project data edited in «Plan y tiempos»), so
+  // «Tiempo» has no manual field left and offers no «Editar»; it points to where the milestone is edited.
+  it("timing has no manual fields: no «Editar», and a link to «Plan y tiempos» for the milestone", () => {
+    setup("timing");
+    expect(within(region("Tiempo")).queryByRole("button", { name: /^Editar/ })).not.toBeInTheDocument();
+    const link = within(region("Tiempo")).getByRole("link", { name: "Plan y tiempos" });
+    expect(link).toHaveAttribute("href", "/projects/PRY-2026-001/plan-and-timing");
+    expect(region("Tiempo")).toHaveTextContent("El próximo hito se edita en Plan y tiempos.");
   });
 
   it("«Guardar» sends only the fields that were touched, then calls onSaved with the returned sheet", async () => {
@@ -131,6 +143,40 @@ describe("<SheetBlock> edit form", () => {
     await user.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(save).toHaveBeenCalled());
     expect(save).toHaveBeenCalledWith({ fields: { contract_signed_on: "2026-11-03", scope_excluded: "" } });
+  });
+
+  it("does not save an invalid cadastral reference and explains the format by the field", async () => {
+    const { user, save } = setup("identification");
+    await user.click(editButton("Identificación"));
+    await user.type(screen.getByLabelText("Referencia catastral"), "ABC");
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    const field = screen.getByLabelText("Referencia catastral");
+    expect(save).not.toHaveBeenCalled();
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveFocus();
+    expect(await screen.findByText(/20 caracteres \(14 de la parcela y 6 del inmueble\)/)).toBeInTheDocument();
+  });
+
+  it("explains a 14-character plot reference and focuses the field without saving", async () => {
+    const { user, save } = setup("identification");
+    await user.click(editButton("Identificación"));
+    await user.type(screen.getByLabelText("Referencia catastral"), "1234567DG3413S");
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    const field = screen.getByLabelText("Referencia catastral");
+    expect(save).not.toHaveBeenCalled();
+    expect(field).toHaveFocus();
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(await screen.findByText(/14 caracteres: es la referencia de la parcela/)).toBeInTheDocument();
+    expect(screen.getByText(/añade los 6 que faltan/)).toBeInTheDocument();
+  });
+
+  it("sends the cadastral reference normalized in upper case and without spaces", async () => {
+    const { user, save } = setup("identification");
+    await user.click(editButton("Identificación"));
+    await user.type(screen.getByLabelText("Referencia catastral"), " 9872023vh5797s0001wx ");
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save).toHaveBeenCalledWith({ fields: { cadastral_reference: "9872023VH5797S0001WX" } });
   });
 
   it("saving without touching anything sends nothing and returns to the view", async () => {
@@ -304,6 +350,8 @@ describe("<SheetBlock> identification: type and scale", () => {
     expect(within(scale).getAllByRole("option").map((o) => o.textContent)).toEqual(["Pequeña", "Media", "Grande"]);
     expect(screen.getByLabelText("Referencia catastral")).toBeInTheDocument();
     expect(screen.queryByLabelText("Nombre")).not.toBeInTheDocument();
+    // The «del scoring» origin is for the read view; the edit form only names the fields.
+    expect(screen.queryByText(/del scoring/i)).not.toBeInTheDocument();
   });
 
   it("no plan is asked and no recalculation shown until type or scale change", async () => {

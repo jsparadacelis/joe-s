@@ -18,6 +18,11 @@ from backend.app.opportunity.domain.errors import (
 from backend.app.opportunity.domain.plan import ProjectType, validate_project_type
 from backend.app.opportunity.domain.project_plan import ConfirmedPlan, ProposedPlan
 from backend.app.opportunity.domain.text import is_storable
+from backend.app.shared.domain.cadastral_reference import (
+    InvalidCadastralReference,
+    validate_cadastral_reference,
+)
+from backend.app.timing.domain.traffic_light import PhaseClock, phase_consumption
 
 AUTO = "auto"
 SCORING = "scoring"
@@ -60,8 +65,9 @@ _LAYOUT: tuple[tuple[str, tuple[tuple[str, bool, str], ...]], ...] = (
         "timing",
         (
             ("confirmed_plan", True, SCORING),
-            ("next_milestone", True, MANUAL),
-            ("next_milestone_on", True, MANUAL),
+            # Project data since RGB-11: edited through the next milestone use case.
+            ("next_milestone", True, AUTO),
+            ("next_milestone_on", True, AUTO),
         ),
     ),
     ("risk", (("main_risk", True, MANUAL), ("risk_owner", True, MANUAL))),
@@ -72,7 +78,7 @@ _LAYOUT: tuple[tuple[str, tuple[tuple[str, bool, str], ...]], ...] = (
 EDITABLE_FIELDS = tuple(
     name for _, layout in _LAYOUT for name, _, source in layout if source == MANUAL
 )
-_DATE_FIELDS = frozenset({"contract_signed_on", "next_milestone_on"})
+_DATE_FIELDS = frozenset({"contract_signed_on"})
 _LONG_FIELDS = frozenset({"scope_included", "scope_excluded", "main_risk"})
 _LONG_LIMIT = 2000
 _SHORT_LIMIT = 200
@@ -96,6 +102,11 @@ def _validate_value(field: str, value: Any) -> str | None:
     text = value.strip()
     if not text:
         return None
+    if field == "cadastral_reference":
+        try:
+            return validate_cadastral_reference(text)
+        except InvalidCadastralReference as error:
+            raise InvalidSheetField(field, error.message.rstrip(".")) from None
     if not is_storable(text):
         raise InvalidSheetField(field, "contiene caracteres no permitidos")
     limit = _LONG_LIMIT if field in _LONG_FIELDS else _SHORT_LIMIT
@@ -154,7 +165,11 @@ class SheetProject:
     client: str
     location: str
     project_type: ProjectType
-    traffic_light: str | None
+    # The project's next milestone (RGB-11): project data the sheet shows read-only.
+    next_milestone: str | None = None
+    next_milestone_on: date | None = None
+    # The clock of the current phase (RGB-11 slice C): the AUTO traffic light is calculated from it.
+    clock: PhaseClock | None = None
 
 
 @dataclass(frozen=True)
@@ -206,8 +221,13 @@ def _clean(value: Any) -> Any:
     return value
 
 
+def _calculated_light(project: SheetProject, as_of: date) -> str | None:
+    consumption = phase_consumption(project.clock, as_of)
+    return None if consumption is None else consumption.traffic_light.value
+
+
 def _prefilled(
-    project: SheetProject, plan: ConfirmedPlan | None, saved: Mapping[str, Any] | None
+    project: SheetProject, plan: ConfirmedPlan | None, saved: Mapping[str, Any] | None, as_of: date
 ) -> dict[str, Any]:
     """The saved (recalculated) plan wins over the baseline one."""
     project_type = project.project_type.value
@@ -234,7 +254,11 @@ def _prefilled(
         "project_type": project_type,
         "scale": scale,
         "confirmed_plan": confirmed,
-        "traffic_light": project.traffic_light,
+        "traffic_light": _calculated_light(project, as_of),
+        "next_milestone": project.next_milestone,
+        "next_milestone_on": (
+            None if project.next_milestone_on is None else project.next_milestone_on.isoformat()
+        ),
     }
 
 
@@ -250,14 +274,16 @@ def build_sheet(
     project: SheetProject,
     plan: ConfirmedPlan | None,
     manual: Mapping[str, Any] | None,
+    as_of: date,
 ) -> ProjectSheet:
     """Prefilled values win over manual ones; only required fields count towards completion.
 
-    The traffic light is optional and automatic: a freshly promoted project has none yet (time
-    tracking computes it later), so requiring it would make the sheet impossible to complete.
+    The traffic light is optional and automatic: calculated by `timing` from the clock of the
+    current phase on `as_of`; a project without a plan for its phase has none, so requiring it
+    would make the sheet impossible to complete.
     """
     stored = manual or {}
-    prefilled = _prefilled(project, plan, stored.get(PLAN_KEY))
+    prefilled = _prefilled(project, plan, stored.get(PLAN_KEY), as_of)
     blocks = []
     for block, layout in _LAYOUT:
         fields = tuple(

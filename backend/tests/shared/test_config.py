@@ -57,6 +57,30 @@ def test_supabase_mode_with_a_blank_project_url_is_refused():
         Settings(_env_file=None, auth_mode="supabase", supabase_url="   ")
 
 
+def test_the_staging_marker_is_empty_by_default(monkeypatch):
+    monkeypatch.delenv("RGB_ENV", raising=False)
+
+    assert Settings(_env_file=None).rgb_env == ""
+
+
+def test_the_staging_marker_is_read_from_environment(monkeypatch):
+    monkeypatch.setenv("RGB_ENV", "staging")
+
+    assert Settings(_env_file=None).rgb_env == "staging"
+
+
+def test_production_db_markers_are_split_by_comma(monkeypatch):
+    monkeypatch.setenv("PRODUCTION_DB_MARKERS", " one , another , ")
+
+    assert Settings(_env_file=None).production_db_markers == ["one", "another"]
+
+
+def test_production_db_markers_are_empty_by_default(monkeypatch):
+    monkeypatch.delenv("PRODUCTION_DB_MARKERS", raising=False)
+
+    assert Settings(_env_file=None).production_db_markers == []
+
+
 def test_connection_pool_is_off_by_default():
     assert Settings(_env_file=None).db_pool_max == 0
 

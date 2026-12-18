@@ -6,8 +6,6 @@ on:
 
 jobs:
   front:
-    needs: e2e
-    if: always()
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -24,9 +22,6 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - name: Require successful E2E
-        if: always() && needs.e2e.result != 'success'
-        run: exit 1
 
   backend:
     runs-on: ubuntu-latest

@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageHead } from "@/components/layout/PageHead";
 import { ProjectTeamEditor } from "@/components/project/ProjectTeamEditor";
-import { fetchProject } from "@/lib/projects";
+import { Notice } from "@/components/ui/Notice";
+import { fetchProject, isSampleProject } from "@/lib/projects";
 
 type Props = { params: Promise<{ code: string }> };
 
@@ -15,7 +16,12 @@ export default async function Page({ params }: Props) {
   return (
     <>
       <PageHead title={project.name} description={`${project.code} · Equipo`} />
-      <ProjectTeamEditor code={project.code} />
+      {/* The sample projects (PRY-EJ-00N) live in the front end only: there is no team API behind them. */}
+      {isSampleProject(project.code) ? (
+        <Notice tone="info">Proyecto de ejemplo: el equipo solo se gestiona en proyectos reales.</Notice>
+      ) : (
+        <ProjectTeamEditor code={project.code} />
+      )}
     </>
   );
 }

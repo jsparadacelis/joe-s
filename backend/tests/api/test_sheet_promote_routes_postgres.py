@@ -42,8 +42,7 @@ MANUAL = {
         "project_director",
         "technical_lead",
         "contact",
-        "next_milestone",
-        "next_milestone_on",
+        # RGB-11 (B): the next milestone is project data (see the project).
         "main_risk",
         "risk_owner",
         "repository_path",
@@ -58,8 +57,9 @@ def seed(url, phase, content):
             (STUDY_A, STUDY_B),
         )
         admin.execute(
-            "INSERT INTO projects (study_id, code, name, current_phase) VALUES "
-            "(%s, %s, 'Warehouse (sample)', %s)",
+            "INSERT INTO projects (study_id, code, name, current_phase, next_milestone, "
+            "next_milestone_on) VALUES "
+            "(%s, %s, 'Warehouse (sample)', %s, 'Kick-off (sample)', '2026-12-01')",
             (STUDY_A, CODE, phase),
         )
         admin.execute(

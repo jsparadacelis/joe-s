@@ -11,11 +11,6 @@ test("the portfolio loads fictitious projects from the local API", async ({ page
   await expect(projectLink).toBeVisible();
   await expect(projectLink).toHaveAttribute("href", /^\/projects\/PRY-\d{4}-003\/phase\/1$/);
 
-  const projectWithoutSheet = page.getByRole("row").filter({ hasText: /PRY-\d{4}-001/ });
-  await expect(projectWithoutSheet).toContainText("Sin fecha");
-  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
-  await page.screenshot({
-    path: "../docs/plans/RGB-11/screenshots/portfolio-live-api-sin-fecha.png",
-    fullPage: true,
-  });
+  const opportunity = page.getByRole("row").filter({ hasText: /PRY-\d{4}-001/ });
+  await expect(opportunity).toContainText("Sin plan hasta promover");
 });

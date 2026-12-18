@@ -12,6 +12,7 @@ from collections import defaultdict
 import psycopg
 
 from backend.app.lifecycle.domain.deliverable import ExitDeliverable
+from backend.app.lifecycle.infrastructure.pursued import pursued_project
 from backend.app.opportunity.domain.plan import ProjectType, Scale
 from backend.app.opportunity.domain.project_plan import ConfirmedPlan
 from backend.app.opportunity.domain.project_sheet import SheetProject
@@ -22,7 +23,7 @@ from backend.app.technical_data.domain.technical_data import TechnicalData
 from backend.app.to_promote.domain.candidate import Candidate, SheetInputs, TechnicalInputs
 
 # At most one open pause per project (partial unique index). Phase 7 (closing) has nothing to
-# promote to, and a project the study decided not to pursue is out of the list.
+# promote to, and a project the study decided not to pursue is out of the list (lifecycle rule).
 _PROJECTS = (
     "SELECT p.id::text, p.code, p.name, p.current_phase, p.paused, o.expected_resumption, "
     "coalesce((SELECT max(pr.created_at) FROM promotions pr WHERE pr.project_id = p.id "
@@ -33,15 +34,14 @@ _PROJECTS = (
     "FROM projects p "
     "LEFT JOIN pauses o ON o.project_id = p.id AND o.resumed_on IS NULL "
     "LEFT JOIN exit_deliverables d ON d.project_id = p.id AND d.phase = p.current_phase "
-    "WHERE p.current_phase < 7 AND NOT EXISTS ("
-    "SELECT 1 FROM promotions x WHERE x.project_id = p.id AND x.action = 'do_not_pursue' "
-    "AND x.outcome = 'ok') "
+    f"WHERE p.current_phase < 7 AND {pursued_project('p')} "
     "ORDER BY p.code"
 )
 
 _SHEETS = (
     "SELECT p.id::text, p.code, p.current_phase, p.name, o.client, o.location, o.project_type, "
-    "p.traffic_light, pl.project_type, pl.scale, pl.weeks, pl.confirmed_by, pl.confirmed_at "
+    "pl.project_type, pl.scale, pl.weeks, pl.confirmed_by, pl.confirmed_at, "
+    "p.next_milestone, p.next_milestone_on "
     "FROM projects p "
     "JOIN opportunities o ON o.project_id = p.id AND o.study_id = p.study_id "
     "LEFT JOIN project_plans pl ON pl.project_id = p.id "
@@ -74,16 +74,21 @@ class PostgresCandidates:
     def _sheets(self) -> dict[str, tuple[SheetProject, ConfirmedPlan | None]]:
         sheets = {}
         for row in self._conn.execute(_SHEETS).fetchall():
-            project = SheetProject(*row[:6], ProjectType(row[6]), row[7])
+            project = SheetProject(
+                *row[:6],
+                ProjectType(row[6]),
+                next_milestone=row[12],
+                next_milestone_on=row[13],
+            )
             plan = None
-            if row[8] is not None:
+            if row[7] is not None:
                 plan = ConfirmedPlan(
                     project_code=row[1],
-                    project_type=ProjectType(row[8]),
-                    scale=Scale(row[9]),
-                    weeks=tuple(row[10]),
-                    confirmed_by=row[11],
-                    confirmed_at=row[12],
+                    project_type=ProjectType(row[7]),
+                    scale=Scale(row[8]),
+                    weeks=tuple(row[9]),
+                    confirmed_by=row[10],
+                    confirmed_at=row[11],
                 )
             sheets[row[0]] = (project, plan)
         return sheets

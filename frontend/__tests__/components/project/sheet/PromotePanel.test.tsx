@@ -20,6 +20,10 @@
  */
 const mockRefresh = jest.fn();
 jest.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mockRefresh }) }));
+jest.mock("@/lib/start", () => ({
+  ...jest.requireActual("@/lib/start"),
+  holdProject: jest.fn().mockResolvedValue({ ok: true, action: "hold", previousPhase: 1, currentPhase: 1, frozenVersion: null }),
+}));
 
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -27,7 +31,7 @@ import { axe } from "jest-axe";
 import { PromotePanel } from "@/components/project/sheet/PromotePanel";
 import { ApiError } from "@/lib/api";
 import type { ProjectSheet as ProjectSheetModel } from "@/lib/sheet";
-import { API_SHEET, API_SHEET_COMPLETE, API_SHEET_EDITABLE, API_SHEET_FROZEN } from "../../../helpers/sheet-fixtures";
+import { API_SHEET_COMPLETE, API_SHEET_EDITABLE, API_SHEET_FROZEN } from "../../../helpers/sheet-fixtures";
 
 beforeEach(() => mockRefresh.mockClear());
 
@@ -200,6 +204,7 @@ describe("<PromotePanel> outcome", () => {
 
   it.each([
     [403, "no_authority", "Solo un socio o un director puede promover la ficha."],
+    [422, "project_paused", "El proyecto está en pausa: no se puede promover hasta reanudarlo."],
     [404, "project_not_found", "No existe el proyecto PRY-2026-001."],
   ])("%i %s: focused alert with the server text, confirmation stays, can retry", async (status, code, message) => {
     const promote = jest.fn().mockRejectedValueOnce(new ApiError(status, code, message)).mockResolvedValueOnce(RESULT);
@@ -294,5 +299,21 @@ describe("<PromotePanel> accessibility", () => {
     await done.user.click(screen.getByRole("button", { name: "Confirmar promoción" }));
     await screen.findByText(SUCCESS);
     expect(await axe(done.container)).toHaveNoViolations();
+  });
+});
+
+describe("<PromotePanel> retención", () => {
+  it("shows the Hold button", () => {
+    setup(COMPLETE);
+    expect(screen.getByRole("button", { name: "Retener" })).toBeInTheDocument();
+  });
+
+  it("keeps the promote button after holding: holding does not change the phase", async () => {
+    const { user } = setup(COMPLETE);
+    await user.click(screen.getByRole("button", { name: "Retener" }));
+    await user.type(screen.getByRole("textbox", { name: "Motivo" }), "Waiting for the survey");
+    await user.click(screen.getByRole("button", { name: "Confirmar retención" }));
+    expect(await screen.findByText("Proyecto retenido.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Promover a / })).toBeInTheDocument();
   });
 });

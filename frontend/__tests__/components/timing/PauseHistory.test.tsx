@@ -63,6 +63,11 @@ describe("PauseHistory", () => {
     if (reason.includes("-")) expect(rows()[0]).not.toHaveTextContent(reason);
   });
 
+  it("RGB-23 (B): real decimal weeks are shown with a decimal comma", () => {
+    render(<PauseHistory pauses={[{ from: "2026-11-30", to: null, phase: 3, reason: "client-wait", weeks: 1.3 }]} />);
+    expect(within(rows()[0]).getAllByRole("cell")[3]).toHaveTextContent(/^1,3$/);
+  });
+
   it("without pauses shows «Sin pausas registradas»", () => {
     render(<PauseHistory pauses={[]} />);
     expect(screen.getByText("Sin pausas registradas")).toBeInTheDocument();

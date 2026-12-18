@@ -1,7 +1,4 @@
 fastapi>=0.109.0
-# FastAPI 0.165.x calls the OpenTelemetry logging API with positional arguments;
-# OpenTelemetry 1.46 made these parameters keyword-only.
-opentelemetry-api>=1.44,<1.46
 uvicorn>=0.27.0
 pydantic>=2.5.0
 pydantic-settings>=2.1.0
@@ -10,3 +7,5 @@ psycopg[binary,pool]>=3.1.0
 PyJWT[crypto]>=2.8.0
 httpx>=0.26.0
 defusedxml>=0.7.1
+# 1.46.0 breaks FastAPI 0.165 native telemetry (TypeError in get_logger: every request 500).
+opentelemetry-api<1.46

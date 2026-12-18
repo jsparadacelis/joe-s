@@ -9,14 +9,19 @@ import { ApiError } from "@/lib/api";
 import { fetchMembers, type Member } from "@/lib/members";
 import {
   PROJECT_ROLES,
+  SIGNING_ROLES,
   assignProjectRole,
   buildTeamRows,
+  canManageSigning,
+  canManageTeam,
   fetchProjectTeam,
+  fetchViewer,
   projectRoleLabel,
   requiredQualificationLabel,
   unassignProjectRole,
   type ProjectAssignment,
   type TeamRow,
+  type Viewer,
 } from "@/lib/project-team";
 
 export interface ProjectTeamEditorProps {
@@ -25,6 +30,7 @@ export interface ProjectTeamEditorProps {
   membersFetcher?: () => Promise<Member[]>;
   assigner?: (code: string, memberId: string, role: string) => Promise<ProjectAssignment>;
   unassigner?: (code: string, assignmentId: string) => Promise<ProjectAssignment>;
+  viewerFetcher?: () => Promise<Viewer>;
 }
 
 const UNEXPECTED_MESSAGE = "Ocurrió un error inesperado. Inténtalo de nuevo.";
@@ -32,11 +38,13 @@ const PERSON_MESSAGE = "Elige una persona.";
 const ROLE_MESSAGE = "Elige una función.";
 const INPUT_CLASS = "w-full rounded-base border bg-surface px-2.5 py-1.5 text-s text-ink";
 const FOCUS_CLASS = "focus-visible:outline-2 focus-visible:outline-point";
+const READ_ONLY_NOTE = "Solo un socio, un director o el director de este proyecto puede cambiar el equipo.";
 
 const defaultTeamFetcher = (code: string) => fetchProjectTeam(code);
 const defaultMembersFetcher = () => fetchMembers();
 const defaultAssigner = (code: string, memberId: string, role: string) => assignProjectRole(code, memberId, role);
 const defaultUnassigner = (code: string, assignmentId: string) => unassignProjectRole(code, assignmentId);
+const defaultViewerFetcher = () => fetchViewer();
 
 const errorMessage = (error: unknown) => (error instanceof ApiError ? error.message : UNEXPECTED_MESSAGE);
 
@@ -46,11 +54,14 @@ export function ProjectTeamEditor({
   membersFetcher = defaultMembersFetcher,
   assigner = defaultAssigner,
   unassigner = defaultUnassigner,
+  viewerFetcher = defaultViewerFetcher,
 }: ProjectTeamEditorProps) {
   const idPrefix = useId();
   const [team, setTeam] = useState<ProjectAssignment[] | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [listError, setListError] = useState<string | null>(null);
+  // undefined while asking; null when it could not be told (then the controls stay hidden).
+  const [viewer, setViewer] = useState<Viewer | null | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
   const [, setFocusTick] = useState(0);
 
@@ -98,6 +109,22 @@ export function ProjectTeamEditor({
       cancelled = true;
     };
   }, [code, teamFetcher, membersFetcher, attempt]);
+
+  // Asked apart from the team: if it fails, the team still shows, only without controls.
+  useEffect(() => {
+    let cancelled = false;
+    viewerFetcher().then(
+      (who) => {
+        if (!cancelled) setViewer(who);
+      },
+      () => {
+        if (!cancelled) setViewer(null);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [viewerFetcher]);
 
   // Focus moves requested by handlers run once the new DOM exists.
   useEffect(() => {
@@ -204,13 +231,22 @@ export function ProjectTeamEditor({
   const activeMembers = members.filter((m) => m.status === "active");
   const qualification = requiredQualificationLabel(role);
 
+  // The server decides in the end; this only hides the controls it would reject.
+  const viewerKnown = team !== null && viewer !== undefined;
+  const canManage = viewerKnown && canManageTeam(viewer, team, members);
+  const canSign = canManageSigning(viewer ?? null);
+  const roleOptions = canSign ? PROJECT_ROLES : PROJECT_ROLES.filter((value) => !SIGNING_ROLES.includes(value));
+
   const columns: TableColumn<TeamRow>[] = [
     { key: "person", header: "Persona", render: (r) => r.email },
     { key: "role", header: "Función", render: (r) => r.roleLabel },
-    {
+  ];
+  if (canManage) {
+    columns.push({
       key: "actions",
       header: "Acciones",
       render: (r) => {
+        if (!canSign && SIGNING_ROLES.includes(r.role)) return null;
         if (confirmingId === r.id) {
           return (
             <span className="inline-flex gap-2" onKeyDown={(e) => onConfirmKeyDown(e, r.id)}>
@@ -236,8 +272,8 @@ export function ProjectTeamEditor({
           </Button>
         );
       },
-    },
-  ];
+    });
+  }
 
   const personErrorId = `${idPrefix}-person-error`;
   const roleErrorId = `${idPrefix}-role-error`;
@@ -261,7 +297,9 @@ export function ProjectTeamEditor({
         </div>
       ) : null}
 
-      {team !== null ? (
+      {viewerKnown && !canManage ? <p className="text-s text-muted">{READ_ONLY_NOTE}</p> : null}
+
+      {canManage ? (
         <form aria-label="Asignar una función" aria-busy={assigning} noValidate onSubmit={handleAssign} className="flex flex-col gap-4">
           <div className="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-2.5">
             <div className="flex flex-col gap-1">
@@ -309,7 +347,7 @@ export function ProjectTeamEditor({
                   aria-describedby={roleDescribedBy}
                 >
                   <option value="">Elige una función</option>
-                  {PROJECT_ROLES.map((value) => (
+                  {roleOptions.map((value) => (
                     <option key={value} value={value}>
                       {projectRoleLabel(value)}
                     </option>

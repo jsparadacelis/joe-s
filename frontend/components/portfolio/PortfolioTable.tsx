@@ -3,11 +3,14 @@ import { StatusChip, type StatusTone } from "@/components/ui/StatusChip";
 import { Table, type TableColumn } from "@/components/ui/Table";
 import { PHASES } from "@/lib/phases";
 import { STATUS_LABEL, isStale, phaseWeeksProgress, type PortfolioRow, type PortfolioStatus } from "@/lib/portfolio";
+import { milestoneDaysOverdue, milestoneOverdueText } from "@/lib/next-milestone";
 import { overdueText, type PauseSummary } from "@/lib/pauses";
-import { formatDate, type TrafficLight } from "@/lib/timing";
+import { consumptionPercent, formatDate, formatWeeks, type TrafficLight } from "@/lib/timing";
 
 export type PortfolioTableProps = {
   rows: readonly PortfolioRow[];
+  /** ISO date (yyyy-mm-dd) the milestones are compared with; without it no overdue text is shown. */
+  asOf?: string;
 };
 
 const STATUS_TONE: Record<PortfolioStatus, StatusTone> = {
@@ -28,30 +31,29 @@ function daysText(days: number | null): string {
 const BAR_COLOR: Record<TrafficLight, string> = { green: "bg-ok", amber: "bg-warn", red: "bg-bad" };
 
 function PhaseWeeksCell({ row }: { row: PortfolioRow }) {
-  const progress = phaseWeeksProgress(row);
-  if (!row.phaseWeeks || !progress) {
+  if (!row.phaseWeeks) {
     // An opportunity has no plan until it is promoted; any other row without weeks has them pending (RGB-16/21).
     return <span className="text-muted">{row.status === "no-plan" ? "Sin plan hasta promover" : "Sin calcular"}</span>;
   }
   const { active, planned } = row.phaseWeeks;
-  const { percent, trafficLight } = progress;
+  const progress = phaseWeeksProgress(row);
+  const percent = progress?.percent ?? consumptionPercent(active, planned);
   const paused = row.status === "paused";
+  // The bar is off while the clock is stopped or without a light; its colour is the one the API calculated.
+  const barColor = paused || !progress ? "bg-off" : BAR_COLOR[progress.trafficLight];
   return (
     <div className="flex flex-col gap-1">
-      <span className="tabular-nums">{`${active} / ${planned} sem.`}</span>
+      <span className="tabular-nums">{`${formatWeeks(active)} / ${planned} sem.`}</span>
       <div
         role="progressbar"
-        aria-label={`${active} de ${planned} semanas activas, ${paused ? "reloj parado" : `${percent} % del plan`}`}
+        aria-label={`${formatWeeks(active)} de ${planned} semanas activas, ${paused ? "reloj parado" : `${percent} % del plan`}`}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.min(percent, 100)}
         aria-valuetext={`${percent} % del plan`}
         className="h-2 w-28 overflow-hidden rounded-full bg-surface-2"
       >
-        <div
-          className={`h-full rounded-full ${paused ? "bg-off" : BAR_COLOR[trafficLight]}`}
-          style={{ width: `${Math.min(percent, 100)}%` }}
-        />
+        <div className={`h-full rounded-full ${barColor}`} style={{ width: `${Math.min(percent, 100)}%` }} />
       </div>
       {paused && <span className="text-xs text-muted">Reloj parado</span>}
     </div>
@@ -67,7 +69,7 @@ function PauseInfo({ pause }: { pause: PauseSummary }) {
   );
 }
 
-const COLUMNS: readonly TableColumn<PortfolioRow>[] = [
+const columnsFor = (asOf: string | undefined): readonly TableColumn<PortfolioRow>[] => [
   {
     key: "project",
     header: "Proyecto",
@@ -76,7 +78,7 @@ const COLUMNS: readonly TableColumn<PortfolioRow>[] = [
         href={`/projects/${row.code}/phase/${row.phase}`}
         className="flex flex-col rounded-base after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-point"
       >
-        <span className="text-xs text-muted tabular-nums">{row.code}</span>
+        <span className="text-xs text-muted tabular-nums">{row.code}</span>{" "}
         <span className="font-medium text-ink">{row.name}</span>
       </Link>
     ),
@@ -98,8 +100,9 @@ const COLUMNS: readonly TableColumn<PortfolioRow>[] = [
   {
     key: "milestone",
     header: "Próximo hito",
-    render: ({ nextMilestone }) =>
-      nextMilestone ? (
+    render: ({ nextMilestone }) => {
+      const daysOverdue = asOf && nextMilestone ? milestoneDaysOverdue(nextMilestone.date, asOf) : 0;
+      return nextMilestone ? (
         <div className="flex flex-col">
           <span>{nextMilestone.name}</span>
           {nextMilestone.date ? (
@@ -109,10 +112,14 @@ const COLUMNS: readonly TableColumn<PortfolioRow>[] = [
           ) : (
             <span className="text-xs text-muted">Sin fecha</span>
           )}
+          {daysOverdue > 0 ? (
+            <span className="text-xs font-medium text-bad">{milestoneOverdueText(daysOverdue)}</span>
+          ) : null}
         </div>
       ) : (
         <span className="text-muted">Sin hito próximo</span>
-      ),
+      );
+    },
   },
   { key: "owner", header: "Responsable", render: (row) => row.owner },
   {
@@ -132,7 +139,8 @@ const COLUMNS: readonly TableColumn<PortfolioRow>[] = [
   },
 ];
 
-export function PortfolioTable({ rows }: PortfolioTableProps) {
+export function PortfolioTable({ rows, asOf }: PortfolioTableProps) {
+  const columns = columnsFor(asOf);
   return (
     <div
       role="region"
@@ -142,7 +150,7 @@ export function PortfolioTable({ rows }: PortfolioTableProps) {
     >
       <Table
         caption="Proyectos de la cartera"
-        columns={COLUMNS}
+        columns={columns}
         rows={rows}
         getRowKey={(row) => row.code}
         rowClassName={() => "relative"}

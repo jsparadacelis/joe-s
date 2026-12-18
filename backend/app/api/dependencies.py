@@ -20,6 +20,19 @@ from backend.app.briefing.application.get_brief import GetBrief
 from backend.app.briefing.application.promote_brief import PromoteBrief
 from backend.app.briefing.application.update_brief import UpdateBrief
 from backend.app.briefing.infrastructure.postgres_briefs import PostgresBriefs
+from backend.app.changes.application.create_change_request import CreateChangeRequest
+from backend.app.changes.application.edit_change_request import EditChangeRequest
+from backend.app.changes.application.list_change_requests import ListChangeRequests
+from backend.app.changes.application.transition_change_request import TransitionChangeRequest
+from backend.app.changes.infrastructure.postgres_change_requests import (
+    PostgresChangeRequests,
+    PostgresDeliverableDirectory,
+)
+from backend.app.deliverables.application.create_deliverable import CreateDeliverable
+from backend.app.deliverables.application.edit_deliverable import EditDeliverable
+from backend.app.deliverables.application.list_deliverables import ListDeliverables
+from backend.app.deliverables.application.transition_deliverable import TransitionDeliverable
+from backend.app.deliverables.infrastructure.postgres_deliverables import PostgresDeliverables
 from backend.app.external_data.application.get_cadastral_property import GetCadastralProperty
 from backend.app.external_data.application.get_plot_geometry import GetPlotGeometry
 from backend.app.external_data.application.get_pv_yield import GetPvYield
@@ -44,6 +57,7 @@ from backend.app.external_data.infrastructure.postgres_plot_cache import Postgre
 from backend.app.external_data.infrastructure.postgres_pv_cache import PostgresPvCache
 from backend.app.external_data.infrastructure.postgres_relief_cache import PostgresReliefCache
 from backend.app.external_data.infrastructure.postgres_terrain_cache import PostgresTerrainCache
+from backend.app.lifecycle.application.next_milestone_service import NextMilestoneService
 from backend.app.lifecycle.application.promotion_service import PromotionService
 from backend.app.lifecycle.application.validators import VALIDATORS_BY_PHASE
 from backend.app.lifecycle.infrastructure.postgres_lifecycle import PostgresLifecycle
@@ -64,6 +78,22 @@ from backend.app.opportunity.infrastructure.postgres_scoring import (
 )
 from backend.app.portfolio.application.queries import PortfolioQueries
 from backend.app.portfolio.infrastructure.postgres_projects import PostgresProjects
+from backend.app.preliminary.application.get_package import GetPackage
+from backend.app.preliminary.application.promote_package import PromotePackage
+from backend.app.preliminary.application.update_package import UpdatePackage
+from backend.app.preliminary.infrastructure.postgres_preliminary_packages import (
+    PostgresPreliminaryPackages,
+)
+from backend.app.risks.application.create_risk import CreateRisk
+from backend.app.risks.application.edit_risk import EditRisk
+from backend.app.risks.application.list_decisions import ListDecisions
+from backend.app.risks.application.list_risks import ListRisks
+from backend.app.risks.application.propose_risk_from_alert import ProposeRiskFromAlert
+from backend.app.risks.application.record_decision import RecordDecision
+from backend.app.risks.application.transition_risk import TransitionRisk
+from backend.app.risks.infrastructure.postgres_decisions import PostgresDecisions
+from backend.app.risks.infrastructure.postgres_risks import PostgresRisks
+from backend.app.risks.infrastructure.technical_data_alerts import TechnicalDataAlerts
 from backend.app.shared.config import Settings
 from backend.app.shared.db import enter_study, identity_transaction, study_transaction
 from backend.app.study.application.authenticate import Authenticate, check_token
@@ -104,8 +134,11 @@ from backend.app.technical_data.infrastructure.postgres_technical_data import (
 from backend.app.technical_data.infrastructure.postgres_technical_projects import (
     PostgresTechnicalProjects,
 )
+from backend.app.timing.application.get_project_timing import GetProjectTiming
+from backend.app.timing.application.overdue_notices import OverdueNotices
 from backend.app.timing.application.pause_service import PauseService
 from backend.app.timing.infrastructure.postgres_pauses import PostgresPauses
+from backend.app.timing.infrastructure.postgres_project_timing import PostgresProjectTiming
 from backend.app.to_promote.application.queue import ToPromoteQueue
 from backend.app.to_promote.domain.ports import RoleDirectory
 from backend.app.to_promote.infrastructure.dev_role_directory import DevRoleDirectory
@@ -302,6 +335,26 @@ def project_members_unit_of_work(
     return open_unit
 
 
+NextMilestoneUnitOfWork = Callable[[RequestContext], AbstractContextManager[NextMilestoneService]]
+
+
+def next_milestone_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> NextMilestoneUnitOfWork:
+    """Composition root for the next milestone (RGB-11): columns and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[NextMilestoneService]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield NextMilestoneService(
+                PostgresLifecycle(conn),
+                PostgresAuditLog(conn),
+                project_roles(conn, settings, context),
+            )
+
+    return open_unit
+
+
 UnitOfWork = Callable[[RequestContext], AbstractContextManager[PromotionService]]
 
 
@@ -386,6 +439,25 @@ def to_promote_unit_of_work(
     return open_unit
 
 
+NoticesUnitOfWork = Callable[[RequestContext], AbstractContextManager[OverdueNotices]]
+
+
+def notices_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> NoticesUnitOfWork:
+    """Composition root of the notices (RGB-21): one RLS-scoped, read-only transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[OverdueNotices]:
+        with study_transaction(settings.database_url, context) as conn:
+            roles: RoleDirectory = (
+                DevRoleDirectory() if settings.auth_mode == "dev" else PostgresRoleDirectory(conn)
+            )
+            yield OverdueNotices(PostgresPauses(conn), roles)
+
+    return open_unit
+
+
 PlanUnitOfWork = Callable[[RequestContext], AbstractContextManager[PlanSettingsService]]
 
 
@@ -414,6 +486,20 @@ def pause_unit_of_work(settings: Annotated[Settings, Depends(get_settings)]) -> 
                 PostgresAuditLog(conn),
                 project_roles(conn, settings, context),
             )
+
+    return open_unit
+
+
+TimingUnitOfWork = Callable[[RequestContext], AbstractContextManager[GetProjectTiming]]
+
+
+def timing_unit_of_work(settings: Annotated[Settings, Depends(get_settings)]) -> TimingUnitOfWork:
+    """Composition root for a project's timing: one RLS-scoped, read-only transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[GetProjectTiming]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield GetProjectTiming(PostgresProjectTiming(conn))
 
     return open_unit
 
@@ -621,6 +707,240 @@ def promote_brief_unit_of_work(
                 roles,
                 PromotionService(PostgresLifecycle(conn), audit_log, VALIDATORS_BY_PHASE, roles),
                 audit_log,
+            )
+
+    return open_unit
+
+
+PreliminaryPackageUnitOfWork = Callable[[RequestContext], AbstractContextManager[GetPackage]]
+
+
+def preliminary_package_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> PreliminaryPackageUnitOfWork:
+    """Composition root for reading the preliminary package: one RLS-scoped transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[GetPackage]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield GetPackage(
+                PostgresPreliminaryPackages(conn), project_roles(conn, settings, context)
+            )
+
+    return open_unit
+
+
+UpdatePreliminaryPackageUnitOfWork = Callable[
+    [RequestContext], AbstractContextManager[UpdatePackage]
+]
+
+
+def update_preliminary_package_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> UpdatePreliminaryPackageUnitOfWork:
+    """Composition root for saving the preliminary package: draft and audit in one
+    transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[UpdatePackage]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield UpdatePackage(
+                PostgresPreliminaryPackages(conn),
+                project_roles(conn, settings, context),
+                PostgresAuditLog(conn),
+            )
+
+    return open_unit
+
+
+PromotePreliminaryPackageUnitOfWork = Callable[
+    [RequestContext], AbstractContextManager[PromotePackage]
+]
+
+
+def promote_preliminary_package_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> PromotePreliminaryPackageUnitOfWork:
+    """Composition root for promoting from phase 3: finalized content, frozen version, phase
+    change, next deliverable and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[PromotePackage]:
+        with study_transaction(settings.database_url, context) as conn:
+            audit_log = PostgresAuditLog(conn)
+            roles = project_roles(conn, settings, context)
+            yield PromotePackage(
+                PostgresPreliminaryPackages(conn),
+                roles,
+                PromotionService(PostgresLifecycle(conn), audit_log, VALIDATORS_BY_PHASE, roles),
+                audit_log,
+            )
+
+    return open_unit
+
+
+ListDeliverablesUnitOfWork = Callable[[RequestContext], AbstractContextManager[ListDeliverables]]
+
+
+def list_deliverables_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ListDeliverablesUnitOfWork:
+    """Composition root for listing the deliverables: one RLS-scoped transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[ListDeliverables]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield ListDeliverables(
+                PostgresDeliverables(conn), project_roles(conn, settings, context)
+            )
+
+    return open_unit
+
+
+CreateDeliverableUnitOfWork = Callable[[RequestContext], AbstractContextManager[CreateDeliverable]]
+
+
+def create_deliverable_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> CreateDeliverableUnitOfWork:
+    """Composition root for creating a deliverable: row and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[CreateDeliverable]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield CreateDeliverable(
+                PostgresDeliverables(conn),
+                project_roles(conn, settings, context),
+                PostgresAuditLog(conn),
+            )
+
+    return open_unit
+
+
+EditDeliverableUnitOfWork = Callable[[RequestContext], AbstractContextManager[EditDeliverable]]
+
+
+def edit_deliverable_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> EditDeliverableUnitOfWork:
+    """Composition root for editing a deliverable: row and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[EditDeliverable]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield EditDeliverable(
+                PostgresDeliverables(conn),
+                project_roles(conn, settings, context),
+                PostgresAuditLog(conn),
+            )
+
+    return open_unit
+
+
+TransitionDeliverableUnitOfWork = Callable[
+    [RequestContext], AbstractContextManager[TransitionDeliverable]
+]
+
+
+def transition_deliverable_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> TransitionDeliverableUnitOfWork:
+    """Composition root for a documentary transition: row, immutable version and audit in one
+    transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[TransitionDeliverable]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield TransitionDeliverable(
+                PostgresDeliverables(conn),
+                project_roles(conn, settings, context),
+                PostgresAuditLog(conn),
+            )
+
+    return open_unit
+
+
+ListChangeRequestsUnitOfWork = Callable[
+    [RequestContext], AbstractContextManager[ListChangeRequests]
+]
+
+
+def list_change_requests_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ListChangeRequestsUnitOfWork:
+    """Composition root for listing the change log: one RLS-scoped transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[ListChangeRequests]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield ListChangeRequests(
+                PostgresChangeRequests(conn), project_roles(conn, settings, context)
+            )
+
+    return open_unit
+
+
+CreateChangeRequestUnitOfWork = Callable[
+    [RequestContext], AbstractContextManager[CreateChangeRequest]
+]
+
+
+def create_change_request_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> CreateChangeRequestUnitOfWork:
+    """Composition root for proposing a change: row and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[CreateChangeRequest]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield CreateChangeRequest(
+                PostgresChangeRequests(conn),
+                PostgresDeliverableDirectory(conn),
+                project_roles(conn, settings, context),
+                PostgresAuditLog(conn),
+            )
+
+    return open_unit
+
+
+EditChangeRequestUnitOfWork = Callable[[RequestContext], AbstractContextManager[EditChangeRequest]]
+
+
+def edit_change_request_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> EditChangeRequestUnitOfWork:
+    """Composition root for editing a change: row and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[EditChangeRequest]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield EditChangeRequest(
+                PostgresChangeRequests(conn),
+                PostgresDeliverableDirectory(conn),
+                project_roles(conn, settings, context),
+                PostgresAuditLog(conn),
+            )
+
+    return open_unit
+
+
+TransitionChangeRequestUnitOfWork = Callable[
+    [RequestContext], AbstractContextManager[TransitionChangeRequest]
+]
+
+
+def transition_change_request_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> TransitionChangeRequestUnitOfWork:
+    """Composition root for a change transition: row and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[TransitionChangeRequest]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield TransitionChangeRequest(
+                PostgresChangeRequests(conn),
+                project_roles(conn, settings, context),
+                PostgresAuditLog(conn),
             )
 
     return open_unit
@@ -866,6 +1186,135 @@ def refresh_technical_data_unit_of_work(
                 get_plot=get_plot,
                 get_terrain=get_terrain,
                 get_pv=get_pv,
+            )
+
+    return open_unit
+
+
+ListRisksUnitOfWork = Callable[[RequestContext], AbstractContextManager[ListRisks]]
+
+
+def list_risks_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ListRisksUnitOfWork:
+    """Composition root for reading the risk register: one RLS-scoped transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[ListRisks]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield ListRisks(PostgresRisks(conn), project_roles(conn, settings, context))
+
+    return open_unit
+
+
+CreateRiskUnitOfWork = Callable[[RequestContext], AbstractContextManager[CreateRisk]]
+
+
+def create_risk_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> CreateRiskUnitOfWork:
+    """Composition root for recording a risk or an issue: row and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[CreateRisk]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield CreateRisk(
+                PostgresRisks(conn), project_roles(conn, settings, context), PostgresAuditLog(conn)
+            )
+
+    return open_unit
+
+
+ProposeRiskUnitOfWork = Callable[[RequestContext], AbstractContextManager[ProposeRiskFromAlert]]
+
+
+def propose_risk_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ProposeRiskUnitOfWork:
+    """Composition root for proposing a risk from an alert: the alerts are recalculated, and
+    the row and its audit written, in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[ProposeRiskFromAlert]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield ProposeRiskFromAlert(
+                PostgresRisks(conn),
+                TechnicalDataAlerts(conn),
+                project_roles(conn, settings, context),
+                PostgresAuditLog(conn),
+            )
+
+    return open_unit
+
+
+EditRiskUnitOfWork = Callable[[RequestContext], AbstractContextManager[EditRisk]]
+
+
+def edit_risk_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> EditRiskUnitOfWork:
+    """Composition root for editing a risk or an issue: row and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[EditRisk]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield EditRisk(
+                PostgresRisks(conn), project_roles(conn, settings, context), PostgresAuditLog(conn)
+            )
+
+    return open_unit
+
+
+TransitionRiskUnitOfWork = Callable[[RequestContext], AbstractContextManager[TransitionRisk]]
+
+
+def transition_risk_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> TransitionRiskUnitOfWork:
+    """Composition root for a risk transition: the row, the issue it may open and the audit in
+    one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[TransitionRisk]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield TransitionRisk(
+                PostgresRisks(conn), project_roles(conn, settings, context), PostgresAuditLog(conn)
+            )
+
+    return open_unit
+
+
+ListDecisionsUnitOfWork = Callable[[RequestContext], AbstractContextManager[ListDecisions]]
+
+
+def list_decisions_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ListDecisionsUnitOfWork:
+    """Composition root for reading the decision register: one RLS-scoped transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[ListDecisions]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield ListDecisions(PostgresDecisions(conn), project_roles(conn, settings, context))
+
+    return open_unit
+
+
+RecordDecisionUnitOfWork = Callable[[RequestContext], AbstractContextManager[RecordDecision]]
+
+
+def record_decision_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> RecordDecisionUnitOfWork:
+    """Composition root for recording a decision: row and audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[RecordDecision]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield RecordDecision(
+                PostgresDecisions(conn),
+                project_roles(conn, settings, context),
+                PostgresAuditLog(conn),
             )
 
     return open_unit

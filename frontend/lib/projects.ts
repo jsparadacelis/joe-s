@@ -5,11 +5,13 @@
  * - SAMPLE projects (PRY-EJ-00N, fictitious, RGB-10) are still served locally: they back the screens whose
  *   API does not exist yet (deliverables, technical data, relief, plan and timing).
  * A code that matches a sample project never goes to the API; any other code does.
- * The deliverables and the cadastral reference are still sample-only: a real project gets empty ones.
+ * The deliverables are still sample-only: a real project gets empty ones. The cadastral reference of a real
+ * project comes from its sheet (RGB-18 production review).
  */
 import { request as defaultRequest, ApiError, type ApiRequest } from "@/lib/api";
 import { PHASES, type PhaseId } from "@/lib/phases";
 import type { ProjectType } from "@/lib/plan-settings";
+import { fetchProjectSheet, sheetCadastralReference } from "@/lib/sheet";
 
 export interface Project {
   code: string;
@@ -17,6 +19,10 @@ export interface Project {
   currentPhase: PhaseId;
   /** Typology of a real project (`project_type` of the API); sample projects have none. */
   projectType?: ProjectType;
+  /** RGB-16: the studio decided not to pursue this opportunity and the decision is still in force. */
+  discarded?: boolean;
+  /** Why it was discarded, when the server still exposes it. */
+  discardReason?: string | null;
 }
 
 export type FieldType = "text" | "textarea" | "date";
@@ -73,6 +79,8 @@ interface ApiProject {
   name: string;
   current_phase: PhaseId;
   project_type?: ProjectType;
+  discarded?: boolean;
+  discard_reason?: string | null;
 }
 
 /** The real projects the study has, as the portfolio lists them (there is no dedicated list endpoint). */
@@ -102,7 +110,14 @@ export async function fetchProject(code: string, request: ApiRequest = defaultRe
   if (code === "") return null;
   try {
     const project = await request<ApiProject>(`/api/projects/${encodeURIComponent(code)}`);
-    return { code: project.code, name: project.name, currentPhase: project.current_phase, projectType: project.project_type };
+    return {
+      code: project.code,
+      name: project.name,
+      currentPhase: project.current_phase,
+      projectType: project.project_type,
+      discarded: project.discarded ?? false,
+      discardReason: project.discard_reason ?? null,
+    };
   } catch (error) {
     if (error instanceof ApiError && error.status === 404 && error.code === "project_not_found") return null;
     throw error;
@@ -119,7 +134,16 @@ export async function fetchDeliverable(code: string, phase: PhaseId): Promise<Ph
   };
 }
 
-/** Cadastral reference from the project sheet; empty string if it has none. */
-export async function fetchCadastralReference(code: string): Promise<string> {
-  return CADASTRAL_REFERENCES[code] ?? "";
+/**
+ * Cadastral reference from the project sheet (the live one in phase 1, the frozen v1 afterwards); empty string if it
+ * has none. A project without a sheet (404 `sheet_not_found`) has no reference; other API failures are thrown.
+ */
+export async function fetchCadastralReference(code: string, request: ApiRequest = defaultRequest): Promise<string> {
+  if (isSampleProject(code)) return CADASTRAL_REFERENCES[code] ?? "";
+  try {
+    return sheetCadastralReference(await fetchProjectSheet(code, request));
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404 && error.code === "sheet_not_found") return "";
+    throw error;
+  }
 }

@@ -16,16 +16,20 @@ export function ProjectTabs({ code, currentPhase }: ProjectTabsProps) {
     { text: "Fase y promoción", href: `${base}/phase/${currentPhase}`, active: path.startsWith(`${base}/phase/`) },
     { text: "Plan y tiempos", href: `${base}/plan-and-timing`, active: path === `${base}/plan-and-timing` },
     { text: "Equipo", href: `${base}/team`, active: path === `${base}/team` },
+    { text: "Entregables", href: `${base}/deliverables`, active: path === `${base}/deliverables` },
+    { text: "Cambios", href: `${base}/change-requests`, active: path === `${base}/change-requests` },
+    { text: "Riesgos", href: `${base}/risks`, active: path === `${base}/risks` },
   ];
   return (
-    <nav aria-label="Secciones del proyecto">
-      <ul className="flex gap-1 border-b border-hair">
+    // With more tabs than fit in a narrow window the row scrolls sideways instead of widening the page.
+    <nav aria-label="Secciones del proyecto" className="overflow-x-auto">
+      <ul className="flex w-max min-w-full gap-1 border-b border-hair">
         {tabs.map(({ text, href, active }) => (
           <li key={href}>
             <Link
               href={href}
               aria-current={active ? "page" : undefined}
-              className={`-mb-px block rounded-t-base border-b px-3.5 py-2 text-m font-medium ${
+              className={`-mb-px block whitespace-nowrap rounded-t-base border-b px-3.5 py-2 text-m font-medium ${
                 active ? "border-point bg-surface-2 text-ink" : "border-hair text-muted"
               }`}
             >

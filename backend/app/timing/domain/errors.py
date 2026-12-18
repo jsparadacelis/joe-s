@@ -69,3 +69,18 @@ class ProjectNotFound(Exception):
     def __init__(self, project_code: str) -> None:
         self.project_code = project_code
         super().__init__(f"No existe el proyecto {project_code}.")
+
+
+class TimingNotAvailable(Exception):
+    """The project has no clock: an opportunity, or started without a confirmed plan.
+
+    Also raised when its recorded dates cannot be calculated, as the portfolio does then.
+    """
+
+    code = "timing_not_available"
+
+    def __init__(self, project_code: str) -> None:
+        self.project_code = project_code
+        super().__init__(
+            f"El proyecto {project_code} todavía no tiene un plan de tiempos confirmado."
+        )

@@ -1,9 +1,7 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
-import { getAuthMode } from "@/lib/auth";
-import { getSessionToken } from "@/lib/auth-token";
+import { useCallback } from "react";
+import { NavCountBadge } from "@/components/layout/NavCountBadge";
 import { fetchToPromote, type ToPromote } from "@/lib/to-promote";
 
 export interface ReadyCountBadgeProps {
@@ -11,47 +9,10 @@ export interface ReadyCountBadgeProps {
 }
 
 const defaultFetcher = () => fetchToPromote();
-
-/** Same condition the rest of the app uses to call the API: dev mode, or supabase mode with a session. */
-async function canCallApi(): Promise<boolean> {
-  try {
-    if (getAuthMode() === "dev") return true;
-    return Boolean(await getSessionToken());
-  } catch {
-    return false;
-  }
-}
+const label = (count: number) => `${count} ${count === 1 ? "proyecto listo" : "proyectos listos"} para promover`;
 
 /** Number of projects ready to promote, next to «Por promover». Hidden for 0, while loading and on any failure. */
 export function ReadyCountBadge({ fetcher = defaultFetcher }: ReadyCountBadgeProps) {
-  const pathname = usePathname();
-  const [count, setCount] = useState(0);
-
-  useEffect(() => {
-    // Each run owns its flag: a navigation or unmount makes an older response stale.
-    let stale = false;
-    (async () => {
-      try {
-        if (!(await canCallApi())) throw new Error("no access");
-        const { readyCount } = await fetcher();
-        if (!stale) setCount(readyCount);
-      } catch {
-        if (!stale) setCount(0);
-      }
-    })();
-    return () => {
-      stale = true;
-    };
-  }, [fetcher, pathname]);
-
-  if (count <= 0) return null;
-  return (
-    <span
-      role="img"
-      aria-label={`${count} ${count === 1 ? "proyecto listo" : "proyectos listos"} para promover`}
-      className="ml-auto min-w-5 rounded-full bg-side-ink px-1.5 py-px text-center text-xs font-medium tabular-nums text-side"
-    >
-      {count}
-    </span>
-  );
+  const loadCount = useCallback(async () => (await fetcher()).readyCount, [fetcher]);
+  return <NavCountBadge loadCount={loadCount} label={label} />;
 }

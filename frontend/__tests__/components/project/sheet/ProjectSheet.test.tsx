@@ -1,9 +1,9 @@
 /**
  * RGB-17a contract of `@/components/project/sheet/ProjectSheet` (to be created by the front developer):
  *   <ProjectSheet sheet={ProjectSheet} />   (type from `@/lib/sheet`)
- * An <h2> «Ficha del proyecto»; a summary with role="status" (aria-live="polite") that says the percentage
- * («35 %»), «7 de 20 campos obligatorios» and the missing required fields by label; then one <SheetBlock>
- * per block, in the order received.
+ * An <h2> «Ficha del proyecto»; one <SheetBlock> per block, in the order received. RGB-17 review: the
+ * completion summary (percentage and missing fields) is owned by <PromotePanel> only, so it is shown
+ * once; this component no longer repeats it.
  */
 jest.mock("next/navigation", () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
 
@@ -34,24 +34,17 @@ describe("<ProjectSheet>", () => {
     ]);
   });
 
-  it("summary is a polite live region with percentage and counts", () => {
+  it("shows the completion summary once, inside the promotion panel", () => {
     render(<ProjectSheet sheet={SHEET} />);
-    const summary = screen.getByRole("status");
-    expect(summary).toHaveAttribute("aria-live", "polite");
-    expect(summary).toHaveTextContent("35 %");
-    expect(summary).toHaveTextContent("7 de 20 campos obligatorios");
-  });
-
-  it("the summary lists the missing required fields by label (and not the filled or optional ones)", () => {
-    render(<ProjectSheet sheet={SHEET} />);
-    const summary = within(screen.getByRole("status"));
-    for (const label of ["Referencia catastral", "Alcance incluido", "Contacto del cliente", "Próximo hito", "Riesgo principal", "Ruta del repositorio"]) {
-      expect(summary.getByText(label)).toBeInTheDocument();
+    expect(screen.getAllByText(/Faltan por rellenar/)).toHaveLength(1);
+    const panel = within(screen.getByRole("region", { name: "Promoción a Briefing" }));
+    expect(panel.getByText(/35 %/)).toBeInTheDocument();
+    expect(panel.getByText(/7 de 20 campos obligatorios/)).toBeInTheDocument();
+    expect(panel.getByText("Identificación", { selector: "strong" })).toBeInTheDocument();
+    expect(panel.getByText("Gobierno", { selector: "strong" })).toBeInTheDocument();
+    for (const filledOrOptional of ["Nombre", "Equipo", "Plan confirmado", "Semáforo"]) {
+      expect(panel.queryByText(filledOrOptional)).not.toBeInTheDocument();
     }
-    expect(summary.queryByText("Nombre")).not.toBeInTheDocument();
-    expect(summary.queryByText("Equipo")).not.toBeInTheDocument();
-    expect(summary.queryByText("Plan confirmado")).not.toBeInTheDocument();
-    expect(summary.queryByText("Semáforo")).not.toBeInTheDocument();
   });
 
   it("each block says «Completo» or «Faltan N»", () => {
@@ -82,19 +75,20 @@ describe("<ProjectSheet>", () => {
     for (const raw of ["single_family_house", "medium", "green"]) expect(screen.queryByText(raw)).not.toBeInTheDocument();
   });
 
-  it("a complete sheet says 100 %, has no missing marks and no list of missing fields", () => {
+  it("an empty completion shows 0 % in the single summary", () => {
+    const empty = { ...SHEET, completion: { filled: 0, required: 20, percent: 0 } };
+    render(<ProjectSheet sheet={empty} />);
+    const panel = within(screen.getByRole("region", { name: "Promoción a Briefing" }));
+    expect(panel.getByText(/0 %/)).toBeInTheDocument();
+    expect(panel.getByText(/0 de 20 campos obligatorios/)).toBeInTheDocument();
+  });
+
+  it("a complete sheet has no missing marks and every block says «Completo»", () => {
     render(<ProjectSheet sheet={COMPLETE} />);
-    expect(screen.getByRole("status")).toHaveTextContent("100 %");
-    expect(screen.getByRole("status")).toHaveTextContent("20 de 20 campos obligatorios");
     expect(screen.queryByText("Obligatorio · falta")).not.toBeInTheDocument();
     expect(screen.getAllByText("Completo")).toHaveLength(8);
     expect(screen.queryByText(/Faltan?\s\d/)).not.toBeInTheDocument();
-  });
-
-  it("an empty sheet says 0 %", () => {
-    const empty = { ...SHEET, completion: { filled: 0, required: 20, percent: 0 } };
-    render(<ProjectSheet sheet={empty} />);
-    expect(screen.getByRole("status")).toHaveTextContent("0 %");
+    expect(screen.getByText(/100 %/)).toBeInTheDocument();
   });
 
   it("no accessibility violations (incomplete and complete)", async () => {

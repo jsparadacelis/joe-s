@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { SheetBlockForm, type SheetFormProps } from "@/components/project/sheet/SheetBlockForm";
 import { Button } from "@/components/ui/Button";
@@ -18,10 +19,13 @@ import {
 const MISSING_MARK = "rounded-base bg-bad-soft px-2 py-0.5 text-xs font-medium text-bad";
 const SCORING_MARK = "rounded-base bg-surface-2 px-2 py-0.5 text-xs text-muted";
 
-function FieldValue({ field }: { field: SheetField }) {
+function FieldValue({ field, frozen }: { field: SheetField; frozen: boolean }) {
   const text = sheetValueText(field);
   if (text === null) {
-    return field.required ? <span className={MISSING_MARK}>Obligatorio · falta</span> : <span className="text-muted">—</span>;
+    if (field.required) return <span className={MISSING_MARK}>Obligatorio · falta</span>;
+    // A frozen version keeps the traffic light it had; an older v1 that never stored one says so instead of «—».
+    if (frozen && field.field === "traffic_light") return <span className="text-muted">No registrado al congelar</span>;
+    return <span className="text-muted">—</span>;
   }
   return (
     <>
@@ -50,10 +54,15 @@ export interface SheetBlockProps extends Partial<Pick<SheetFormProps, "save" | "
   editable?: boolean;
   /** Receives the sheet the API returned after a save. */
   onSaved?: (sheet: ProjectSheet) => void;
+  /** The block belongs to a frozen version (v1): its values are the ones it had when it was frozen. */
+  frozen?: boolean;
 }
 
-export function SheetBlock({ block, code = "", editable = false, save, loadPlan, onSaved }: SheetBlockProps) {
+export function SheetBlock({ block, code = "", editable = false, save, loadPlan, onSaved, frozen = false }: SheetBlockProps) {
   const missing = block.required - block.filled;
+  // A block whose fields are all optional (Estado) is not "Completo" when it is empty: that said
+  // nothing about the project. It is shown as optional instead.
+  const emptyOptional = block.required === 0 && block.fields.every((f) => f.value === null);
   const headingId = `sheet-block-${block.block}`;
   const label = blockLabel(block.block);
   const [editing, setEditing] = useState(false);
@@ -83,7 +92,9 @@ export function SheetBlock({ block, code = "", editable = false, save, loadPlan,
           {label}
         </h3>
         <div className="flex items-center gap-2">
-          {block.complete ? (
+          {emptyOptional ? (
+            <span className="rounded-base bg-surface-2 px-2 py-0.5 text-xs font-medium text-muted">Opcional</span>
+          ) : block.complete ? (
             <span className="rounded-base bg-ok-soft px-2 py-0.5 text-xs font-medium text-ok">Completo</span>
           ) : (
             <span className="rounded-base bg-warn-soft px-2 py-0.5 text-xs font-medium text-warn">
@@ -128,14 +139,25 @@ export function SheetBlock({ block, code = "", editable = false, save, loadPlan,
           }}
         />
       ) : (
-        <ul className="flex flex-col border-b border-hair">
-          {block.fields.map((field) => (
-            <li key={field.field} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-hair py-2">
-              <span className="w-52 shrink-0 text-s text-muted">{fieldLabel(field.field)}</span>
-              <FieldValue field={field} />
-            </li>
-          ))}
-        </ul>
+        <>
+          {block.block === "timing" && code ? (
+            <p className="text-s text-muted">
+              El próximo hito se edita en{" "}
+              <Link href={`/projects/${encodeURIComponent(code)}/plan-and-timing`} className="font-medium text-ink underline">
+                Plan y tiempos
+              </Link>
+              .
+            </p>
+          ) : null}
+          <ul className="flex flex-col border-b border-hair">
+            {block.fields.map((field) => (
+              <li key={field.field} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-hair py-2">
+                <span className="w-52 shrink-0 text-s text-muted">{fieldLabel(field.field)}</span>
+                <FieldValue field={field} frozen={frozen} />
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );

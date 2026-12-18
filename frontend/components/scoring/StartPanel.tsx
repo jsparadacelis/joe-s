@@ -29,11 +29,15 @@ export interface StartPanelProps {
   start?: (scale: Scale, weeks: number[]) => Promise<StartResult>;
   /** Discards the opportunity with a reason; replaceable in tests. */
   discard?: (reason: string) => Promise<Transition>;
+  /** Server state: the opportunity was already discarded and cannot be promoted (RGB-16). */
+  discarded?: boolean;
+  /** Why it was discarded, as the server still remembers it. */
+  discardReason?: string | null;
 }
 
 type Decision = "promote" | "discard";
 type FocusTarget = "confirm" | "reason" | "alert" | "promote" | "discard" | "status";
-type Outcome = { kind: "promoted"; result: StartResult } | { kind: "discarded" };
+type Outcome = { kind: "promoted"; result: StartResult } | { kind: "discarded"; reason: string };
 
 const UNEXPECTED_MESSAGE = "Ocurrió un error inesperado. Inténtalo de nuevo.";
 const REASON_MESSAGE = "El campo «Motivo» es obligatorio.";
@@ -42,12 +46,21 @@ const TARGET_PHASE = PHASES[1];
 const WEEK_PHASES = PHASES.slice(1);
 const CONTROL = "rounded-base border bg-surface px-3 py-2 text-m text-ink";
 const OK_NOTICE = "rounded-base bg-ok-soft px-3 py-2.5 text-s text-ok focus-visible:outline-2 focus-visible:outline-point";
+const DISCARD_NOTICE = "rounded-base bg-surface-2 px-3 py-2.5 text-s focus-visible:outline-2 focus-visible:outline-point";
 const ALERT = "rounded-base bg-bad-soft px-3 py-2.5 text-s text-bad focus-visible:outline-2 focus-visible:outline-point";
 
 const errorMessage = (error: unknown) => (error instanceof ApiError ? error.message : UNEXPECTED_MESSAGE);
 const toNumber = (draft: string) => (draft.trim() === "" ? NaN : Number(draft));
 
-export function StartPanel({ code, projectType, loadPlan, start, discard }: StartPanelProps) {
+export function StartPanel({
+  code,
+  projectType,
+  loadPlan,
+  start,
+  discard,
+  discarded = false,
+  discardReason = null,
+}: StartPanelProps) {
   const idPrefix = useId();
   const [scale, setScale] = useState<Scale | null>(null);
   const [weeks, setWeeks] = useState<string[] | null>(null);
@@ -94,7 +107,7 @@ export function StartPanel({ code, projectType, loadPlan, start, discard }: Star
 
   const numbers = weeks ? weeks.map(toNumber) : null;
   const total = numbers && validateWeeks(numbers) === null ? totalWeeks(numbers) : null;
-  const done = outcome !== null;
+  const done = outcome !== null || discarded;
   const weekErrorId = `${idPrefix}-weeks-error`;
   const reasonErrorId = `${idPrefix}-reason-error`;
 
@@ -193,7 +206,7 @@ export function StartPanel({ code, projectType, loadPlan, start, discard }: Star
     setBusy(true);
     try {
       await doDiscard(trimmed);
-      setOutcome({ kind: "discarded" });
+      setOutcome({ kind: "discarded", reason: trimmed });
       setDecision(null);
       pending.current = "status";
     } catch (error) {
@@ -290,8 +303,15 @@ export function StartPanel({ code, projectType, loadPlan, start, discard }: Star
           </div>
         ) : null}
         {outcome?.kind === "discarded" ? (
-          <div ref={statusRef} role="status" tabIndex={-1} className={OK_NOTICE}>
-            Oportunidad descartada: no perseguir.
+          <div ref={statusRef} role="status" tabIndex={-1} className={DISCARD_NOTICE}>
+            {`Oportunidad descartada: no perseguir. Motivo: ${outcome.reason}.`}
+          </div>
+        ) : null}
+        {outcome === null && discarded ? (
+          <div role="status" className={DISCARD_NOTICE}>
+            {`Oportunidad descartada: no se puede promover.${
+              discardReason ? ` Motivo: ${discardReason}.` : ""
+            }`}
           </div>
         ) : null}
 

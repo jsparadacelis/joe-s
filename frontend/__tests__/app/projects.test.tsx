@@ -7,8 +7,10 @@ import PlanAndTimingPage from "@/app/projects/[code]/plan-and-timing/page";
 import ProjectLayout from "@/app/projects/[code]/layout";
 import { stubProjectNotFound } from "../helpers/mock-api";
 
+// RGB-35: phase 3 renders the preliminary package, whose client components use the router (refresh after promoting).
 jest.mock("next/navigation", () => ({
   usePathname: () => "/projects",
+  useRouter: () => ({ refresh: jest.fn() }),
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
@@ -70,12 +72,14 @@ describe("/projects/[code]", () => {
 });
 
 describe("/projects/[code]/phase/[phase]", () => {
+  // RGB-35: phase 3 replaced the generic deliverable form by the preliminary package, so the generic «Guardar» is
+  // checked on a sample whose current phase still uses it (PRY-EJ-006, phase 4).
   it("current phase: phase timeline, no notice and editable fields with Guardar", async () => {
-    render(await phase("PRY-EJ-001", "3"));
+    render(await phase("PRY-EJ-006", "4"));
     expect(screen.getByRole("navigation", { name: "Fases del proyecto" })).toBeInTheDocument();
     expect(screen.getAllByRole("link").find((l) => l.getAttribute("aria-current") === "page")).toHaveAttribute(
       "href",
-      "/projects/PRY-EJ-001/phase/3",
+      "/projects/PRY-EJ-006/phase/4",
     );
     expect(screen.queryByText(/Fase cerrada/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Vista previa/)).not.toBeInTheDocument();
@@ -240,14 +244,15 @@ describe("/projects/[code]/phase/2 · technical data (RGB-29)", () => {
 describe("/projects/[code]/phase/3 · 3D relief viewer (RGB-34)", () => {
   const TITLE = "Relieve 3D del terreno";
 
-  it("PRY-EJ-001 (current phase): panel with the sheet's reference, below the generic deliverable", async () => {
+  // RGB-35: the deliverable of phase 3 is now the preliminary package (no generic panel); the viewer stays below it.
+  it("PRY-EJ-001 (current phase): panel with the sheet's reference, below the preliminary package", async () => {
     render(await phase("PRY-EJ-001", "3"));
     const panel = screen.getByRole("heading", { name: TITLE });
     expect(panel).toBeInTheDocument();
     expect(screen.getByLabelText("Referencia catastral")).toHaveValue("1234567DG3413S0001AB");
     expect(screen.getByRole("button", { name: "Ver relieve" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Guardar" })).toBeInTheDocument();
-    const deliverable = screen.getByRole("heading", { name: /^Entregable/ });
+    expect(screen.queryByRole("heading", { name: /^Entregable/ })).not.toBeInTheDocument();
+    const deliverable = screen.getByRole("heading", { level: 2, name: "Paquete de anteproyecto" });
     expect(deliverable.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
@@ -355,6 +360,60 @@ describe("a real project created through the API (RGB-13)", () => {
     mockProjects(real);
     const { container } = render(<main>{await phase("PRY-2026-001", "0")}</main>);
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  // RGB-18 production review: «La de la ficha» takes the reference of the real sheet (live or frozen v1).
+  describe("phase 3 relief of a real project", () => {
+    const REFERENCE = "1234567DG3413S0001AB";
+    const project = { code: "PRY-2026-003", name: "Test house", current_phase: 3 };
+    const sheet = (value: string | null) => ({
+      code: "PRY-2026-003",
+      phase: 3,
+      frozen_version: 1,
+      permissions: { can_edit: false, can_promote: false },
+      completion: { filled: 1, required: 1, percent: 100 },
+      blocks: [
+        {
+          block: "identification",
+          filled: 1,
+          required: 1,
+          complete: true,
+          fields: [{ field: "cadastral_reference", required: true, value, source: "manual" }],
+        },
+      ],
+    });
+    function stub(sheetReply: { status: number; body: unknown }) {
+      const fetchMock = jest.fn(async (url: string) => {
+        const { status, body } = url.endsWith("/sheet") ? sheetReply : { status: 200, body: project };
+        return { ok: status < 300, status, text: async () => JSON.stringify(body) };
+      });
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+      return fetchMock;
+    }
+
+    it("the sheet's reference fills the viewer and enables «La de la ficha»", async () => {
+      const fetchMock = stub({ status: 200, body: sheet(REFERENCE) });
+      render(await phase("PRY-2026-003", "3"));
+      expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/api\/projects\/PRY-2026-003\/sheet$/), expect.anything());
+      expect(screen.getByLabelText("Referencia catastral")).toHaveValue(REFERENCE);
+      expect(screen.getByRole("button", { name: "La de la ficha" })).toBeEnabled();
+    });
+
+    it("no sheet yet (404 sheet_not_found): the shortcut is disabled and says why, no error", async () => {
+      stub({ status: 404, body: { detail: { code: "sheet_not_found", message: "El proyecto aún no tiene ficha." } } });
+      render(await phase("PRY-2026-003", "3"));
+      expect(screen.getByRole("button", { name: "La de la ficha" })).toHaveAccessibleDescription("La ficha no tiene referencia catastral.");
+      expect(screen.queryByText(/No se pudo cargar la referencia catastral/)).not.toBeInTheDocument();
+    });
+
+    it("an API failure is reported and the rest of the page stays", async () => {
+      stub({ status: 500, body: { detail: { code: "boom", message: "El servidor falló." } } });
+      const { container } = render(<main>{await phase("PRY-2026-003", "3")}</main>);
+      expect(screen.getByText(/No se pudo cargar la referencia catastral de la ficha\. El servidor falló\./)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Relieve 3D del terreno" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "La de la ficha" })).toBeDisabled();
+      expect(await axe(container)).toHaveNoViolations();
+    });
   });
 
   it("the PRY-EJ samples do not touch the network", async () => {

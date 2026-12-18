@@ -27,6 +27,9 @@ function stubApi({ currentPhase = 1, sheetReply = reply(200, API_SHEET) }: { cur
     const u = String(url);
     calls.push(u);
     if (u.endsWith("/sheet")) return sheetReply;
+    // RGB-16 audit fix: viewing a closed phase 0 also asks for the frozen scoring and plan.
+    if (u.endsWith("/scoring")) return reply(404, { detail: { code: "scoring_not_found", message: "La oportunidad aún no tiene scoring." } });
+    if (u.endsWith("/plan")) return reply(404, { detail: { code: "plan_not_found", message: "El proyecto aún no tiene plan." } });
     return reply(200, { code: "PRY-2026-001", name: "Test house", current_phase: currentPhase, project_type: "single_family_house" });
   }) as unknown as typeof fetch;
   return { calls, restore: () => (globalThis.fetch = original) };
@@ -114,7 +117,7 @@ describe("sheet editability in the phase page (RGB-17b, RGB-19)", () => {
     const stub = stubApi({ currentPhase: 1, sheetReply: reply(200, API_SHEET_EDITABLE) });
     restore = stub.restore;
     render(await page("PRY-2026-001", "1"));
-    expect(screen.getAllByRole("button", { name: /^Editar/ })).toHaveLength(7);
+    expect(screen.getAllByRole("button", { name: /^Editar/ })).toHaveLength(6); // RGB-11 (B): «Tiempo» has no manual field left
   });
 
   it("current phase 1 but the server says can_edit false (no authority): no «Editar»", async () => {
@@ -129,7 +132,7 @@ describe("sheet editability in the phase page (RGB-17b, RGB-19)", () => {
     const stub = stubApi({ currentPhase: 3, sheetReply: reply(200, API_SHEET_EDITABLE) });
     restore = stub.restore;
     render(await page("PRY-2026-001", "1"));
-    expect(screen.getAllByRole("button", { name: /^Editar/ })).toHaveLength(7);
+    expect(screen.getAllByRole("button", { name: /^Editar/ })).toHaveLength(6); // RGB-11 (B): «Tiempo» has no manual field left
   });
 
   it.each([2, 3, 7])("current phase %s: shows the frozen v1 sheet in read-only, no «Editar» and no «Promover»", async (current) => {

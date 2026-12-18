@@ -5,6 +5,7 @@ import pytest
 from backend.app.study.application.manage_members import MemberResult
 from backend.app.study.domain.context import Qualification, Role
 from backend.app.study.domain.errors import (
+    CannotRevokeSelf,
     InvalidEmail,
     LastPartner,
     MemberAlreadyExists,
@@ -142,15 +143,35 @@ class TestList:
         response = client.get("/api/members")
 
         assert response.status_code == 200
+        # The list now says which row is the caller's own (`is_self`). Neither member is
+        # linked to the dev user ("sample-user"), so both are false.
         assert response.json() == {
             "members": [
-                member_json(),
-                member_json(id="member-2", email="b@example.com", status="invited"),
+                member_json(is_self=False),
+                member_json(id="member-2", email="b@example.com", status="invited", is_self=False),
             ]
         }
 
     def test_an_empty_study_lists_nothing(self, client):
         assert client.get("/api/members").json() == {"members": []}
+
+    def test_marks_only_the_callers_own_member_as_self(self, client, service):
+        # In dev mode the request context's user is `dev_user_id` ("sample-user").
+        service.list_members.return_value = [
+            a_member(id="member-1", user_id="sample-user"),
+            a_member(id="member-2", email="b@example.com"),
+            a_member(
+                id="member-3", email="c@example.com", status=MemberStatus.INVITED, user_id=None
+            ),
+        ]
+
+        listed = client.get("/api/members").json()["members"]
+
+        assert [(m["id"], m["is_self"]) for m in listed] == [
+            ("member-1", True),
+            ("member-2", False),
+            ("member-3", False),
+        ]
 
     def test_the_response_never_exposes_the_linked_user_id(self, client, service):
         service.list_members.return_value = [a_member()]
@@ -174,6 +195,7 @@ class TestRevoke:
             (NoAuthority(), 403, "no_authority"),
             (RoleRestricted(), 403, "no_authority"),
             (LastPartner(), 409, "last_partner"),
+            (CannotRevokeSelf(), 409, "cannot_revoke_self"),
             (MemberNotFound(), 404, "member_not_found"),
         ],
     )

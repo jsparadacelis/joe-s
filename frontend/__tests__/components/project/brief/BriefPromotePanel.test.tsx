@@ -24,6 +24,10 @@
  */
 const mockRefresh = jest.fn();
 jest.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mockRefresh }) }));
+jest.mock("@/lib/start", () => ({
+  ...jest.requireActual("@/lib/start"),
+  holdProject: jest.fn().mockResolvedValue({ ok: true, action: "hold", previousPhase: 1, currentPhase: 1, frozenVersion: null }),
+}));
 
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -320,5 +324,41 @@ describe("<BriefPromotePanel> accessibility", () => {
     await fourth.user.click(screen.getByRole("button", { name: "Confirmar promoción" }));
     await screen.findByRole("status");
     expect(await axe(fourth.container)).toHaveNoViolations();
+  });
+});
+
+describe("<BriefPromotePanel> retención", () => {
+  it("shows the Hold button", () => {
+    setup();
+    expect(screen.getByRole("button", { name: "Retener" })).toBeInTheDocument();
+  });
+
+  it("keeps the promote button after holding: holding does not change the phase", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("button", { name: "Retener" }));
+    await user.type(screen.getByRole("textbox", { name: "Motivo" }), "Waiting for the survey");
+    await user.click(screen.getByRole("button", { name: "Confirmar retención" }));
+    expect(await screen.findByText("Proyecto retenido.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Promover a / })).toBeInTheDocument();
+  });
+});
+
+describe("<BriefPromotePanel> layout (design system «Noche»: two-column action block)", () => {
+  it("titles the checklist with the count and the target phase", () => {
+    setup(API_BRIEF_INCOMPLETE);
+    expect(screen.getByText(/^Faltan \d+ de 7 requisitos para promover a 3 · Anteproyecto$/)).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Requisitos cumplidos" })).toBeInTheDocument();
+  });
+
+  it("a complete brief says every requirement is met", () => {
+    setup();
+    expect(screen.getByText("Todos los requisitos cumplidos para promover a 3 · Anteproyecto")).toBeInTheDocument();
+  });
+
+  it("keeps promote and retain together in one group of actions", () => {
+    setup();
+    const actions = screen.getByRole("group", { name: "Acciones de promoción" });
+    expect(within(actions).getByRole("button", { name: PROMOTE })).toBeInTheDocument();
+    expect(within(actions).getByRole("button", { name: "Retener" })).toBeInTheDocument();
   });
 });

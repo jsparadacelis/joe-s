@@ -15,10 +15,13 @@ export const SAMPLE_ROWS: readonly PortfolioRow[] = [
     status: "amber",
     nextMilestone: { name: "Entrega del anteproyecto", date: "2026-10-28" },
     owner: "Ana Ejemplo",
+    ownerId: "Ana Ejemplo",
     blocker: null,
     daysSinceUpdate: 2,
     phaseWeeks: { active: 4, planned: 5 },
     pause: null,
+    active: true,
+    trafficLight: "amber",
   },
   {
     code: "PRY-EJ-002",
@@ -27,10 +30,13 @@ export const SAMPLE_ROWS: readonly PortfolioRow[] = [
     status: "no-plan",
     nextMilestone: null,
     owner: "Carla Ejemplo",
+    ownerId: "Carla Ejemplo",
     blocker: null,
     daysSinceUpdate: 0,
     phaseWeeks: null,
     pause: null,
+    active: false,
+    trafficLight: null,
   },
   {
     code: "PRY-EJ-003",
@@ -39,10 +45,13 @@ export const SAMPLE_ROWS: readonly PortfolioRow[] = [
     status: "paused",
     nextMilestone: { name: "Reanudación de la obra", date: "2026-11-09" },
     owner: "Beto Ejemplo",
+    ownerId: "Beto Ejemplo",
     blocker: "Espera de la licencia de primera ocupación",
     daysSinceUpdate: 9,
     phaseWeeks: { active: 30, planned: 36 },
     pause: { reason: "authority-wait", expectedResumption: "2026-11-09", overdue: false, daysOverdue: 0 },
+    active: true,
+    trafficLight: "amber",
   },
   {
     code: "PRY-EJ-004",
@@ -51,10 +60,13 @@ export const SAMPLE_ROWS: readonly PortfolioRow[] = [
     status: "green",
     nextMilestone: { name: "Aprobación del brief", date: "2026-11-04" },
     owner: "Ana Ejemplo",
+    ownerId: "Ana Ejemplo",
     blocker: "Falta el levantamiento topográfico",
     daysSinceUpdate: 5,
     phaseWeeks: { active: 1, planned: 3 },
     pause: null,
+    active: true,
+    trafficLight: "green",
   },
   {
     code: "PRY-EJ-005",
@@ -63,10 +75,13 @@ export const SAMPLE_ROWS: readonly PortfolioRow[] = [
     status: "red",
     nextMilestone: { name: "Visado del proyecto de ejecución", date: "2026-10-30" },
     owner: "Beto Ejemplo",
+    ownerId: "Beto Ejemplo",
     blocker: null,
     daysSinceUpdate: 12,
     phaseWeeks: { active: 9, planned: 8 },
     pause: null,
+    active: true,
+    trafficLight: "red",
   },
   {
     code: "PRY-EJ-006",
@@ -75,10 +90,13 @@ export const SAMPLE_ROWS: readonly PortfolioRow[] = [
     status: "amber",
     nextMilestone: { name: "Presentación de la licencia", date: "2026-12-10" },
     owner: "Carla Ejemplo",
+    ownerId: "Carla Ejemplo",
     blocker: null,
     daysSinceUpdate: 1,
     phaseWeeks: { active: 5, planned: 6 },
     pause: null,
+    active: true,
+    trafficLight: "amber",
   },
   {
     code: "PRY-EJ-007",
@@ -87,10 +105,13 @@ export const SAMPLE_ROWS: readonly PortfolioRow[] = [
     status: "no-plan",
     nextMilestone: null,
     owner: "Ana Ejemplo",
+    ownerId: "Ana Ejemplo",
     blocker: null,
     daysSinceUpdate: 3,
     phaseWeeks: null,
     pause: null,
+    active: false,
+    trafficLight: null,
   },
 ];
 
@@ -106,8 +127,12 @@ export interface ApiPortfolioProject {
   blocker: string | null;
   days_since_update: number | null;
   phase_weeks: { active: number; planned: number } | null;
+  /** RGB-8: whether the project meets the activation criteria. */
+  active: boolean;
   /** RGB-21 additive field. */
   pause: { reason: string; expected_resumption: string; overdue: boolean; days_overdue: number } | null;
+  /** RGB-11 (slice A): the stored light, kept while paused; null for an opportunity. */
+  traffic_light: string | null;
 }
 
 /** Builds an API portfolio project; defaults to a freshly created opportunity. */
@@ -123,7 +148,9 @@ export function apiProject(extra: Partial<ApiPortfolioProject> = {}): ApiPortfol
     blocker: null,
     days_since_update: 0,
     phase_weeks: null,
+    active: false,
     pause: null,
+    traffic_light: null,
     ...extra,
   };
 }
@@ -139,11 +166,13 @@ export function toApiPortfolio(rows: readonly PortfolioRow[], asOf = SAMPLE_AS_O
         phase: row.phase,
         status: row.status === "no-plan" ? "no_plan" : row.status,
         next_milestone: row.nextMilestone,
-        owner_id: row.owner,
+        owner_id: row.ownerId,
         owner_name: null,
         blocker: row.blocker,
         days_since_update: row.daysSinceUpdate,
         phase_weeks: row.phaseWeeks,
+        active: row.active,
+        traffic_light: row.trafficLight,
         pause: row.pause && {
           reason: row.pause.reason.replace("-", "_"),
           expected_resumption: row.pause.expectedResumption,

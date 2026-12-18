@@ -16,7 +16,7 @@ Names fixed here for the Developer, all in backend.app.opportunity.domain.projec
 """
 
 from dataclasses import asdict, replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import pytest
 
@@ -36,6 +36,7 @@ from backend.app.opportunity.domain.project_sheet import (
 )
 
 CODE = "PRY-2026-001"
+AS_OF = date(2026, 10, 24)
 REQUIRED_MANUAL = (
     "cadastral_reference",
     "scope_included",
@@ -45,8 +46,7 @@ REQUIRED_MANUAL = (
     "project_director",
     "technical_lead",
     "contact",
-    "next_milestone",
-    "next_milestone_on",
+    # RGB-11 (B): the next milestone is project data (see the project).
     "main_risk",
     "risk_owner",
     "repository_path",
@@ -62,7 +62,8 @@ def a_project():
         client="Client (sample)",
         location="Town (sample)",
         project_type=ProjectType.INDUSTRIAL,
-        traffic_light=None,
+        next_milestone="Kick-off (sample)",
+        next_milestone_on=date(2026, 12, 1),
     )
 
 
@@ -83,22 +84,22 @@ def full_manual():
 
 class TestMissingRequiredLabels:
     def test_a_complete_sheet_misses_nothing(self):
-        sheet = build_sheet(project=a_project(), plan=a_plan(), manual=full_manual())
+        sheet = build_sheet(project=a_project(), plan=a_plan(), manual=full_manual(), as_of=AS_OF)
 
         assert sheet.completion.percent == 100
         assert missing_required_labels(sheet) == []
 
     def test_lists_the_empty_manual_fields_in_display_order_with_spanish_labels(self):
-        sheet = build_sheet(project=a_project(), plan=a_plan(), manual=None)
+        sheet = build_sheet(project=a_project(), plan=a_plan(), manual=None, as_of=AS_OF)
 
         assert missing_required_labels(sheet) == [SHEET_FIELD_LABELS[n] for n in REQUIRED_MANUAL]
-        assert len(missing_required_labels(sheet)) == 13
+        assert len(missing_required_labels(sheet)) == 11  # RGB-11 (B): milestone on the project
 
     def test_a_filled_field_and_a_blank_one(self):
         manual = {**full_manual(), "sponsor": "  ", "main_risk": ""}
         del manual["contact"]
 
-        sheet = build_sheet(project=a_project(), plan=a_plan(), manual=manual)
+        sheet = build_sheet(project=a_project(), plan=a_plan(), manual=manual, as_of=AS_OF)
 
         assert missing_required_labels(sheet) == [
             "Promotor",
@@ -107,19 +108,21 @@ class TestMissingRequiredLabels:
         ]
 
     def test_prefilled_fields_have_their_own_labels(self):
-        sheet = build_sheet(project=a_project(), plan=None, manual=full_manual())
+        sheet = build_sheet(project=a_project(), plan=None, manual=full_manual(), as_of=AS_OF)
 
         assert missing_required_labels(sheet) == ["Escala", "Plan confirmado"]
 
     def test_optional_fields_are_never_listed(self):
-        sheet = build_sheet(project=a_project(), plan=a_plan(), manual=full_manual())
+        sheet = build_sheet(project=a_project(), plan=a_plan(), manual=full_manual(), as_of=AS_OF)
 
         by_name = {f.field: f for b in sheet.blocks for f in b.fields}
         assert by_name["team"].value is None and by_name["traffic_light"].value is None
         assert missing_required_labels(sheet) == []
 
     def test_agrees_with_the_completion_count(self):
-        sheet = build_sheet(project=a_project(), plan=a_plan(), manual={"sponsor": "x"})
+        sheet = build_sheet(
+            project=a_project(), plan=a_plan(), manual={"sponsor": "x"}, as_of=AS_OF
+        )
 
         assert len(missing_required_labels(sheet)) == (
             sheet.completion.required - sheet.completion.filled
@@ -152,7 +155,7 @@ class TestPermissions:
         assert result == SheetPermissions(*expected)
 
     def test_a_sheet_has_no_permissions_nor_version_by_default(self):
-        sheet = build_sheet(project=a_project(), plan=a_plan(), manual=None)
+        sheet = build_sheet(project=a_project(), plan=a_plan(), manual=None, as_of=AS_OF)
 
         assert sheet.frozen_version is None
         assert sheet.permissions == SheetPermissions(False, False)
@@ -168,7 +171,7 @@ class TestPermissions:
 
 class TestFrozenContent:
     def test_content_is_the_sheet_without_permissions_or_version(self):
-        sheet = build_sheet(project=a_project(), plan=a_plan(), manual=full_manual())
+        sheet = build_sheet(project=a_project(), plan=a_plan(), manual=full_manual(), as_of=AS_OF)
         sheet = replace(sheet, frozen_version=1, permissions=SheetPermissions(True, True))
 
         content = sheet_content(sheet)
@@ -187,12 +190,12 @@ class TestFrozenContent:
     def test_content_is_json_serializable(self):
         import json
 
-        sheet = build_sheet(project=a_project(), plan=a_plan(), manual=full_manual())
+        sheet = build_sheet(project=a_project(), plan=a_plan(), manual=full_manual(), as_of=AS_OF)
 
         assert json.loads(json.dumps(sheet_content(sheet))) == sheet_content(sheet)
 
     def test_round_trip(self):
-        sheet = build_sheet(project=a_project(), plan=a_plan(), manual=full_manual())
+        sheet = build_sheet(project=a_project(), plan=a_plan(), manual=full_manual(), as_of=AS_OF)
 
         restored = sheet_from_content(sheet_content(sheet))
 
@@ -202,7 +205,7 @@ class TestFrozenContent:
     def test_round_trip_through_json(self):
         import json
 
-        sheet = build_sheet(project=a_project(), plan=a_plan(), manual=None)
+        sheet = build_sheet(project=a_project(), plan=a_plan(), manual=None, as_of=AS_OF)
 
         restored = sheet_from_content(json.loads(json.dumps(sheet_content(sheet))))
 

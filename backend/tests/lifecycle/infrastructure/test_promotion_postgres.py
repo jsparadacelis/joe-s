@@ -1,5 +1,6 @@
 """Promotion service end to end on real Postgres with RLS."""
 
+from datetime import datetime, timezone
 from unittest.mock import create_autospec
 
 import psycopg
@@ -9,7 +10,8 @@ from backend.app.access.infrastructure.dev_project_roles import DevProjectRoles
 from backend.app.audit.domain.ports import AuditLog
 from backend.app.audit.infrastructure.postgres_audit_log import PostgresAuditLog
 from backend.app.lifecycle.application.promotion_service import PromotionService
-from backend.app.lifecycle.domain.errors import ProjectNotFound
+from backend.app.lifecycle.domain.errors import ProjectDiscarded, ProjectNotFound, ProjectPaused
+from backend.app.lifecycle.domain.promotion import Action, PromotionOutcome
 from backend.app.lifecycle.infrastructure.postgres_lifecycle import PostgresLifecycle
 from backend.app.shared.db import study_transaction
 from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
@@ -49,11 +51,16 @@ def url(schema_url):
     return url
 
 
-def run(url, action, context=None, log=None, **kwargs):
+def run(url, action, context=None, log=None, clock=None, **kwargs):
     context = context or a_context()
+    extra = {} if clock is None else {"clock": clock}
     with study_transaction(url, context) as conn:
         service = PromotionService(
-            PostgresLifecycle(conn), log or PostgresAuditLog(conn), {}, DevProjectRoles(context)
+            PostgresLifecycle(conn),
+            log or PostgresAuditLog(conn),
+            {},
+            DevProjectRoles(context),
+            **extra,
         )
         return getattr(service, action)(context, CODE, **kwargs)
 
@@ -61,6 +68,45 @@ def run(url, action, context=None, log=None, **kwargs):
 def query(url, sql):
     with psycopg.connect(url) as admin:
         return admin.execute(sql).fetchall()
+
+
+class TestRecordedAt:
+    """RGB-11 (C): `promotions.created_at` is the instant the service's clock says."""
+
+    def test_the_promotion_is_stamped_with_the_service_clock(self, url):
+        moment = datetime(2026, 9, 14, 8, 30, tzinfo=timezone.utc)
+
+        run(url, "promote", clock=lambda: moment)
+
+        assert query(url, "SELECT created_at FROM promotions") == [(moment,)]
+
+    def test_a_hold_decision_is_stamped_too(self, url):
+        moment = datetime(2026, 9, 14, 8, 30, tzinfo=timezone.utc)
+
+        run(url, "hold", clock=lambda: moment, reason="Waiting (sample)")
+
+        assert query(url, "SELECT action, created_at FROM promotions") == [("hold", moment)]
+
+    def test_without_a_clock_it_is_now(self, url):
+        run(url, "promote")
+
+        assert query(url, "SELECT created_at > now() - interval '1 minute' FROM promotions") == [
+            (True,)
+        ]
+
+
+class TestActiveProjectWithoutAStoredTrafficLight:
+    def test_it_can_be_promoted(self, url):
+        """RGB-11 (C): the light is calculated; the stored column is neither read nor required."""
+        query(
+            url,
+            "UPDATE projects SET active = true, responsible_id = 'demo-user', "
+            "next_milestone = 'Brief delivery' WHERE code = 'PRY-EJ-001' RETURNING id",
+        )
+
+        transition = run(url, "promote")
+
+        assert (transition.ok, transition.current_phase) == (True, 3)
 
 
 class TestPromote:
@@ -140,11 +186,69 @@ class TestRejections:
         assert query(url, "SELECT current_phase FROM projects") == [(2,)]
         assert query(url, "SELECT outcome FROM audit_events") == [("rejected",)]
 
+    def test_a_paused_project_cannot_be_promoted(self, url):
+        with psycopg.connect(url, autocommit=True) as admin:
+            admin.execute("UPDATE projects SET paused = true WHERE id = %s", (PROJECT,))
+
+        transition = run(url, "promote")
+
+        assert transition.ok is False
+        assert isinstance(transition.error, ProjectPaused)
+        assert query(url, "SELECT current_phase FROM projects") == [(2,)]
+        assert query(url, "SELECT count(*) FROM frozen_versions") == [(0,)]
+        assert query(url, "SELECT action, outcome, new_value FROM audit_events") == [
+            ("promote", "rejected", {"error": "project_paused"})
+        ]
+
     def test_another_study_cannot_see_or_promote_the_project(self, url):
         with pytest.raises(ProjectNotFound):
             run(url, "promote", a_context(study_id=STUDY_B))
 
         assert query(url, "SELECT current_phase FROM projects") == [(2,)]
+
+
+class TestDiscardedOpportunity:
+    """RGB-16 audit fix, end to end: the recorded discard blocks the promotion."""
+
+    def _discard(self, url):
+        with psycopg.connect(url, autocommit=True) as admin:
+            admin.execute("UPDATE projects SET current_phase = 0 WHERE id = %s", (PROJECT,))
+        run(
+            url,
+            "do_not_pursue",
+            a_context(role=Role.PARTNER),
+            reason="Budget too low (sample)",
+        )
+
+    def test_the_repository_reads_the_successful_decision_and_its_reason(self, url):
+        self._discard(url)
+
+        with study_transaction(url, a_context(role=Role.PARTNER)) as conn:
+            decision = PostgresLifecycle(conn).discarding_decision(PROJECT)
+
+        assert (decision.action, decision.outcome, decision.reason) == (
+            Action.DO_NOT_PURSUE,
+            PromotionOutcome.OK,
+            "Budget too low (sample)",
+        )
+
+    def test_a_discarded_opportunity_cannot_be_promoted(self, url):
+        self._discard(url)
+
+        transition = run(url, "promote", a_context(role=Role.PARTNER))
+
+        assert transition.ok is False
+        assert isinstance(transition.error, ProjectDiscarded)
+        assert "Budget too low (sample)" in transition.error.message
+        assert query(url, "SELECT current_phase FROM projects") == [(0,)]
+        assert query(url, "SELECT count(*) FROM frozen_versions") == [(0,)]
+        assert query(
+            url,
+            "SELECT action, outcome, new_value FROM audit_events ORDER BY id",
+        ) == [
+            ("do_not_pursue", "ok", {"phase": 0, "reason": "Budget too low (sample)"}),
+            ("promote", "rejected", {"error": "project_discarded"}),
+        ]
 
 
 class TestHoldAndDoNotPursue:

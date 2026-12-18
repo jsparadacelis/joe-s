@@ -59,6 +59,18 @@ def test_the_base_url_is_the_public_pvgis_pvcalc_endpoint():
     assert BASE_URL == "https://re.jrc.ec.europa.eu/api/v5_2/PVcalc"
 
 
+def test_the_path_has_no_trailing_slash():
+    """E5 · RGB-26: PVGIS answers `.../PVcalc/` with a 404 («revise the function call»); the
+    production refreshes failed so. The request must hit the endpoint exactly."""
+    service = Service()
+
+    gateway(service).fetch(LOCATION)
+
+    (request,) = service.requests
+    assert request.url.host == "re.jrc.ec.europa.eu"
+    assert request.url.path == "/api/v5_2/PVcalc"
+
+
 def test_a_400_is_unavailable_and_is_not_retried():
     service = Service(Service.ok("pvgis_bad_request.json", status=400))
 

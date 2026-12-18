@@ -6,6 +6,9 @@ its field, so a value that does not fit is reported instead of written.
 
 from __future__ import annotations
 
+import re
+import unicodedata
+
 from backend.app.external_data.domain.cadastral_property import CadastralProperty, PropertyClass
 from backend.app.technical_data.domain.catalog import definition_of
 
@@ -21,6 +24,7 @@ CADASTRE_FIELDS = (
     "coords",
 )
 _CLASS_NAMES = {PropertyClass.URBAN: "Urbano", PropertyClass.RUSTIC: "Rústico"}
+_NOT_ALPHANUMERIC = re.compile(r"[^a-z0-9]+")
 
 
 def map_property(found: CadastralProperty) -> dict[str, str]:
@@ -41,11 +45,27 @@ def _municipality(found: CadastralProperty) -> str:
     return f"{found.municipality} ({found.province})" if found.province else found.municipality
 
 
+def _plain(text: str) -> str:
+    """Lower case, without accents, words separated by single spaces."""
+    stripped = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return " ".join(_NOT_ALPHANUMERIC.sub(" ", stripped.casefold()).split())
+
+
+# How the Catastro words the uses whose option is written differently (E5 · RGB-24). The
+# agrarian uses have no option: they stay unmapped.
+_CATASTRO_USES = {
+    _plain("Obras de urbanización y jardinería, suelos sin edificar"): "Suelo sin edificar",
+    _plain("Almacén-Estacionamiento"): "Almacén y estacionamiento",
+}
+
+
 def _use(use: str | None) -> str | None:
-    """The catalog option the use matches, ignoring case; `None` if it matches none."""
-    wanted = (use or "").strip().casefold()
+    """The catalog option the use matches, ignoring case and accents, or the option of the
+    Catastro's own wording; `None` if it matches none."""
+    wanted = _plain(use or "")
     options = definition_of("use").options or ()
-    return next((option for option in options if option.casefold() == wanted), None)
+    match = next((option for option in options if _plain(option) == wanted), None)
+    return match or _CATASTRO_USES.get(wanted)
 
 
 def _number(number: int | None) -> str | None:

@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from datetime import date
+from decimal import Decimal
 from unittest.mock import create_autospec
 
 import psycopg
@@ -15,7 +16,6 @@ from backend.app.api.dependencies import (
     portfolio_unit_of_work,
 )
 from backend.app.api.main import create_app
-from backend.app.api.opportunity_routes import get_portfolio
 from backend.app.opportunity.application.create_opportunity import (
     CreatedOpportunity,
     CreateOpportunity,
@@ -144,38 +144,6 @@ class TestCreate:
 
 
 class TestPortfolio:
-    def test_direct_route_serializes_sheet_and_timing_fields(self, queries):
-        queries.portfolio.return_value = Portfolio(
-            as_of=date(2026, 10, 24),
-            entries=[
-                PortfolioEntry(
-                    code="PRY-2026-001",
-                    name="House (sample)",
-                    phase=3,
-                    status="amber",
-                    next_milestone="Review (sample)",
-                    owner_id="Owner (sample)",
-                    days_since_update=8,
-                    next_milestone_date=date(2026, 10, 28),
-                    owner_name="Director (sample)",
-                    phase_weeks=PortfolioPhaseWeeks(active=4.1, planned=5),
-                )
-            ],
-        )
-
-        @contextmanager
-        def unit(_context):
-            yield queries
-
-        payload = get_portfolio(None, unit)
-
-        project = payload["projects"][0]
-        assert project["next_milestone"] == {"name": "Review (sample)", "date": "2026-10-28"}
-        assert project["owner_name"] == "Director (sample)"
-        assert project["days_since_update"] == 8
-        assert project["phase_weeks"] == {"active": 4.1, "planned": 5}
-        assert project["blocker"] is None
-
     def test_returns_the_contract_shape(self, client, queries):
         queries.portfolio.return_value = Portfolio(
             as_of=date(2026, 10, 24),
@@ -183,23 +151,24 @@ class TestPortfolio:
                 PortfolioEntry(
                     code="PRY-2026-001",
                     name="House (sample)",
-                    phase=3,
-                    status="amber",
-                    next_milestone="Review (sample)",
+                    phase=0,
+                    status="no_plan",
+                    next_milestone=None,
                     owner_id="Owner (sample)",
                     days_since_update=2,
-                    next_milestone_date=date(2026, 10, 28),
-                    owner_name="Director (sample)",
-                    phase_weeks=PortfolioPhaseWeeks(active=2.4, planned=3),
+                    active=False,
                 ),
                 PortfolioEntry(
                     code="PRY-2026-002",
                     name="Other (sample)",
-                    phase=0,
-                    status="no_plan",
-                    next_milestone=None,
+                    phase=3,
+                    status="green",
+                    next_milestone="Review (sample)",
                     owner_id=None,
                     days_since_update=0,
+                    active=True,
+                    traffic_light="green",
+                    phase_weeks=PortfolioPhaseWeeks(active=Decimal("1.4"), planned=5),
                 ),
             ],
         )
@@ -213,52 +182,111 @@ class TestPortfolio:
                 {
                     "code": "PRY-2026-001",
                     "name": "House (sample)",
-                    "phase": 3,
-                    "status": "amber",
-                    "next_milestone": {"name": "Review (sample)", "date": "2026-10-28"},
+                    "phase": 0,
+                    "status": "no_plan",
+                    "next_milestone": None,
                     "owner_id": "Owner (sample)",
-                    "owner_name": "Director (sample)",
+                    "owner_name": None,
                     "blocker": None,
                     "days_since_update": 2,
-                    "phase_weeks": {"active": 2.4, "planned": 3},
+                    "phase_weeks": None,
+                    "active": False,
                     "pause": None,
+                    "traffic_light": None,
                 },
                 {
                     "code": "PRY-2026-002",
                     "name": "Other (sample)",
-                    "phase": 0,
-                    "status": "no_plan",
-                    "next_milestone": None,
+                    "phase": 3,
+                    "status": "green",
+                    "next_milestone": {"name": "Review (sample)", "date": None},
                     "owner_id": None,
                     "owner_name": None,
                     "blocker": None,
                     "days_since_update": 0,
-                    "phase_weeks": None,
+                    "phase_weeks": {"active": 1.4, "planned": 5},
+                    "active": True,
                     "pause": None,
+                    "traffic_light": "green",
                 },
             ],
         }
 
-    def test_null_sheet_update_is_not_reported_as_zero_days(self, client, queries):
+    def test_phase_weeks_carry_one_decimal_as_a_number_and_the_plan_as_an_integer(
+        self, client, queries
+    ):
+        """RGB-11 (C): `active` is the clock's weeks with one decimal; never text, never capped."""
         queries.portfolio.return_value = Portfolio(
             as_of=date(2026, 10, 24),
             entries=[
                 PortfolioEntry(
-                    code="PRY-2026-003",
-                    name="Without sheet (sample)",
-                    phase=0,
-                    status="no_plan",
+                    code="PRY-2026-002",
+                    name="Other (sample)",
+                    phase=1,
+                    status="red",
                     next_milestone=None,
                     owner_id=None,
-                    days_since_update=None,
-                )
+                    days_since_update=0,
+                    traffic_light="red",
+                    phase_weeks=PortfolioPhaseWeeks(active=Decimal("12.0"), planned=2),
+                ),
             ],
         )
 
-        response = client.get("/api/portfolio")
+        (entry,) = client.get("/api/portfolio").json()["projects"]
 
-        assert response.status_code == 200
-        assert response.json()["projects"][0]["days_since_update"] is None
+        assert entry["phase_weeks"] == {"active": 12.0, "planned": 2}
+        assert type(entry["phase_weeks"]["active"]) in (int, float)
+        assert type(entry["phase_weeks"]["planned"]) is int
+
+    def test_weeks_and_light_are_null_together(self, client, queries):
+        """RGB-11 (C): an opportunity and a started project without a plan have neither."""
+        no_calculation = {"next_milestone": None, "owner_id": None, "days_since_update": 0}
+        queries.portfolio.return_value = Portfolio(
+            as_of=date(2026, 10, 24),
+            entries=[
+                PortfolioEntry("PRY-2026-001", "A (sample)", 0, "no_plan", **no_calculation),
+                PortfolioEntry("PRY-2026-002", "B (sample)", 2, "unknown", **no_calculation),
+                PortfolioEntry(
+                    "PRY-2026-003",
+                    "C (sample)",
+                    2,
+                    "green",
+                    **no_calculation,
+                    traffic_light="green",
+                    phase_weeks=PortfolioPhaseWeeks(Decimal("0.4"), 3),
+                ),
+            ],
+        )
+
+        projects = client.get("/api/portfolio").json()["projects"]
+
+        assert [(p["phase_weeks"], p["traffic_light"]) for p in projects[:2]] == [(None, None)] * 2
+        assert projects[1]["status"] == "unknown"
+        assert all((p["phase_weeks"] is None) == (p["traffic_light"] is None) for p in projects)
+
+    def test_the_next_milestone_carries_its_date(self, client, queries):
+        """RGB-11 (B): `date` is the project's `next_milestone_on`, as an ISO date."""
+        queries.portfolio.return_value = Portfolio(
+            as_of=date(2026, 10, 24),
+            entries=[
+                PortfolioEntry(
+                    code="PRY-2026-002",
+                    name="Other (sample)",
+                    phase=3,
+                    status="green",
+                    next_milestone="Review (sample)",
+                    next_milestone_on=date(2026, 10, 30),
+                    owner_id=None,
+                    days_since_update=0,
+                    active=True,
+                ),
+            ],
+        )
+
+        (entry,) = client.get("/api/portfolio").json()["projects"]
+
+        assert entry["next_milestone"] == {"name": "Review (sample)", "date": "2026-10-30"}
 
     def test_a_paused_project_carries_its_open_pause(self, client, queries):
         queries.portfolio.return_value = Portfolio(
@@ -278,6 +306,8 @@ class TestPortfolio:
                         overdue=True,
                         days_overdue=4,
                     ),
+                    traffic_light="red",
+                    phase_weeks=PortfolioPhaseWeeks(active=Decimal("6.3"), planned=5),
                 )
             ],
         )
@@ -285,6 +315,8 @@ class TestPortfolio:
         project = client.get("/api/portfolio").json()["projects"][0]
 
         assert project["status"] == "paused"
+        assert project["traffic_light"] == "red"
+        assert project["phase_weeks"] == {"active": 6.3, "planned": 5}
         assert project["pause"] == {
             "reason": "authority_wait",
             "expected_resumption": "2026-10-20",
@@ -312,7 +344,23 @@ class TestProject:
             "name": "House (sample)",
             "current_phase": 0,
             "project_type": "industrial",
+            "discarded": False,
+            "discard_reason": None,
         }
+
+    def test_a_discarded_project_says_so_and_why(self, client, queries):
+        queries.project.return_value = ProjectSummary(
+            "PRY-2026-001",
+            "House (sample)",
+            0,
+            "industrial",
+            discarded=True,
+            discard_reason="Below threshold",
+        )
+
+        body = client.get("/api/projects/PRY-2026-001").json()
+
+        assert (body["discarded"], body["discard_reason"]) == (True, "Below threshold")
 
     def test_a_project_without_an_opportunity_has_no_project_type(self, client, queries):
         queries.project.return_value = ProjectSummary("PRY-2026-001", "House (sample)", 0)
@@ -385,12 +433,14 @@ class TestEndToEndWithPostgres:
         assert [
             (p["code"], p["phase"], p["status"], p["owner_id"]) for p in portfolio["projects"]
         ] == [(code, 0, "no_plan", "Owner (sample)")]
-        assert portfolio["projects"][0]["days_since_update"] is None
+        assert portfolio["projects"][0]["days_since_update"] == 0
         assert client.get(f"/api/projects/{code}").json() == {
             "code": code,
             "name": "Warehouse (sample)",
             "current_phase": 0,
             "project_type": "industrial",
+            "discarded": False,
+            "discard_reason": None,
         }
 
     def test_another_study_sees_nothing(self, real_client):

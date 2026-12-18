@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
+import { RequirementChecklist } from "@/components/ui/RequirementChecklist";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { ApiError } from "@/lib/api";
 import { BRIEF_FIELD_LABELS, REQUIRED_BRIEF_FIELDS, promoteBrief, type Brief, type PromoteBriefResult } from "@/lib/brief";
 import { PHASES } from "@/lib/phases";
+import { HoldControl } from "@/components/project/HoldControl";
 
 export interface BriefPromotePanelProps {
   brief: Brief;
@@ -47,7 +49,13 @@ export function BriefPromotePanel({ brief, promote, onPromoted }: BriefPromotePa
     const target = pending.current;
     if (!target || busy) return;
     pending.current = null;
-    ({ confirm: confirmRef, alert: alertRef, promote: promoteRef, status: statusRef })[target].current?.focus();
+    const elements = {
+      confirm: confirmRef.current,
+      alert: alertRef.current,
+      promote: promoteRef.current,
+      status: statusRef.current,
+    };
+    elements[target]?.focus();
   });
 
   if (promoted) {
@@ -82,10 +90,6 @@ export function BriefPromotePanel({ brief, promote, onPromoted }: BriefPromotePa
     setConfirming(false);
     setError(null);
     pending.current = "promote";
-  }
-
-  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape" && !busy) close();
   }
 
   async function confirm() {
@@ -142,36 +146,37 @@ export function BriefPromotePanel({ brief, promote, onPromoted }: BriefPromotePa
 
   return (
     <section aria-label="Promoción a Anteproyecto" className={SECTION}>
-      <ul aria-label="Requisitos" className="flex flex-col gap-1 text-s">
-        {requirements.map((r) => (
-          <li key={r.label} className="flex gap-2">
-            <span className={`w-16 shrink-0 font-medium ${r.met ? "text-ok" : "text-bad"}`}>{r.met ? "Cumplido" : "Falta"}</span>
-            <span>{r.label}</span>
-          </li>
-        ))}
-      </ul>
-      <p className="text-s text-muted">Promover es una decisión de la persona; solo el director de proyecto puede tomarla.</p>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          ref={promoteRef}
-          variant="primary"
-          disabled={!brief.permissions.can_promote || busy}
-          aria-describedby={reason ? reasonId : undefined}
-          onClick={() => {
-            setConfirming(true);
-            pending.current = "confirm";
-          }}
-        >
-          {PROMOTE_LABEL}
-        </Button>
-        {reason ? (
-          <p id={reasonId} className="text-s text-muted">
-            {reason}
-          </p>
-        ) : null}
+      {/* Design system «Noche»: checklist on the left; count, actions and reason together on the right. */}
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <RequirementChecklist items={requirements} target={`${TARGET_PHASE.id} · ${TARGET_PHASE.name}`} />
+        <div role="group" aria-label="Acciones de promoción" className="flex flex-col items-start gap-3 lg:border-l lg:border-hair lg:pl-5">
+          <Button
+            ref={promoteRef}
+            variant="primary"
+            disabled={!brief.permissions.can_promote || busy}
+            aria-describedby={reason ? reasonId : undefined}
+            onClick={() => {
+              setConfirming(true);
+              pending.current = "confirm";
+            }}
+          >
+            {PROMOTE_LABEL}
+          </Button>
+          {reason ? (
+            <p id={reasonId} className="text-s text-muted">
+              {reason}
+            </p>
+          ) : null}
+          <HoldControl code={brief.code} disabled={busy} />
+          <p className="text-xs text-muted">Promover es una decisión de la persona; solo el director de proyecto puede tomarla.</p>
+        </div>
       </div>
       {confirming ? (
-        <div role="group" aria-label="Confirmar promoción" onKeyDown={handleKeyDown} className="flex flex-col gap-3 rounded-base bg-surface-2 p-3.5">
+        <div role="group" aria-label="Confirmar promoción" onKeyDown={(event) => {
+          if (event.key === "Escape" && !busy) {
+            close();
+          }
+        }} className="flex flex-col gap-3 rounded-base bg-surface-2 p-3.5">
           <p className="text-s">{`Al promover a ${TARGET_PHASE.id} · ${TARGET_PHASE.name}, el brief quedará congelado como versión 1 y no se podrá editar.`}</p>
           {alert}
           <div className="flex gap-3">

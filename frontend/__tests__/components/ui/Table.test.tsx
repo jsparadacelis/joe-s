@@ -22,6 +22,17 @@ describe("Table", () => {
     expect(screen.getByText("Sin datos")).toHaveAttribute("colspan", "2");
   });
 
+  it("right-aligns a column marked align end, header and cells", () => {
+    const numeric: TableColumn<Row>[] = [
+      { key: "nombre", header: "Nombre", render: (r) => r.name },
+      { key: "id", header: "Code", render: (r) => r.id, align: "end" },
+    ];
+    render(<Table caption="Aligned" columns={numeric} rows={rows} getRowKey={(r) => r.id} />);
+    expect(screen.getByRole("columnheader", { name: "Code" })).toHaveClass("text-right");
+    expect(screen.getByRole("cell", { name: "A-1" })).toHaveClass("text-right");
+    expect(screen.getByRole("cell", { name: "Sample one" })).not.toHaveClass("text-right");
+  });
+
   it("has no accessibility violations", async () => {
     const { container } = render(<Table caption="Samples" columns={columns} rows={rows} getRowKey={(r) => r.id} />);
     expect(await axe(container)).toHaveNoViolations();

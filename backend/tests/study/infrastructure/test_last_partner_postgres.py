@@ -10,7 +10,7 @@ from backend.app.shared.db import study_transaction
 from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.application.manage_members import ManageMembers
 from backend.app.study.domain.context import RequestContext, Role
-from backend.app.study.domain.errors import LastPartner
+from backend.app.study.domain.errors import CannotRevokeSelf, LastPartner
 from backend.app.study.infrastructure.postgres_members import PostgresMembers
 
 pytestmark = pytest.mark.integration
@@ -58,13 +58,15 @@ def active_partners(url):
         ).fetchone()[0]
 
 
-def test_the_only_partner_cannot_be_revoked_not_even_by_themselves(setup):
+def test_the_only_partner_cannot_revoke_themselves(setup):
+    # RGB-48 review: nobody revokes their own access, and that check runs before the last-partner
+    # one, so the remaining partner is refused with CannotRevokeSelf. The study still keeps its partner.
     url, ids = setup
     revoke(url, SUB_A, ids["bea@example.com"])
 
     result = revoke(url, SUB_A, ids["ana@example.com"])
 
-    assert isinstance(result.error, LastPartner)
+    assert isinstance(result.error, CannotRevokeSelf)
     assert active_partners(url) == 1
 
 

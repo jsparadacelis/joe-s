@@ -1,7 +1,8 @@
 import { ApiError } from "@/lib/api";
 import { PHASES, type PhaseId } from "@/lib/phases";
 import { apiProject } from "../helpers/portfolio-sample";
-import { listProjects, fetchDeliverable, fetchProject } from "@/lib/projects";
+import { API_SHEET } from "../helpers/sheet-fixtures";
+import { listProjects, fetchCadastralReference, fetchDeliverable, fetchProject } from "@/lib/projects";
 
 const IDS: PhaseId[] = [0, 1, 2, 3, 4, 5, 6, 7];
 
@@ -67,8 +68,31 @@ describe("real projects from the API (RGB-13)", () => {
       code: "PRY-2026-001",
       name: "Test opportunity",
       currentPhase: 0,
+      projectType: undefined,
+      discarded: false,
+      discardReason: null,
     });
     expect(request).toHaveBeenCalledWith("/api/projects/PRY-2026-001");
+  });
+
+  it("maps the discard state and its reason (RGB-16 audit fix)", async () => {
+    const request = jest.fn().mockResolvedValue({
+      ...created,
+      discarded: true,
+      discard_reason: "Budget too low",
+    });
+    expect(await fetchProject("PRY-2026-001", request)).toMatchObject({
+      discarded: true,
+      discardReason: "Budget too low",
+    });
+  });
+
+  it("a pursued project is not discarded", async () => {
+    const request = jest.fn().mockResolvedValue({ ...created, discarded: false, discard_reason: null });
+    expect(await fetchProject("PRY-2026-001", request)).toMatchObject({
+      discarded: false,
+      discardReason: null,
+    });
   });
 
   it("the code is encoded in the path", async () => {
@@ -192,5 +216,36 @@ describe("fetchDeliverable", () => {
     expect(PHASES).toHaveLength(8);
     const e = await fetchDeliverable("PRY-EJ-003", 7);
     expect(e.phase).toBe(PHASES[7].id);
+  });
+});
+
+describe("fetchCadastralReference", () => {
+  const withReference = (value: string | null) => ({
+    ...API_SHEET,
+    blocks: API_SHEET.blocks.map((b) =>
+      b.block === "identification"
+        ? { ...b, fields: b.fields.map((f) => (f.field === "cadastral_reference" ? { ...f, value } : f)) }
+        : b,
+    ),
+  });
+
+  it("a sample project keeps its local reference and never calls the API", async () => {
+    const request = jest.fn();
+    expect(await fetchCadastralReference("PRY-EJ-001", request)).toBe("1234567DG3413S0001AB");
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("a real project reads the reference from its sheet (live or frozen v1)", async () => {
+    const request = jest.fn().mockResolvedValue(withReference("1234567DG3413S0001AB"));
+    expect(await fetchCadastralReference("PRY-2026-003", request)).toBe("1234567DG3413S0001AB");
+    expect(request).toHaveBeenCalledWith("/api/projects/PRY-2026-003/sheet");
+  });
+
+  it("404 sheet_not_found means «no reference» without hiding other failures", async () => {
+    const missing = jest.fn().mockRejectedValue(new ApiError(404, "sheet_not_found", "El proyecto aún no tiene ficha."));
+    expect(await fetchCadastralReference("PRY-2026-003", missing)).toBe("");
+
+    const broken = jest.fn().mockRejectedValue(new ApiError(500, "boom", "El servidor falló."));
+    await expect(fetchCadastralReference("PRY-2026-003", broken)).rejects.toMatchObject({ status: 500 });
   });
 });

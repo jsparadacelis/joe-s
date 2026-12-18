@@ -54,7 +54,10 @@ def test_two_calls_with_the_right_parameters_build_the_complete_property():
     dnprc, cpmrc = service.requests
     assert str(dnprc.url).startswith(BASE_URL)
     assert dnprc.method == "GET" and cpmrc.method == "GET"
-    assert dict(dnprc.url.params) == {"Provincia": "", "Municipio": "", "RC": REFERENCE}
+    # E5 · RGB-24: the REST data service, the only one that gives the plot's surface.
+    assert dnprc.url.path == "/OVCServWeb/OVCWcfCallejero/COVCCallejero.svc/rest/Consulta_DNPRC"
+    assert dict(dnprc.url.params) == {"RefCat": REFERENCE}
+    assert cpmrc.url.path == "/OVCServWeb/OVCSWLocalizacionRC/OVCCoordenadas.asmx/Consulta_CPMRC"
     assert dict(cpmrc.url.params) == {
         "Provincia": "",
         "Municipio": "",
@@ -65,6 +68,7 @@ def test_two_calls_with_the_right_parameters_build_the_complete_property():
     assert result.property_class is PropertyClass.URBAN
     assert (result.latitude, result.longitude) == (38.5, -3.5)
     assert len(result.units) == 3
+    assert result.plot_area_m2 == 397
 
 
 def test_the_client_has_a_ten_second_timeout():

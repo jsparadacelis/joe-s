@@ -101,6 +101,46 @@ describe("heightAt (bilinear interpolation, row 0 = north)", () => {
   });
 });
 
+describe("heightAt (cell-centred grids, as the WCS delivers them)", () => {
+  // Window [0,0,10,10], 2 × 2 grid; each value is the centre of its 5 m cell.
+  //   (2.5,7.5)=10  (7.5,7.5)=20
+  //   (2.5,2.5)=30  (7.5,2.5)=40
+  const rel = {
+    viewWindow: [0, 0, 10, 10] as const,
+    columns: 2,
+    rows: 2,
+    heights: [10, 20, 30, 40],
+    cellCentered: true,
+  };
+
+  it("is exact at the centre of each cell", () => {
+    expect(heightAt(rel, 2.5, 7.5)).toBeCloseTo(10, 9);
+    expect(heightAt(rel, 7.5, 7.5)).toBeCloseTo(20, 9);
+    expect(heightAt(rel, 2.5, 2.5)).toBeCloseTo(30, 9);
+    expect(heightAt(rel, 7.5, 2.5)).toBeCloseTo(40, 9);
+  });
+
+  it("keeps the bilinear interpolation between centres", () => {
+    expect(heightAt(rel, 5, 5)).toBeCloseTo(25, 9);
+    expect(heightAt(rel, 5, 7.5)).toBeCloseTo(15, 9);
+    expect(heightAt(rel, 7.5, 5)).toBeCloseTo(30, 9);
+  });
+
+  it("the outer half-cell border is clamped to the nearest centre", () => {
+    expect(heightAt(rel, 0, 10)).toBeCloseTo(10, 9);
+    expect(heightAt(rel, 10, 10)).toBeCloseTo(20, 9);
+    expect(heightAt(rel, 0, 0)).toBeCloseTo(30, 9);
+    expect(heightAt(rel, 10, 0)).toBeCloseTo(40, 9);
+  });
+
+  it("edge-to-edge grids (synthetic terrain) keep their current interpolation", () => {
+    const edge = { viewWindow: [0, 0, 10, 10] as const, columns: 2, rows: 2, heights: [10, 20, 30, 40] };
+    expect(heightAt(edge, 0, 10)).toBeCloseTo(10, 9);
+    expect(heightAt(edge, 10, 0)).toBeCloseTo(40, 9);
+    expect(heightAt(edge, 5, 5)).toBeCloseTo(25, 9);
+  });
+});
+
 describe("calculateReadings", () => {
   it("sloped plane h = 100 + 0.1·x: mean slope ≈ 10 %", () => {
     const l = calculateReadings(slopedPlane());

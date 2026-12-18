@@ -35,6 +35,10 @@ export interface PauseManagerProps {
   resumeAction?: () => Promise<ProjectPause>;
   /** Today (ISO, UTC); by default the real one at the moment of each submit. */
   today?: string;
+  /** Its own table of closed pauses; off where the page already shows the timing history (RGB-23 B). */
+  showHistory?: boolean;
+  /** Called after a pause is opened or closed successfully. */
+  onChanged?: () => void;
 }
 
 type FocusTarget = "reason" | "opener" | "resume" | "confirm" | "panel" | "alert";
@@ -54,7 +58,15 @@ const HISTORY_COLUMNS: TableColumn<ProjectPause>[] = [
   { key: "expected", header: "Reanudación prevista", render: (p) => formatDate(p.expectedResumption) },
 ];
 
-export function PauseManager({ code, initial, pauseAction, resumeAction, today }: PauseManagerProps) {
+export function PauseManager({
+  code,
+  initial,
+  pauseAction,
+  resumeAction,
+  today,
+  showHistory = true,
+  onChanged,
+}: PauseManagerProps) {
   const idPrefix = useId();
   const [active, setActive] = useState(initial.active);
   const [history, setHistory] = useState(initial.history);
@@ -144,6 +156,7 @@ export function PauseManager({ code, initial, pauseAction, resumeAction, today }
       setDraft(EMPTY_DRAFT);
       setDone("Pausa registrada: el reloj del proyecto está parado.");
       pending.current = "panel";
+      onChanged?.();
     } catch (error) {
       const field = error instanceof ApiError && error.field ? PAUSE_FIELD_FROM_API[error.field] : undefined;
       if (error instanceof ApiError && field) {
@@ -170,6 +183,7 @@ export function PauseManager({ code, initial, pauseAction, resumeAction, today }
       setConfirming(false);
       setDone("Proyecto reanudado: el reloj vuelve a correr.");
       pending.current = "opener";
+      onChanged?.();
     } catch (error) {
       showError(error);
     } finally {
@@ -330,15 +344,17 @@ export function PauseManager({ code, initial, pauseAction, resumeAction, today }
         </Panel>
       )}
 
-      <Panel title="Historial de pausas" description="Pausas cerradas, de la más reciente a la más antigua.">
-        <Table
-          caption="Historial de pausas del proyecto"
-          columns={HISTORY_COLUMNS}
-          rows={history}
-          getRowKey={(p) => p.id}
-          emptyMessage="Sin pausas registradas"
-        />
-      </Panel>
+      {showHistory ? (
+        <Panel title="Historial de pausas" description="Pausas cerradas, de la más reciente a la más antigua.">
+          <Table
+            caption="Historial de pausas del proyecto"
+            columns={HISTORY_COLUMNS}
+            rows={history}
+            getRowKey={(p) => p.id}
+            emptyMessage="Sin pausas registradas"
+          />
+        </Panel>
+      ) : null}
     </div>
   );
 }

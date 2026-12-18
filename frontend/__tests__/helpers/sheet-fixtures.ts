@@ -55,8 +55,9 @@ export const API_SHEET = {
       filled: 1, required: 3, complete: false,
       fields: [
         { field: "confirmed_plan", required: true, value: API_PLAN_VALUE, source: "scoring" },
-        { field: "next_milestone", required: true, value: null, source: "manual" },
-        { field: "next_milestone_on", required: true, value: null, source: "manual" },
+        // RGB-11 (B): the next milestone is project data, shown read-only in the sheet.
+        { field: "next_milestone", required: true, value: null, source: "auto" },
+        { field: "next_milestone_on", required: true, value: null, source: "auto" },
       ],
     },
     {

@@ -41,12 +41,30 @@ const RESULT: StartResult = {
 };
 const TRANSITION = { code: "PRY-2026-001", action: "do_not_pursue", previousPhase: 0, currentPhase: 0, frozenVersion: 2 };
 
-function setup(overrides: { loadPlan?: jest.Mock; start?: jest.Mock; discard?: jest.Mock } = {}) {
+interface SetupOptions {
+  loadPlan?: jest.Mock;
+  start?: jest.Mock;
+  discard?: jest.Mock;
+  discarded?: boolean;
+  discardReason?: string | null;
+}
+
+function setup(overrides: SetupOptions = {}) {
   const loadPlan = overrides.loadPlan ?? jest.fn(async (scale: string) => plan(scale));
   const start = overrides.start ?? jest.fn().mockResolvedValue(RESULT);
   const discard = overrides.discard ?? jest.fn().mockResolvedValue(TRANSITION);
   const user = userEvent.setup();
-  const view = render(<StartPanel code="PRY-2026-001" projectType="single_family_house" loadPlan={loadPlan} start={start} discard={discard} />);
+  const view = render(
+    <StartPanel
+      code="PRY-2026-001"
+      projectType="single_family_house"
+      loadPlan={loadPlan}
+      start={start}
+      discard={discard}
+      discarded={overrides.discarded}
+      discardReason={overrides.discardReason}
+    />,
+  );
   return { user, loadPlan, start, discard, ...view };
 }
 
@@ -409,7 +427,9 @@ describe("StartPanel · do not pursue", () => {
     await user.type(reasonField(), "  Budget too low for the studio  ");
     await user.click(confirmDiscardButton());
     expect(discard).toHaveBeenCalledWith("Budget too low for the studio");
-    expect(await screen.findByRole("status")).toHaveTextContent("Oportunidad descartada: no perseguir.");
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("Oportunidad descartada: no perseguir.");
+    expect(status).toHaveTextContent("Budget too low for the studio");
     expect(screen.queryByRole("button", { name: "No perseguir" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Promover a 1 · Inicio" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Ir a Inicio" })).not.toBeInTheDocument();
@@ -458,6 +478,35 @@ describe("StartPanel · do not pursue", () => {
     await user.click(promoteButton());
     expect(screen.queryByRole("group", { name: "Descartar oportunidad" })).not.toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Confirmar promoción" })).toBeInTheDocument();
+  });
+});
+
+describe("StartPanel · a discarded opportunity read from the server", () => {
+  it("says it is discarded and why, without offering to promote or discard again", () => {
+    setup({ discarded: true, discardReason: "Budget too low for the studio" });
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Oportunidad descartada");
+    expect(status).toHaveTextContent("Budget too low for the studio");
+    expect(screen.queryByRole("button", { name: "Promover a 1 · Inicio" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "No perseguir" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the plan read-only and calls nothing on render", () => {
+    const { start, discard } = setup({ discarded: true, discardReason: "Out of scope" });
+    for (const radio of screen.queryAllByRole("radio")) expect(radio).toBeDisabled();
+    expect(start).not.toHaveBeenCalled();
+    expect(discard).not.toHaveBeenCalled();
+  });
+
+  it("works without a reason: it says the opportunity is discarded and nothing else", () => {
+    setup({ discarded: true, discardReason: null });
+    expect(screen.getByRole("status")).toHaveTextContent("Oportunidad descartada");
+    expect(screen.queryByRole("button", { name: "Promover a 1 · Inicio" })).not.toBeInTheDocument();
+  });
+
+  it("a discarded panel has no axe violations", async () => {
+    const { container } = setup({ discarded: true, discardReason: "Out of scope" });
+    expect(await axe(container)).toHaveNoViolations();
   });
 });
 

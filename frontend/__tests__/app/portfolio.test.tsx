@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { axe } from "jest-axe";
 import { phaseWeeksProgress } from "@/lib/portfolio";
-import { TRAFFIC_LIGHT_LABEL } from "@/lib/timing";
+import { TRAFFIC_LIGHT_LABEL, formatWeeks } from "@/lib/timing";
 import PortfolioPage, { metadata } from "@/app/portfolio/page";
 import { SAMPLE_ROWS, apiProject, toApiPortfolio } from "../helpers/portfolio-sample";
 
@@ -122,7 +122,7 @@ describe("/portfolio · a freshly created opportunity (RGB-13)", () => {
   it("the summary uses the as_of of the API as «today»", async () => {
     mockApi({
       as_of: "2031-05-01",
-      projects: [apiProject({ phase: 2, status: "green", next_milestone: { name: "M", date: "2031-05-03" }, phase_weeks: { active: 1, planned: 3 } })],
+      projects: [apiProject({ phase: 2, status: "green", next_milestone: { name: "M", date: "2031-05-03" }, phase_weeks: { active: 1, planned: 3 }, traffic_light: "green" })],
     });
     render(<PortfolioPage />);
     await screen.findByRole("table");
@@ -132,7 +132,7 @@ describe("/portfolio · a freshly created opportunity (RGB-13)", () => {
 
 // RGB-23: the weeks and the light of each row. Before RGB-13 this test compared the page with the
 // sample timing plans («Plan y tiempos»). The portfolio is real now (weeks come from the API), so the
-// check is: whatever weeks the API sends are what the row shows, with the colour of phaseWeeksProgress.
+// check is: whatever weeks the API sends are what the row shows, with the light the API calculated.
 describe("/portfolio phase weeks (RGB-23)", () => {
   it("every row shows the weeks, the light and the bar colour of its phaseWeeks", async () => {
     render(<PortfolioPage />);
@@ -148,7 +148,7 @@ describe("/portfolio phase weeks (RGB-23)", () => {
         continue;
       }
       withPlan += 1;
-      expect(view.getByText(`${r.phaseWeeks.active} / ${r.phaseWeeks.planned} sem.`)).toBeInTheDocument();
+      expect(view.getByText(`${formatWeeks(r.phaseWeeks.active)} / ${r.phaseWeeks.planned} sem.`)).toBeInTheDocument();
       const bar = view.getByRole("progressbar");
       expect(bar).toHaveAttribute("aria-valuetext", `${progress.percent} % del plan`);
       if (r.status === "paused") {
@@ -161,5 +161,55 @@ describe("/portfolio phase weeks (RGB-23)", () => {
       }
     }
     expect(withPlan).toBeGreaterThanOrEqual(5);
+  });
+});
+
+// RGB-11 (slice C): the server calculates the light with exact days; the page only paints it.
+describe("/portfolio calculated traffic light (RGB-11 slice C)", () => {
+  const bars = { green: "bg-ok", amber: "bg-warn", red: "bg-bad" } as const;
+
+  it.each([
+    // 11 days of a 2-week plan: 1.6 / 2 is 80 % but green with exact days (the old local rule: amber).
+    [{ active: 1.6, planned: 2 }, "green"],
+    // The API wins even if the weeks alone would say another colour.
+    [{ active: 9, planned: 8 }, "green"],
+    [{ active: 1, planned: 8 }, "red"],
+  ] as const)("weeks %j with the API light %s are painted with that light", async (phase_weeks, light) => {
+    mockApi({
+      as_of: "2026-10-24",
+      projects: [apiProject({ phase: 3, status: light, phase_weeks, traffic_light: light, active: true })],
+    });
+    render(<PortfolioPage />);
+    await screen.findByRole("table", { name: "Proyectos de la cartera" });
+    const bar = screen.getByRole("progressbar");
+    expect(bar.firstElementChild).toHaveClass(bars[light]);
+    // Scoped to the table: the status filter's <option> repeats the label, so a global query found two.
+    expect(within(screen.getByRole("table")).getByText(TRAFFIC_LIGHT_LABEL[light])).toBeInTheDocument();
+  });
+
+  it("a started project without a calculated plan is «Sin calcular» with no bar", async () => {
+    mockApi({
+      as_of: "2026-10-24",
+      projects: [apiProject({ phase: 3, status: "unknown", phase_weeks: null, traffic_light: null })],
+    });
+    render(<PortfolioPage />);
+    const link = await screen.findByRole("link", { name: /PRY-2026-001/ });
+    const row = within(link.closest("tr")!);
+    expect(row.getAllByText("Sin calcular")).toHaveLength(2);
+    expect(row.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("«En riesgo» counts the amber and red lights the API sends, paused ones included", async () => {
+    mockApi({
+      as_of: "2026-10-24",
+      projects: [
+        apiProject({ code: "PRY-2026-001", phase: 3, status: "amber", phase_weeks: { active: 4, planned: 5 }, traffic_light: "amber", active: true }),
+        apiProject({ code: "PRY-2026-002", phase: 4, status: "paused", phase_weeks: { active: 9, planned: 6 }, traffic_light: "red", active: true }),
+        apiProject({ code: "PRY-2026-003", phase: 5, status: "green", phase_weeks: { active: 1, planned: 6 }, traffic_light: "green", active: true }),
+      ],
+    });
+    render(<PortfolioPage />);
+    await screen.findByRole("table", { name: "Proyectos de la cartera" });
+    expect(screen.getByText("En riesgo").closest("div")!.querySelector("dd")).toHaveTextContent("2");
   });
 });

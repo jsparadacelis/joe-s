@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Mapping
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import Enum
@@ -109,7 +110,21 @@ def _percent(value: Decimal) -> str:
     return f"{value:.1f}".replace(".", ",")
 
 
-def area_mismatch(values: Mapping[str, str], config: AlertConfig) -> Alert | None:
+# How the area alert names each surface: by its origin, or as a person's when one typed it in.
+_AREA_NAMES = {
+    CADASTRAL_AREA: ("La superficie del Catastro", "La superficie catastral introducida a mano"),
+    POLYGON_AREA: ("la del polígono", "la del polígono introducida a mano"),
+}
+
+
+def _area_name(field_id: str, by_hand: AbstractSet[str]) -> str:
+    queried, typed = _AREA_NAMES[field_id]
+    return typed if field_id in by_hand else queried
+
+
+def area_mismatch(
+    values: Mapping[str, str], config: AlertConfig, by_hand: AbstractSet[str] = frozenset()
+) -> Alert | None:
     cadastral = parse_number(values.get(CADASTRAL_AREA))
     polygon = parse_number(values.get(POLYGON_AREA))
     if cadastral is None or polygon is None or cadastral == 0:
@@ -121,8 +136,9 @@ def area_mismatch(values: Mapping[str, str], config: AlertConfig) -> Alert | Non
         code="area_mismatch",
         severity=Severity.WARNING,
         message=(
-            f"La superficie del Catastro ({_text(values, CADASTRAL_AREA)} m²) y la del polígono "
-            f"({_text(values, POLYGON_AREA)} m²) difieren un {_percent(difference)} %."
+            f"{_area_name(CADASTRAL_AREA, by_hand)} ({_text(values, CADASTRAL_AREA)} m²) y "
+            f"{_area_name(POLYGON_AREA, by_hand)} ({_text(values, POLYGON_AREA)} m²) difieren "
+            f"un {_percent(difference)} %."
         ),
         suggestion="Conviene encargar un levantamiento topográfico.",
         fields=(CADASTRAL_AREA, POLYGON_AREA),
@@ -220,11 +236,16 @@ def municipality_mismatch(values: Mapping[str, str], facts: ProjectFacts) -> Ale
 
 
 def evaluate_alerts(
-    values: Mapping[str, str], facts: ProjectFacts, config: AlertConfig
+    values: Mapping[str, str],
+    facts: ProjectFacts,
+    config: AlertConfig,
+    by_hand: AbstractSet[str] = frozenset(),
 ) -> list[Alert]:
-    """`values` maps a technical datum id to its current text. Fixed order, nothing modified."""
+    """`values` maps a technical datum id to its current text; `by_hand` holds the ids whose
+    value a person typed in or edited, so a message never credits it to its origin. Fixed
+    order, nothing modified."""
     found = (
-        area_mismatch(values, config),
+        area_mismatch(values, config, by_hand),
         use_mismatch(values, facts, config),
         old_building(values, config),
         steep_slope(values, config),

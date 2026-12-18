@@ -1,4 +1,4 @@
-import { BarChart3, FolderKanban, Settings, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
+import { BarChart3, Bell, FolderKanban, Settings, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
 
 export type NavItem = {
   href: string;
@@ -10,6 +10,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/portfolio", label: "Cartera", icon: Wallet },
   { href: "/projects", label: "Proyectos", icon: FolderKanban },
   { href: "/to-promote", label: "Por promover", icon: TrendingUp },
+  { href: "/notices", label: "Avisos", icon: Bell },
   { href: "/weekly-report", label: "Reporte semanal", icon: BarChart3 },
   { href: "/settings", label: "Ajustes y equipo", icon: Settings },
 ];

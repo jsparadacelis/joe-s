@@ -80,6 +80,9 @@ class PromoteBrief:
         if not decision.allowed:
             return self._reject(context, project, NoAuthority(BRIEF_PHASE, list(decision.who)))
 
+        if (error := self._promotion.check_promotable(context, code)) is not None:
+            return self._reject(context, project, error)
+
         stored = self._briefs.get_brief(project.id)
         data = self._technical.load(project.id)
         query = self._technical.last_query(project.id)

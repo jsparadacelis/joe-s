@@ -8,6 +8,8 @@ import { validateCadastralReference } from "@/lib/cadastral-reference";
 
 export type DataGroupId = "plot" | "conditions" | "planning";
 export type DatumType = "text" | "number" | "list";
+/** Same ids as the server's `Source` (`backend/app/technical_data/domain/catalog.py`). */
+export type DatumSource = "catastro" | "inspire" | "open_meteo" | "calculated" | "cte" | "ncse" | "pvgis" | "manual";
 
 export interface DataGroup {
   id: DataGroupId;
@@ -20,6 +22,9 @@ export interface DatumDefinition {
   group: DataGroupId;
   label: string;
   type: DatumType;
+  /** Where the catalog says the datum comes from (server id). */
+  source: DatumSource;
+  /** Detailed Spanish name of that origin. */
   origin: string;
   unit?: string;
   options?: readonly string[];
@@ -65,32 +70,32 @@ const SLOPE_TYPES = [
 ] as const;
 
 export const DEFINITIONS: readonly DatumDefinition[] = [
-  { id: "address", group: "plot", label: "Dirección", type: "text", origin: "Catastro" },
-  { id: "municipality", group: "plot", label: "Municipio", type: "text", origin: "Catastro" },
-  { id: "propertyClass", group: "plot", label: "Clase", type: "list", origin: "Catastro", options: ["Urbano", "Rústico"] },
-  { id: "use", group: "plot", label: "Uso catastral", type: "list", origin: "Catastro", options: USES },
-  { id: "year", group: "plot", label: "Año de construcción", type: "number", origin: "Catastro" },
-  { id: "builtArea", group: "plot", label: "Superficie construida", type: "number", origin: "Catastro", unit: "m²" },
-  { id: "cadastralPlotArea", group: "plot", label: "Sup. de parcela (Catastro)", type: "number", origin: "Catastro", unit: "m²" },
-  { id: "polygonPlotArea", group: "plot", label: "Sup. de parcela (polígono)", type: "number", origin: "INSPIRE · calculado", unit: "m²" },
-  { id: "coords", group: "plot", label: "Coordenadas", type: "text", origin: "Catastro (CPMRC)" },
-  { id: "altitude", group: "plot", label: "Altitud", type: "number", origin: "Open-Meteo", unit: "m" },
-  { id: "slope", group: "plot", label: "Pendiente", type: "number", origin: "Calculado", unit: "%" },
-  { id: "slopeType", group: "plot", label: "Tipo de pendiente", type: "list", origin: "Calculado", options: SLOPE_TYPES },
-  { id: "climateZone", group: "conditions", label: "Zona climática", type: "list", origin: "CTE DB-HE · Anejo B", options: ZONES },
-  { id: "seismicAcceleration", group: "conditions", label: "Aceleración sísmica básica", type: "list", origin: "NCSE-02 · Anejo 1", options: ACCELERATIONS },
-  { id: "kCoefficient", group: "conditions", label: "Coeficiente K", type: "list", origin: "NCSE-02 · Anejo 1", options: ["1,0", "1,1", "1,2", "1,3"] },
-  { id: "windZone", group: "conditions", label: "Zona de viento", type: "list", origin: "CTE DB-SE-AE", options: ["A", "B", "C"] },
-  { id: "snowZone", group: "conditions", label: "Zona de clima invernal (nieve)", type: "list", origin: "CTE DB-SE-AE", options: ["1", "2", "3", "4", "5", "6", "7"] },
-  { id: "pvProduction", group: "conditions", label: "Producción fotovoltaica", type: "number", origin: "PVGIS", unit: "kWh/kWp·año" },
-  { id: "buildability", group: "planning", label: "Edificabilidad", type: "number", origin: "Manual", unit: "m²t/m²s" },
-  { id: "maxOccupancy", group: "planning", label: "Ocupación máxima", type: "number", origin: "Manual", unit: "%" },
-  { id: "maxHeight", group: "planning", label: "Altura máxima", type: "number", origin: "Manual", unit: "m" },
-  { id: "floors", group: "planning", label: "Número de plantas", type: "list", origin: "Manual", options: ["PB", "PB+1", "PB+2", "PB+3", "PB+4", "PB+5"] },
-  { id: "streetSetback", group: "planning", label: "Retranqueo a vial", type: "number", origin: "Manual", unit: "m" },
-  { id: "boundarySetback", group: "planning", label: "Retranqueo a lindes", type: "number", origin: "Manual", unit: "m" },
-  { id: "minPlot", group: "planning", label: "Parcela mínima", type: "number", origin: "Manual", unit: "m²" },
-  { id: "calcArea", group: "planning", label: "Superficie de cálculo", type: "list", origin: "Manual", options: ["Catastral", "Polígono", "Topográfico"] },
+  { id: "address", group: "plot", label: "Dirección", type: "text", source: "catastro", origin: "Catastro" },
+  { id: "municipality", group: "plot", label: "Municipio", type: "text", source: "catastro", origin: "Catastro" },
+  { id: "propertyClass", group: "plot", label: "Clase", type: "list", source: "catastro", origin: "Catastro", options: ["Urbano", "Rústico"] },
+  { id: "use", group: "plot", label: "Uso catastral", type: "list", source: "catastro", origin: "Catastro", options: USES },
+  { id: "year", group: "plot", label: "Año de construcción", type: "number", source: "catastro", origin: "Catastro" },
+  { id: "builtArea", group: "plot", label: "Superficie construida", type: "number", source: "catastro", origin: "Catastro", unit: "m²" },
+  { id: "cadastralPlotArea", group: "plot", label: "Sup. de parcela (Catastro)", type: "number", source: "catastro", origin: "Catastro", unit: "m²" },
+  { id: "polygonPlotArea", group: "plot", label: "Sup. de parcela (polígono)", type: "number", source: "inspire", origin: "INSPIRE · calculado", unit: "m²" },
+  { id: "coords", group: "plot", label: "Coordenadas", type: "text", source: "catastro", origin: "Catastro (CPMRC)" },
+  { id: "altitude", group: "plot", label: "Altitud", type: "number", source: "open_meteo", origin: "Open-Meteo", unit: "m" },
+  { id: "slope", group: "plot", label: "Pendiente", type: "number", source: "calculated", origin: "Calculado", unit: "%" },
+  { id: "slopeType", group: "plot", label: "Tipo de pendiente", type: "list", source: "calculated", origin: "Calculado", options: SLOPE_TYPES },
+  { id: "climateZone", group: "conditions", label: "Zona climática", type: "list", source: "cte", origin: "CTE DB-HE · Anejo B", options: ZONES },
+  { id: "seismicAcceleration", group: "conditions", label: "Aceleración sísmica básica", type: "list", source: "ncse", origin: "NCSE-02 · Anejo 1", options: ACCELERATIONS },
+  { id: "kCoefficient", group: "conditions", label: "Coeficiente K", type: "list", source: "ncse", origin: "NCSE-02 · Anejo 1", options: ["1,0", "1,1", "1,2", "1,3"] },
+  { id: "windZone", group: "conditions", label: "Zona de viento", type: "list", source: "cte", origin: "CTE DB-SE-AE", options: ["A", "B", "C"] },
+  { id: "snowZone", group: "conditions", label: "Zona de clima invernal (nieve)", type: "list", source: "cte", origin: "CTE DB-SE-AE", options: ["1", "2", "3", "4", "5", "6", "7"] },
+  { id: "pvProduction", group: "conditions", label: "Producción fotovoltaica", type: "number", source: "pvgis", origin: "PVGIS", unit: "kWh/kWp·año" },
+  { id: "buildability", group: "planning", label: "Edificabilidad", type: "number", source: "manual", origin: "Manual", unit: "m²t/m²s" },
+  { id: "maxOccupancy", group: "planning", label: "Ocupación máxima", type: "number", source: "manual", origin: "Manual", unit: "%" },
+  { id: "maxHeight", group: "planning", label: "Altura máxima", type: "number", source: "manual", origin: "Manual", unit: "m" },
+  { id: "floors", group: "planning", label: "Número de plantas", type: "list", source: "manual", origin: "Manual", options: ["PB", "PB+1", "PB+2", "PB+3", "PB+4", "PB+5"] },
+  { id: "streetSetback", group: "planning", label: "Retranqueo a vial", type: "number", source: "manual", origin: "Manual", unit: "m" },
+  { id: "boundarySetback", group: "planning", label: "Retranqueo a lindes", type: "number", source: "manual", origin: "Manual", unit: "m" },
+  { id: "minPlot", group: "planning", label: "Parcela mínima", type: "number", source: "manual", origin: "Manual", unit: "m²" },
+  { id: "calcArea", group: "planning", label: "Superficie de cálculo", type: "list", source: "manual", origin: "Manual", options: ["Catastral", "Polígono", "Topográfico"] },
 ];
 
 // ---- Pure functions ----
@@ -105,8 +110,99 @@ export function hasTechnicalData(sheet: TechnicalData): boolean {
   return sheet.queriedOn !== null || sheet.data.some((d) => d.value !== "" || d.verified);
 }
 
+/** Data with a value still to verify; an empty datum has nothing to verify (see `countEmpty`). */
 export function countPending(data: TechnicalDatum[]): number {
-  return data.filter((d) => !d.verified).length;
+  return data.filter((d) => d.value !== "" && !d.verified).length;
+}
+
+export function countEmpty(data: TechnicalDatum[]): number {
+  return data.filter((d) => d.value === "").length;
+}
+
+/** Spanish names of the server sources, for a datum whose source is not its catalog one. */
+const SOURCE_NAMES: Readonly<Record<string, string>> = {
+  catastro: "Catastro",
+  inspire: "INSPIRE",
+  open_meteo: "Open-Meteo",
+  calculated: "Calculado",
+  cte: "CTE",
+  ncse: "NCSE-02",
+  pvgis: "PVGIS",
+  manual: "Manual",
+};
+
+/**
+ * Origin shown for a datum: its real source when it differs from the catalog's (e.g. typed in by hand on a Catastro
+ * field); the detailed catalog origin when it matches or when the datum has no source (the fictitious samples).
+ */
+export function originLabel(definition: DatumDefinition, datum: TechnicalDatum): string {
+  if (!datum.source || datum.source === definition.source) return definition.origin;
+  return SOURCE_NAMES[datum.source] ?? datum.source;
+}
+
+/** The slope comes from a coarse elevation grid (Open-Meteo, ~90 m); its type is derived from it. */
+const ESTIMATED = new Set(["slope", "slopeType"]);
+
+/**
+ * True for a slope (or slope type) with a value taken as the automatic source gave it.
+ * A slope type is only an estimate while the current slope is too (`slope`): a type derived from
+ * a slope put in by hand is not an automatic estimate (RGB-28).
+ */
+export function isEstimate(definition: DatumDefinition, datum: TechnicalDatum, slope?: TechnicalDatum): boolean {
+  if (!ESTIMATED.has(definition.id) || datum.value === "" || isEdited(datum)) return false;
+  const cameFromSource = !datum.source || datum.source === definition.source;
+  if (!cameFromSource) return false;
+  if (definition.id === "slopeType") return slope !== undefined && isEstimate(SLOPE_DEFINITION, slope);
+  return true;
+}
+
+const SLOPE_DEFINITION = DEFINITIONS.find((d) => d.id === "slope")!;
+
+/**
+ * The catalog category of a slope in %, with the same cuts as the server
+ * (`backend/app/shared/domain/slope.py`): 3, 10 and 20 are lower limits and 35 % itself is still
+ * «Pronunciada». Null for a blank, negative or non-numeric value.
+ */
+export function slopeTypeFor(slope: string): string | null {
+  const normalized = slope.trim().replace(",", ".");
+  if (normalized === "") return null;
+  const pct = Number(normalized);
+  if (!Number.isFinite(pct) || pct < 0) return null;
+  if (pct < 3) return SLOPE_TYPES[0];
+  if (pct < 10) return SLOPE_TYPES[1];
+  if (pct < 20) return SLOPE_TYPES[2];
+  if (pct <= 35) return SLOPE_TYPES[3];
+  return SLOPE_TYPES[4];
+}
+
+/**
+ * The sheet's data with its slope type derived again from the current slope, as the server does
+ * after the slope changes. A slope type chosen by a person (edited, or manual with a value) is
+ * kept, and a blank slope derives nothing (RGB-28, fictitious samples).
+ */
+export function withDerivedSlopeType(data: TechnicalDatum[]): TechnicalDatum[] {
+  const slope = data.find((d) => d.id === "slope");
+  const slopeType = data.find((d) => d.id === "slopeType");
+  if (!slope || !slopeType || slope.value === "") return data;
+  const chosen = isEdited(slopeType) || (slopeType.source === "manual" && slopeType.value !== "");
+  if (chosen) return data;
+  const category = slopeTypeFor(slope.value);
+  if (category === null) return data;
+  const derived: TechnicalDatum = {
+    ...slopeType,
+    value: category,
+    original: category,
+    source: "calculated",
+    edited: false,
+    verified: slopeType.verified && slopeType.value === category,
+  };
+  return data.map((d) => (d.id === "slopeType" ? derived : d));
+}
+
+/** Ids of the data a query fills (not planning) that are still empty, in catalog order. */
+export function unfilledAfterQuery(data: TechnicalDatum[]): string[] {
+  const byId = new Map(data.map((d) => [d.id, d]));
+  return DEFINITIONS.filter((d) => d.source !== "manual" && byId.get(d.id)?.value === "").map((d) => d.id);
 }
 
 export function countEdited(data: TechnicalDatum[]): number {

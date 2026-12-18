@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { PortfolioTable } from "@/components/portfolio/PortfolioTable";
 import { ROWS, makeRow } from "../../helpers/portfolio-rows";
+import { formatWeeks } from "@/lib/timing";
 
 /** The <tr> that holds the project link whose name contains `code`. */
 function rowOf(code: string): HTMLElement {
@@ -235,6 +236,14 @@ describe("PortfolioTable phase weeks (RGB-23)", () => {
     expect(within(rowOf("PRY-EJ-901")).getByText("4 / 5 sem.")).toBeInTheDocument();
   });
 
+  it("writes the active weeks with a decimal comma, and no decimals when they are whole", () => {
+    const { unmount } = render(<PortfolioTable rows={[makeRow({ phaseWeeks: { active: 4.3, planned: 5 }, status: "amber" })]} />);
+    expect(within(rowOf("PRY-EJ-901")).getByText("4,3 / 5 sem.")).toBeInTheDocument();
+    unmount();
+    render(<PortfolioTable rows={[makeRow({ phaseWeeks: { active: 12.0, planned: 2 }, status: "red" })]} />);
+    expect(within(rowOf("PRY-EJ-901")).getByText("12 / 2 sem.")).toBeInTheDocument();
+  });
+
   it("the cell sits between «Fase» and «Semáforo»", () => {
     render(<PortfolioTable rows={[makeRow({ phase: 3, phaseWeeks: { active: 4, planned: 5 }, status: "amber" })]} />);
     const cells = within(rowOf("PRY-EJ-901")).getAllByRole("cell");
@@ -281,17 +290,39 @@ describe("PortfolioTable phase weeks (RGB-23)", () => {
     expect(classes.match(/\bbg-(ok|warn|bad|off)\b/g)).toEqual([token]);
   });
 
-  it("the colour comes from the consumption, not from the row status chip", () => {
-    // Inconsistent on purpose: the bar must follow consumptionTrafficLight(active, plan).
-    render(<PortfolioTable rows={[makeRow({ status: "green", phaseWeeks: { active: 9, planned: 8 } })]} />);
+  it("the colour is the traffic light the API calculated, not a local rule on the weeks", () => {
+    // RGB-11 (slice C): the front no longer decides. 9 of 8 weeks would be red with the old local
+    // rule; the API says green, so the bar is green.
+    render(<PortfolioTable rows={[makeRow({ status: "green", trafficLight: "green", phaseWeeks: { active: 9, planned: 8 } })]} />);
+    expect(fill(barOf("PRY-EJ-901"))).toHaveClass("bg-ok");
+    expect(fill(barOf("PRY-EJ-901"))).not.toHaveClass("bg-bad");
+  });
+
+  it("1.6 of 2 weeks (80 %) is green when the server's exact days say green", () => {
+    // 11 days of a 2-week plan: shown as 1.6 / 2 and 80 %, but 78.6 % exactly.
+    render(<PortfolioTable rows={[makeRow({ status: "green", trafficLight: "green", phaseWeeks: { active: 1.6, planned: 2 } })]} />);
+    const bar = barOf("PRY-EJ-901");
+    expect(bar).toHaveAttribute("aria-valuenow", "80");
+    expect(fill(bar)).toHaveClass("bg-ok");
+  });
+
+  it("the colour follows the API light even if it disagrees with the status chip", () => {
+    render(<PortfolioTable rows={[makeRow({ status: "green", trafficLight: "red", phaseWeeks: { active: 1, planned: 8 } })]} />);
     expect(fill(barOf("PRY-EJ-901"))).toHaveClass("bg-bad");
+  });
+
+  it("without a traffic light the bar is neutral, never coloured as progress", () => {
+    render(<PortfolioTable rows={[makeRow({ status: "unknown", trafficLight: null, phaseWeeks: { active: 4, planned: 5 } })]} />);
+    const classes = fill(barOf("PRY-EJ-901")).className;
+    expect(classes).toContain("bg-off");
+    expect(classes).not.toMatch(/\bbg-(ok|warn|bad)\b/);
   });
 
   it("the information is also text, not only colour: weeks text and percent in the name", () => {
     render(<PortfolioTable rows={ROWS.filter((r) => r.phaseWeeks)} />);
     for (const r of ROWS.filter((x) => x.phaseWeeks)) {
       const row = within(rowOf(r.code));
-      expect(row.getByText(`${r.phaseWeeks!.active} / ${r.phaseWeeks!.planned} sem.`)).toBeInTheDocument();
+      expect(row.getByText(`${formatWeeks(r.phaseWeeks!.active)} / ${r.phaseWeeks!.planned} sem.`)).toBeInTheDocument();
       expect(row.getByRole("progressbar").getAttribute("aria-valuetext")).toMatch(/^\d+ % del plan$/);
     }
   });
@@ -417,6 +448,118 @@ describe("PortfolioTable with API data (RGB-13)", () => {
             makeRow({ status: "unknown", phaseWeeks: null, nextMilestone: { name: "Kick-off", date: null } }),
           ]}
         />
+      </main>,
+    );
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("PortfolioTable row link accessible name (RGB-11 B3)", () => {
+  it("separates the code and the name with a space", () => {
+    render(<PortfolioTable rows={[makeRow({ code: "PRY-EJ-901", name: "Alpha house (ejemplo)" })]} />);
+    expect(screen.getByRole("link", { name: "PRY-EJ-901 Alpha house (ejemplo)" })).toHaveAttribute(
+      "href",
+      "/projects/PRY-EJ-901/phase/3",
+    );
+  });
+
+  // jsdom has no layout, so the accessible-name query alone cannot see the glue that a real browser makes
+  // when the two spans are flex items (blockified): the space has to exist in the DOM text itself.
+  it("the DOM text of the link has a real space between the code and the name (not only visual layout)", () => {
+    render(<PortfolioTable rows={[makeRow({ code: "PRY-EJ-901", name: "Alpha house (ejemplo)" })]} />);
+    expect(screen.getByRole("link", { name: /PRY-EJ-901/ }).textContent).toBe("PRY-EJ-901 Alpha house (ejemplo)");
+  });
+
+  it("every row link reads «code name»", () => {
+    render(<PortfolioTable rows={ROWS} />);
+    for (const row of ROWS) {
+      expect(screen.getByRole("link", { name: `${row.code} ${row.name}` })).toBeInTheDocument();
+    }
+  });
+
+  it("no accessibility violations", async () => {
+    const { container } = render(
+      <main>
+        <PortfolioTable rows={ROWS} asOf="2026-10-24" />
+      </main>,
+    );
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("PortfolioTable overdue milestone (RGB-11 B2)", () => {
+  const AS_OF = "2026-10-24";
+  const withDate = (date: string | null) =>
+    makeRow({ nextMilestone: date === null ? null : { name: "Design review", date } });
+
+  it("shows «Vencido hace N días» under the date of a past milestone, with the pause style", () => {
+    render(<PortfolioTable rows={[withDate("2026-10-21")]} asOf={AS_OF} />);
+    const text = screen.getByText("Vencido hace 3 días");
+    expect(text).toHaveClass("text-xs", "font-medium", "text-bad");
+    const cell = text.closest("td");
+    expect(cell).not.toBeNull();
+    expect(within(cell as HTMLElement).getByText("Design review")).toBeInTheDocument();
+    expect(within(cell as HTMLElement).getByText("21/10/2026")).toBeInTheDocument();
+  });
+
+  it("uses the singular for one day", () => {
+    render(<PortfolioTable rows={[withDate("2026-10-23")]} asOf={AS_OF} />);
+    expect(screen.getByText("Vencido hace 1 día")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["today", "2026-10-24"],
+    ["tomorrow", "2026-10-25"],
+    ["far in the future", "2027-03-01"],
+  ])("a milestone due %s shows no overdue text", (_label, date) => {
+    render(<PortfolioTable rows={[withDate(date)]} asOf={AS_OF} />);
+    expect(screen.queryByText(/Vencido hace/)).not.toBeInTheDocument();
+  });
+
+  it("a milestone without date or without milestone shows no overdue text", () => {
+    render(
+      <PortfolioTable
+        rows={[
+          makeRow({ code: "PRY-EJ-901", nextMilestone: { name: "Undated", date: null } }),
+          makeRow({ code: "PRY-EJ-902", nextMilestone: null }),
+        ]}
+        asOf={AS_OF}
+      />,
+    );
+    expect(screen.queryByText(/Vencido hace/)).not.toBeInTheDocument();
+    expect(screen.getByText("Sin fecha")).toBeInTheDocument();
+    expect(screen.getByText("Sin hito próximo")).toBeInTheDocument();
+  });
+
+  it("without the reference date nothing is marked as overdue (never the browser clock)", () => {
+    render(<PortfolioTable rows={[withDate("2020-01-01")]} />);
+    expect(screen.queryByText(/Vencido hace/)).not.toBeInTheDocument();
+  });
+
+  it("the paused-row text stays feminine and independent («Vencida»)", () => {
+    render(<PortfolioTable rows={[withDate("2026-10-21")]} asOf={AS_OF} />);
+    expect(screen.queryByText(/Vencida hace/)).not.toBeInTheDocument();
+  });
+
+  it("only the overdue rows get the text", () => {
+    render(
+      <PortfolioTable
+        rows={[
+          makeRow({ code: "PRY-EJ-931", nextMilestone: { name: "Late", date: "2026-10-01" } }),
+          makeRow({ code: "PRY-EJ-932", nextMilestone: { name: "Soon", date: "2026-11-01" } }),
+        ]}
+        asOf={AS_OF}
+      />,
+    );
+    expect(screen.getAllByText(/Vencido hace/)).toHaveLength(1);
+    expect(within(rowOf("PRY-EJ-931")).getByText("Vencido hace 23 días")).toBeInTheDocument();
+    expect(within(rowOf("PRY-EJ-932")).queryByText(/Vencido hace/)).not.toBeInTheDocument();
+  });
+
+  it("no accessibility violations with an overdue milestone", async () => {
+    const { container } = render(
+      <main>
+        <PortfolioTable rows={[withDate("2026-10-01")]} asOf={AS_OF} />
       </main>,
     );
     expect(await axe(container)).toHaveNoViolations();
