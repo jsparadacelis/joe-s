@@ -286,3 +286,23 @@ No he podido verificar nada contra producción (no se ha tocado, por indicación
 ### Resultados (Juez, con sus arreglos)
 
 `lint` 0 errores (2 avisos previos en `__tests__/lib/auth.test.ts`, no tocado); `typecheck` limpio; `test` 148 suites, 3327 pruebas en verde (las 3325 del Tester + 2 del Juez); `build` correcto.
+
+## Puesta al día del PR #88 (2026-12-18)
+
+Se fusionó `origin/main` (`04547fd`) en la rama `rgb-11/pr-88` **sin rebase** y se resolvieron los 14 conflictos. Lo que `main` ya resolvía (cartera con `unknown`, descartados con la regla de fase 0, semáforo calculado por `phase_clock`, hito con fecha, una sola consulta y siembra con planes/promociones) se quedó como está en `main`.
+
+### Qué se conservó del PR y qué se quitó
+
+- **Cartera:** se conserva el soporte de `daysSinceUpdate: null` → «Sin fecha» en el front, sin marcar la fila como desactualizada (`isStale`), con tests de `fetchPortfolio`, `summarizePortfolio` y `PortfolioTable`. La cartera excluye la **fase 7** del listado (`p.current_phase < LAST_PHASE` en `list_projects`); `find(code)` sigue abriendo un proyecto cerrado. Test de infraestructura corregido en rojo → verde.
+- **OpenAPI:** se mantiene oculto en producción (`/docs`, `/redoc` y `/openapi.json` dan 404; disponen fuera de producción) con `test_openapi_environment.py`.
+- **E2E real:** `frontend/e2e/portfolio.spec.ts` carga `/portfolio` contra la API local y PostgreSQL con la semilla de demo, comprobando la fila de fase 1 y la oportunidad con «Sin plan hasta promover». El job `e2e` de CI es independiente (`front` ya no tiene `needs: e2e`); `test:staging` y `test:e2e` separan sus specs y el `playwright.config.ts` cubre ambos entornos.
+- **Limpieza:** fuera `frontend/vercel.json`, `docs/loop-equipo.md`, `docs/plans/RGB-69/plan.md` y la captura obsoleta del PR; `AGENTS.md` queda en una línea que remite a `CLAUDE.md`. Se descartó el rango duplicado de `opentelemetry-api` que añadía el PR y se conserva el pin de `main` (`opentelemetry-api<1.46`). `docs/estado.md` parte de `main` con una única línea sobre este PR. `package-lock.json` se regeneró con `npm install --package-lock-only` y coincide con `main` (la dependencia de Playwright ya estaba).
+- **Bloqueantes de la revisión:** la siembra de demo de `main` ya crea planes, promociones y fechas ficticias y el test de semáforo calculado pasa sin tocarla; `list_projects` sigue siendo una sola consulta (el filtro de fase 7 se añade a la misma SQL) y `test_request_round_trips_postgres.py` pasa sin cambios.
+- **Caso de 0 semanas planificadas:** back y front ya devuelven `green` (sin plan no hay desvío) y ambos leen los mismos casos compartidos en `backend/tests/timing/domain/traffic_light_cases.json`, que incluyen plan 0 con 0 y 3 activas y plan negativo; la paridad pasa en los dos lados sin cambios.
+
+### Verificación
+
+- `ruff check backend` y `ruff format --check backend`: limpios.
+- `pytest backend -q -x --deselect backend/tests/external_data/infrastructure/test_postgres_plot_cache.py::test_row_level_security_is_forced_on_the_table`: **5608 passed** (24:45), con PostgreSQL real; solo se omitió el test de RLS de caché que falla en local por esquema huérfano.
+- Front: `npx jest --runInBand` **171 suites, 3948 tests passed**; `npx tsc --noEmit` limpio; `eslint .` 0 errores (2 avisos previos en `auth.test.ts`); `npx next build --webpack` correcto.
+- Commits locales `5100021` (fusión con `main`) y `83971e8` (fase 7 fuera), más el de esta documentación. Sin push ni PR abierto.
