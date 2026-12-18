@@ -40,6 +40,7 @@ from backend.app.shared.config import (
     STAGING_ENV,
     Settings,
     assert_dev_mode_is_safe,
+    openapi_enabled,
 )
 from backend.app.shared.db import close_pools, open_pool
 
@@ -72,13 +73,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         close_pools()
 
-    openapi_enabled = settings.environment.strip().lower() != "production"
+    docs_enabled = openapi_enabled(settings)
     app = FastAPI(
         title="RGB Proyectos",
         lifespan=lifespan,
-        docs_url="/docs" if openapi_enabled else None,
-        redoc_url="/redoc" if openapi_enabled else None,
-        openapi_url="/openapi.json" if openapi_enabled else None,
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
     )
     app.add_middleware(
         CORSMiddleware,

@@ -85,3 +85,22 @@ def assert_dev_mode_is_safe(settings: Settings, *, cloud_run: bool | None = None
         cloud_run = bool(os.environ.get("K_SERVICE", "").strip())
     if cloud_run and rgb_env not in SAFE_DEV_CLOUD_ENVIRONMENTS:
         raise UnsafeDevMode("AUTH_MODE=dev en Cloud Run exige RGB_ENV=staging o RGB_ENV=local.")
+
+
+def openapi_enabled(settings: Settings, *, cloud_run: bool | None = None) -> bool:
+    """Whether `/docs`, `/redoc` and `/openapi.json` are served.
+
+    Never when `RGB_ENV` or `ENVIRONMENT` says production. Outside Cloud Run (no `K_SERVICE`)
+    they stay available for local work; on Cloud Run they are only served when the service is
+    explicitly marked as staging or local, so the production service cannot expose them by
+    accident (it does not define `ENVIRONMENT`).
+    """
+    rgb_env = settings.rgb_env.strip().lower()
+    environment = settings.environment.strip().lower()
+    if rgb_env in PRODUCTION_ENVIRONMENTS or environment in PRODUCTION_ENVIRONMENTS:
+        return False
+    if cloud_run is None:
+        cloud_run = bool(os.environ.get("K_SERVICE", "").strip())
+    if cloud_run:
+        return rgb_env in SAFE_DEV_CLOUD_ENVIRONMENTS
+    return True
