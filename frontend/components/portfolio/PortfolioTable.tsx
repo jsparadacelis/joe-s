@@ -22,8 +22,7 @@ const STATUS_TONE: Record<PortfolioStatus, StatusTone> = {
   unknown: "neutral",
 };
 
-function daysText(days: number | null): string {
-  if (days === null) return "Sin fecha";
+function daysText(days: number): string {
   if (days === 0) return "Hoy";
   return days === 1 ? "1 día" : `${days} días`;
 }

@@ -6,7 +6,6 @@ from dataclasses import replace
 
 import psycopg
 
-from backend.app.lifecycle.domain.phases import LAST_PHASE
 from backend.app.lifecycle.infrastructure.pursued import discard_reason, pursued_project
 from backend.app.portfolio.domain.project import ProjectRecord
 from backend.app.timing.infrastructure.phase_clock import (
@@ -47,10 +46,9 @@ class PostgresProjects:
         self._conn = conn
 
     def list_projects(self) -> list[ProjectRecord]:
-        """Every open project the study still pursues (phases 0 to 6)."""
+        """Every project the study still pursues (phases 0 to 7)."""
         rows = self._conn.execute(
-            f"{_SELECT} WHERE {pursued_project('p')} AND p.current_phase < {LAST_PHASE} "
-            "ORDER BY p.code"
+            f"{_SELECT} WHERE {pursued_project('p')} ORDER BY p.code"
         ).fetchall()
         return [_record(row) for row in rows]
 

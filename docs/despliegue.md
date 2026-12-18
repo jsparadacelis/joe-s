@@ -392,3 +392,10 @@ No se borra nada: la pantalla `/login/mfa` y los factores TOTP de Supabase sigue
 - **Front:** PR #135 mergeado (`e83fa35`), Vercel en producción. Verificado con sesión: la pestaña «Entregables» de PRY-2026-003 carga la lista real (vacía) y el formulario; no se creó nada.
 - **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00020-r8k=100` y revertir el PR #135 en el front (si no, la pestaña daría 404). La migración 023 solo añade tablas: se puede dejar.
 - **Siguiente despliegue de la API:** aplicar antes 024 y 025, porque la punta de `main` las necesita.
+
+### Despliegue del 2026-12-17 (RGB-38: registro de cambios; RGB-39: riesgos, incidencias y decisiones)
+
+- **Base de datos:** migraciones `024_change_requests.sql` y `025_risks_issues_decisions.sql` aplicadas en Supabase. `change_requests`, `risks` y `decisions` tienen RLS forzada con una política cada una; `rgb_app` sin DELETE en las tres y sin UPDATE en `decisions`, que además tiene el trigger `reject_alteration`.
+- **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1` desde `main` (`040d433`). Revisión `rgb-api-00022-h49`, con el tráfico movido con `update-traffic --to-revisions rgb-api-00022-h49=100`. `/api/health` 200; `/change-requests`, `/risks`, `/decisions`, `/deliverables` y `/portfolio` 401 sin sesión.
+- **Front:** PR #140 (pestaña «Cambios») y PR #139 (pestaña «Riesgos», tras fusionar `main`; orden Entregables, Cambios, Riesgos) mergeados; Vercel en producción (`04547fd`). Verificado con sesión en PRY-2026-003: las dos pestañas cargan listas vacías, formularios y las alertas de la ficha. No se creó nada.
+- **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00021-fjn=100` y revertir los PR #139 y #140. Las migraciones solo añaden tablas: se pueden dejar.

@@ -28,8 +28,7 @@ export interface PortfolioRow {
   ownerId: string | null;
   owner: string;
   blocker: string | null;
-  /** Calendar days since the sheet was edited; `null` when the API has no recorded sheet date. */
-  daysSinceUpdate: number | null;
+  daysSinceUpdate: number;
   /**
    * RGB-8: the project meets the activation criteria (started phase, responsible, next milestone
    * and traffic light). It is the rule behind «Proyectos activos», not `status !== "no-plan"`.
@@ -92,7 +91,7 @@ export const STATUS_LABEL: Record<PortfolioStatus, string> = {
 };
 
 export function isStale(row: PortfolioRow): boolean {
-  return row.daysSinceUpdate !== null && row.daysSinceUpdate > STALE_AFTER_DAYS;
+  return row.daysSinceUpdate > STALE_AFTER_DAYS;
 }
 
 /** Days from `from` to `to` (ISO dates), computed in UTC so time zones and DST do not matter. */
@@ -165,7 +164,7 @@ interface ApiPortfolioProject {
   owner_id: string | null;
   owner_name: string | null;
   blocker: string | null;
-  days_since_update: number | null;
+  days_since_update: number;
   phase_weeks: { active: number; planned: number } | null;
   /** RGB-8: whether the project meets the activation criteria. Absent in an older back. */
   active?: boolean;

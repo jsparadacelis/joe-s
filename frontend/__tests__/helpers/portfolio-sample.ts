@@ -125,7 +125,7 @@ export interface ApiPortfolioProject {
   owner_id: string | null;
   owner_name: string | null;
   blocker: string | null;
-  days_since_update: number | null;
+  days_since_update: number;
   phase_weeks: { active: number; planned: number } | null;
   /** RGB-8: whether the project meets the activation criteria. */
   active: boolean;

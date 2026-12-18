@@ -230,15 +230,11 @@ def test_a_scoring_that_recommends_not_pursuing_does_not_leave_the_project_out(u
     assert _codes(url) == ["PRY-2026-001", "PRY-2026-002"]
 
 
-def test_closing_projects_are_left_out_of_the_portfolio_but_can_still_be_opened(url):
+def test_closing_projects_stay_in_the_portfolio(url):
     with psycopg.connect(url, autocommit=True) as admin:
         _add_project(admin, "PRY-2026-007", 7)
 
-    with study_transaction(url, a_context(STUDY_A)) as conn:
-        found = PostgresProjects(conn).find("PRY-2026-007")
-
-    assert "PRY-2026-007" not in _codes(url)
-    assert found is not None and found.current_phase == 7
+    assert "PRY-2026-007" in _codes(url)
 
 
 def test_another_study_decision_does_not_hide_a_project(url):
