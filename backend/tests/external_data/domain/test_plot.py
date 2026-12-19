@@ -59,14 +59,19 @@ def clockwise(ring):
 # --- validation -------------------------------------------------------------------------------
 
 
-def test_a_ring_needs_at_least_four_positions():
+@pytest.mark.parametrize(
+    "ring",
+    [
+        pytest.param(OUTER[:2] + OUTER[-1:], id="fewer than four positions"),
+        pytest.param(OUTER[:-1] + ((-3.7, 40.4),), id="not closed"),
+        pytest.param(
+            ((-3.7, 40.4), (-3.6, 40.4), (-3.5, 40.4), (-3.7, 40.4)), id="degenerate without area"
+        ),
+    ],
+)
+def test_a_ring_must_have_four_closed_positions_enclosing_an_area(ring):
     with pytest.raises(InvalidPlotGeometry):
-        PlotPolygon(OUTER[:2] + OUTER[-1:])
-
-
-def test_a_ring_must_be_closed():
-    with pytest.raises(InvalidPlotGeometry):
-        PlotPolygon(OUTER[:-1] + ((-3.7, 40.4),))
+        PlotPolygon(ring)
 
 
 @pytest.mark.parametrize(
@@ -83,13 +88,6 @@ def test_positions_must_be_finite_and_inside_the_globe(bad):
 def test_a_plot_geometry_needs_at_least_one_polygon():
     with pytest.raises(InvalidPlotGeometry):
         PlotGeometry(())
-
-
-def test_a_degenerate_ring_without_area_is_rejected():
-    flat = ((-3.7, 40.4), (-3.6, 40.4), (-3.5, 40.4), (-3.7, 40.4))
-
-    with pytest.raises(InvalidPlotGeometry):
-        PlotPolygon(flat)
 
 
 def test_a_plot_reference_has_fourteen_characters():
@@ -152,50 +150,36 @@ def _signed_area(ring):
 # --- measurements -----------------------------------------------------------------------------
 
 
-def test_the_area_of_a_100_m_square_is_ten_thousand_square_metres():
-    assert a_plot().computed_area_m2 == pytest.approx(10000.0, abs=0.1)
+def test_a_100_m_square_measures_its_area_boundary_and_centroid():
+    plot = a_plot()
+
+    assert plot.computed_area_m2 == pytest.approx(10000.0, abs=0.1)
+    assert plot.boundary_lengths_m == pytest.approx([100.0] * 4, abs=0.01)
+    lon, lat = plot.centroid
+    assert lon == pytest.approx(-3.706614545215196, abs=1e-7)
+    assert lat == pytest.approx(40.41491451913097, abs=1e-7)
 
 
-def test_a_hole_is_subtracted_from_the_area():
+def test_a_hole_is_subtracted_from_the_area_and_its_segments_follow_the_exterior():
     plot = a_plot(PlotGeometry((PlotPolygon(OUTER, (HOLE,)),)))
 
     assert plot.computed_area_m2 == pytest.approx(9600.0, abs=0.1)
+    assert plot.boundary_lengths_m == pytest.approx([100.0] * 4 + [20.0] * 4, abs=0.01)
 
 
-def test_the_areas_of_several_polygons_add_up():
+def test_several_polygons_add_up_their_areas_and_weight_the_centroid_by_area():
     plot = a_plot(PlotGeometry((PlotPolygon(OUTER), PlotPolygon(SECOND))))
 
     assert plot.computed_area_m2 == pytest.approx(12500.0, abs=0.1)
+    lon, lat = plot.centroid
+    assert lon == pytest.approx(-3.7059658509171047, abs=1e-7)
+    assert lat == pytest.approx(40.4148734366865, abs=1e-7)
 
 
 def test_the_area_does_not_depend_on_the_ring_direction():
     assert a_plot(PlotGeometry((PlotPolygon(clockwise(OUTER)),))).computed_area_m2 == pytest.approx(
         10000.0, abs=0.1
     )
-
-
-def test_boundary_lengths_are_metres_per_segment():
-    assert a_plot().boundary_lengths_m == pytest.approx([100.0] * 4, abs=0.01)
-
-
-def test_boundary_lengths_include_the_segments_of_holes_after_the_exterior():
-    plot = a_plot(PlotGeometry((PlotPolygon(OUTER, (HOLE,)),)))
-
-    assert plot.boundary_lengths_m == pytest.approx([100.0] * 4 + [20.0] * 4, abs=0.01)
-
-
-def test_the_centroid_is_lon_lat_of_the_square_centre():
-    lon, lat = a_plot().centroid
-
-    assert lon == pytest.approx(-3.706614545215196, abs=1e-7)
-    assert lat == pytest.approx(40.41491451913097, abs=1e-7)
-
-
-def test_the_centroid_of_several_polygons_is_weighted_by_area():
-    lon, lat = a_plot(PlotGeometry((PlotPolygon(OUTER), PlotPolygon(SECOND)))).centroid
-
-    assert lon == pytest.approx(-3.7059658509171047, abs=1e-7)
-    assert lat == pytest.approx(40.4148734366865, abs=1e-7)
 
 
 def test_a_geometry_in_another_zone_is_measured_in_its_own_zone():
