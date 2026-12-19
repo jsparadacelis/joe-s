@@ -149,16 +149,12 @@ def test_promotes_with_the_confirmed_plan_and_returns_the_transition(use_case, p
     assert result.plan == ProposedPlan(ProjectType.INDUSTRIAL, Scale.MEDIUM, tuple(WEEKS))
 
 
-def test_the_project_type_comes_from_the_opportunity_not_from_the_caller(use_case, plans):
+def test_stores_the_baseline_plan_of_the_opportunity_type_as_confirmed_by_the_user(use_case, plans):
     use_case.execute(a_context(), CODE, "large", WEEKS)
 
+    # The project type comes from the opportunity, not from the caller.
     plans.get_project.assert_called_once_with(CODE)
     assert plans.add.call_args.args[0].project_type is ProjectType.INDUSTRIAL
-
-
-def test_stores_the_baseline_plan_as_confirmed_by_the_user(use_case, plans):
-    use_case.execute(a_context(), CODE, "large", WEEKS)
-
     plans.add.assert_called_once_with(
         NewProjectPlan(
             study_id="demo-study",
@@ -171,11 +167,12 @@ def test_stores_the_baseline_plan_as_confirmed_by_the_user(use_case, plans):
     )
 
 
-def test_leaves_the_scoring_and_the_plan_in_the_exit_deliverable_of_phase_0(
+def test_leaves_scoring_and_plan_in_the_phase_0_exit_deliverable_without_writing_a_scoring(
     use_case, plans, scorings
 ):
     use_case.execute(a_context(), CODE, "medium", WEEKS)
 
+    scorings.add.assert_not_called()
     scorings.latest.assert_called_once_with("project-1")
     plans.save_exit_content.assert_called_once()
     project_id, content = plans.save_exit_content.call_args.args
@@ -227,12 +224,6 @@ def test_the_scoring_does_not_block_the_decision(use_case, promotion, scorings):
 
     assert result.transition.ok is True
     promotion.promote.assert_called_once()
-
-
-def test_never_writes_a_scoring(use_case, scorings):
-    use_case.execute(a_context(), CODE, "medium", WEEKS)
-
-    scorings.add.assert_not_called()
 
 
 def test_audits_the_confirmed_plan(use_case, audit_log):
