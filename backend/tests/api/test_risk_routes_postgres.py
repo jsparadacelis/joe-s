@@ -1,6 +1,8 @@
-"""RGB-39 against real Postgres: risks, issues, proposals from alerts and decisions over HTTP,
-with permissions by role (AUTH_MODE=dev: the functions in the project come from the studio
-role), RLS and the audit trail of every change and rejection.
+"""RGB-39 against real Postgres: a risk that becomes a linked issue and a chain of decisions
+over HTTP with their audit trail, the owner from another study and RLS between studies.
+
+Issues, proposals from alerts, permissions by role and validation errors over the in-memory
+repositories live in `test_risk_routes_fakes.py`.
 """
 
 import psycopg
@@ -21,14 +23,6 @@ DECISIONS = f"/api/projects/{CODE}/decisions"
 USER = "demo-user"
 DESCRIPTION = "Retraso en la licencia municipal (sample)"
 SUMMARY = "El cliente elige fachada ventilada (sample)"
-EDITORS = [
-    "Socio",
-    "Director",
-    "Director de proyecto",
-    "Líder técnico",
-    "Arquitecto",
-    "Colaborador de obra",
-]
 
 
 @pytest.fixture
@@ -72,18 +66,6 @@ def foreign_owner(url):
         (STUDY_B,),
     )
     return member_id
-
-
-@pytest.fixture
-def old_building(url):
-    """Saved technical data that raise the `pre_1980_building` alert."""
-    rows(
-        url,
-        "INSERT INTO technical_data (study_id, project_id, field_id, value, source) "
-        "SELECT study_id, id, 'year', '1960', 'manual' FROM projects WHERE code = %s "
-        "RETURNING field_id",
-        (CODE,),
-    )
 
 
 @pytest.fixture
@@ -180,12 +162,6 @@ class TestRisks:
         assert rows(url, "SELECT DISTINCT user_id FROM audit_events") == [(USER,)]
         assert rows(url, "SELECT version FROM audit_events WHERE action = 'occur'") == [(3,)]
 
-    def test_an_issue_is_recorded_directly(self, url, client_for, owner):
-        response = client_for(url).post(RISKS, json=a_risk(owner, kind="issue"))
-
-        assert response.status_code == 201
-        assert response.json()["permissions"]["actions"] == ["close"]
-
     def test_the_owner_must_belong_to_the_study(self, url, client_for, foreign_owner):
         response = client_for(url).post(RISKS, json=a_risk(foreign_owner))
 
@@ -194,145 +170,6 @@ class TestRisks:
         assert response.json()["detail"]["field"] == "owner_id"
         assert rows(url, "SELECT count(*) FROM risks") == [(0,)]
         assert audit_trail(url, "risk") == [("create", "rejected")]
-
-    def test_an_invalid_transition_is_409_and_audited(self, url, client_for, owner):
-        client = client_for(url)
-        risk = client.post(RISKS, json=a_risk(owner)).json()
-
-        response = transition(client, risk["id"], "accept")
-
-        assert response.status_code == 409
-        assert response.json()["detail"]["code"] == "invalid_transition"
-        assert audit_trail(url, "risk") == [("create", "ok"), ("accept", "rejected")]
-
-    def test_unknown_risk_is_404(self, url, client_for):
-        response = client_for(url).patch(
-            f"{RISKS}/00000000-0000-0000-0000-000000000000", json={"impact": "low"}
-        )
-
-        assert response.status_code == 404
-        assert response.json()["detail"]["code"] == "risk_not_found"
-
-
-class TestProposalsFromAlerts:
-    def test_a_person_accepts_a_proposed_risk_after_giving_it_an_owner(
-        self, url, client_for, owner, old_building
-    ):
-        editor = client_for(url)
-
-        proposed = editor.post(f"{RISKS}/from-alert", json={"alert_code": "pre_1980_building"})
-        assert proposed.status_code == 201
-        risk = proposed.json()
-        assert (risk["status"], risk["origin_alert"], risk["owner_id"]) == (
-            "proposed",
-            "pre_1980_building",
-            None,
-        )
-        assert risk["permissions"]["actions"] == ["accept", "dismiss"]
-
-        again = editor.post(f"{RISKS}/from-alert", json={"alert_code": "pre_1980_building"})
-        assert again.status_code == 409
-        assert again.json()["detail"]["code"] == "alert_already_proposed"
-
-        without_owner = transition(editor, risk["id"], "accept")
-        assert without_owner.status_code == 422
-        assert without_owner.json()["detail"]["field"] == "owner_id"
-
-        assert editor.patch(f"{RISKS}/{risk['id']}", json={"owner_id": owner}).status_code == 200
-        accepted = transition(editor, risk["id"], "accept")
-        assert accepted.status_code == 200
-        assert accepted.json()["status"] == "open"
-
-        assert audit_trail(url, "risk") == [
-            ("propose", "ok"),
-            ("propose", "rejected"),
-            ("accept", "rejected"),
-            ("update", "ok"),
-            ("accept", "ok"),
-        ]
-
-    def test_a_dismissal_needs_a_reason_and_the_alert_can_be_proposed_again(
-        self, url, client_for, old_building
-    ):
-        editor = client_for(url)
-        risk = editor.post(f"{RISKS}/from-alert", json={"alert_code": "pre_1980_building"}).json()
-
-        without_reason = transition(editor, risk["id"], "dismiss")
-        assert without_reason.status_code == 422
-        assert without_reason.json()["detail"]["field"] == "reason"
-
-        dismissed = transition(editor, risk["id"], "dismiss", "Ya rehabilitado (sample)")
-        assert dismissed.status_code == 200
-        assert (dismissed.json()["status"], dismissed.json()["dismissal_reason"]) == (
-            "dismissed",
-            "Ya rehabilitado (sample)",
-        )
-
-        again = editor.post(f"{RISKS}/from-alert", json={"alert_code": "pre_1980_building"})
-        assert again.status_code == 201
-
-    def test_an_alert_that_is_not_active_is_422(self, url, client_for):
-        response = client_for(url).post(f"{RISKS}/from-alert", json={"alert_code": "steep_slope"})
-
-        assert response.status_code == 422
-        assert response.json()["detail"]["code"] == "unknown_alert"
-        assert rows(url, "SELECT count(*) FROM risks") == [(0,)]
-        assert audit_trail(url, "risk") == [("propose", "rejected")]
-
-    def test_proposing_never_opens_the_risk(self, url, client_for, old_building):
-        client_for(url).post(f"{RISKS}/from-alert", json={"alert_code": "pre_1980_building"})
-
-        assert rows(url, "SELECT status FROM risks") == [("proposed",)]
-
-
-class TestPermissions:
-    @pytest.mark.parametrize("role", ["partner", "director", "project_director", "architect"])
-    def test_the_team_writes(self, url, client_for, owner, role):
-        assert client_for(url, role=role).post(RISKS, json=a_risk(owner)).status_code == 201
-
-    def test_without_edition_nothing_is_written_and_it_is_audited(
-        self, url, client_for, owner, old_building
-    ):
-        editor = client_for(url)
-        proposed = editor.post(
-            f"{RISKS}/from-alert", json={"alert_code": "pre_1980_building"}
-        ).json()
-        editor.patch(f"{RISKS}/{proposed['id']}", json={"owner_id": owner})
-        reader = client_for(url, role="administration")
-
-        responses = [
-            reader.post(RISKS, json=a_risk(owner)),
-            reader.post(f"{RISKS}/from-alert", json={"alert_code": "pre_1980_building"}),
-            reader.patch(f"{RISKS}/{proposed['id']}", json={"impact": "low"}),
-            transition(reader, proposed["id"], "accept"),
-            transition(reader, proposed["id"], "dismiss", "No (sample)"),
-            reader.post(
-                DECISIONS,
-                json={"summary": SUMMARY, "decided_by": "Cliente", "decided_on": "2026-12-01"},
-            ),
-        ]
-
-        assert [r.status_code for r in responses] == [403] * 6
-        assert all(r.json()["detail"]["code"] == "forbidden" for r in responses)
-        assert responses[0].json()["detail"]["allowed"] == EDITORS
-        assert rows(url, "SELECT status FROM risks") == [("proposed",)]
-        assert rows(url, "SELECT count(*) FROM decisions") == [(0,)]
-        assert audit_trail(url, "risk")[-5:] == [
-            ("create", "rejected"),
-            ("propose", "rejected"),
-            ("update", "rejected"),
-            ("accept", "rejected"),
-            ("dismiss", "rejected"),
-        ]
-        assert audit_trail(url, "decision") == [("create", "rejected")]
-
-    def test_the_rest_only_reads(self, url, client_for, owner):
-        client_for(url).post(RISKS, json=a_risk(owner))
-
-        response = client_for(url, role="administration").get(RISKS)
-
-        assert response.status_code == 200
-        assert response.json()[0]["permissions"] == {"can_edit": False, "actions": []}
 
 
 class TestDecisions:
@@ -370,29 +207,6 @@ class TestDecisions:
             ("supersede", "ok"),
             ("supersede", "rejected"),
         ]
-
-    def test_a_decision_cannot_be_edited_nor_deleted(self, url, client_for):
-        editor = client_for(url)
-        decision = editor.post(
-            DECISIONS,
-            json={"summary": SUMMARY, "decided_by": "Cliente", "decided_on": "2026-12-01"},
-        ).json()
-
-        assert editor.patch(f"{DECISIONS}/{decision['id']}", json={"summary": "x"}).status_code in (
-            404,
-            405,
-        )
-        assert editor.delete(f"{DECISIONS}/{decision['id']}").status_code in (404, 405)
-        assert rows(url, "SELECT summary FROM decisions") == [(SUMMARY,)]
-
-    def test_an_invalid_decision_is_422_and_audited(self, url, client_for):
-        response = client_for(url).post(
-            DECISIONS, json={"summary": " ", "decided_by": "Cliente", "decided_on": "2026-12-01"}
-        )
-
-        assert response.status_code == 422
-        assert response.json()["detail"]["field"] == "summary"
-        assert audit_trail(url, "decision") == [("create", "rejected")]
 
 
 class TestIsolation:
