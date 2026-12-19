@@ -7,6 +7,7 @@ run the same scenarios against these fakes and the Postgres adapters.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from copy import deepcopy
@@ -99,6 +100,10 @@ class FakeDatabase:
         self.deliverables: dict[str, Any] = {}
         self.deliverable_versions: dict[str, list[Any]] = {}
         self.change_requests: dict[str, Any] = {}
+        # Risks context (`fake_risks`) and the study members: id -> (study_id, status).
+        self.risks: dict[str, Any] = {}
+        self.decisions: dict[str, Any] = {}
+        self.study_members: dict[str, tuple[str, str]] = {}
         self._next_project = 1
 
     def add_study(self, study_id: str, name: str = "Study (sample)") -> None:
@@ -137,6 +142,11 @@ class FakeDatabase:
         )
         self.projects[project_id] = row
         return row
+
+    def add_member(self, study_id: str, status: str = "active") -> str:
+        member_id = str(uuid.uuid4())
+        self.study_members[member_id] = (study_id, status)
+        return member_id
 
     def project_by_code(self, study_id: str, code: str) -> ProjectRow | None:
         return next(

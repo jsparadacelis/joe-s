@@ -39,6 +39,13 @@ from backend.app.opportunity.application.start_project import ProjectPlanReader,
 from backend.app.preliminary.application.get_package import GetPackage
 from backend.app.preliminary.application.promote_package import PromotePackage
 from backend.app.preliminary.application.update_package import UpdatePackage
+from backend.app.risks.application.create_risk import CreateRisk
+from backend.app.risks.application.edit_risk import EditRisk
+from backend.app.risks.application.list_decisions import ListDecisions
+from backend.app.risks.application.list_risks import ListRisks
+from backend.app.risks.application.propose_risk_from_alert import ProposeRiskFromAlert
+from backend.app.risks.application.record_decision import RecordDecision
+from backend.app.risks.application.transition_risk import TransitionRisk
 from backend.app.shared.config import Settings
 from backend.app.study.domain.context import RequestContext
 from backend.tests.support.fake_documents import (
@@ -51,6 +58,11 @@ from backend.tests.support.fake_opportunity import (
     FakeProjectPlans,
     FakeScorings,
     FakeScoringSettings,
+)
+from backend.tests.support.fake_risks import (
+    FakeDecisions,
+    FakeRisks,
+    FakeTechnicalDataAlerts,
 )
 from backend.tests.support.in_memory import (
     FakeAuditLog,
@@ -198,6 +210,19 @@ class _FakeComposer:
             deps.transition_change_request_unit_of_work,
             lambda p: TransitionChangeRequest(p.change_requests, p.roles, p.audit),
         )
+        wire(deps.list_risks_unit_of_work, lambda p: ListRisks(p.risks, p.roles))
+        wire(deps.create_risk_unit_of_work, lambda p: CreateRisk(p.risks, p.roles, p.audit))
+        wire(
+            deps.propose_risk_unit_of_work,
+            lambda p: ProposeRiskFromAlert(p.risks, p.alerts, p.roles, p.audit),
+        )
+        wire(deps.edit_risk_unit_of_work, lambda p: EditRisk(p.risks, p.roles, p.audit))
+        wire(deps.transition_risk_unit_of_work, lambda p: TransitionRisk(p.risks, p.roles, p.audit))
+        wire(deps.list_decisions_unit_of_work, lambda p: ListDecisions(p.decisions, p.roles))
+        wire(
+            deps.record_decision_unit_of_work,
+            lambda p: RecordDecision(p.decisions, p.roles, p.audit),
+        )
 
 
 class Ports:
@@ -218,6 +243,9 @@ class Ports:
         self.deliverables = FakeDeliverables(tx, study)
         self.directory = FakeDeliverableDirectory(tx, study)
         self.change_requests = FakeChangeRequests(tx, study)
+        self.risks = FakeRisks(tx, study)
+        self.alerts = FakeTechnicalDataAlerts(tx, study)
+        self.decisions = FakeDecisions(tx, study)
         self.promotion = PromotionService(
             FakeLifecycle(tx, study), self.audit, VALIDATORS_BY_PHASE, self.roles
         )

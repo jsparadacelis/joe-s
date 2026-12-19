@@ -33,6 +33,9 @@ from backend.app.opportunity.infrastructure.postgres_scoring import (
 from backend.app.preliminary.infrastructure.postgres_preliminary_packages import (
     PostgresPreliminaryPackages,
 )
+from backend.app.risks.infrastructure.postgres_decisions import PostgresDecisions
+from backend.app.risks.infrastructure.postgres_risks import PostgresRisks
+from backend.app.risks.infrastructure.technical_data_alerts import TechnicalDataAlerts
 from backend.app.shared.db import study_transaction
 from backend.app.study.domain.context import RequestContext, Role
 from backend.app.technical_data.infrastructure.postgres_technical_data import (
@@ -48,6 +51,11 @@ from backend.tests.support.fake_opportunity import (
     FakeProjectPlans,
     FakeScorings,
     FakeScoringSettings,
+)
+from backend.tests.support.fake_risks import (
+    FakeDecisions,
+    FakeRisks,
+    FakeTechnicalDataAlerts,
 )
 from backend.tests.support.in_memory import (
     FakeAuditLog,
@@ -79,6 +87,9 @@ ADAPTERS: dict[str, tuple[Any, Any]] = {
     "deliverables": (FakeDeliverables, PostgresDeliverables),
     "directory": (FakeDeliverableDirectory, PostgresDeliverableDirectory),
     "change_requests": (FakeChangeRequests, PostgresChangeRequests),
+    "risks": (FakeRisks, PostgresRisks),
+    "decisions": (FakeDecisions, PostgresDecisions),
+    "alerts": (FakeTechnicalDataAlerts, TechnicalDataAlerts),
 }
 
 
@@ -108,6 +119,9 @@ class FakeBackend:
         from backend.tests.support.fake_opportunity import add_opportunity
 
         return add_opportunity(self.db, study_id, code, project_type=project_type).id
+
+    def add_member(self, study_id: str, status: str = "active") -> str:
+        return self.db.add_member(study_id, status)
 
     def assign(self, study_id: str, project_id: str, user_id: str, role: str) -> None:
         from backend.app.access.domain.project_roles import ProjectRole
@@ -157,6 +171,15 @@ class PostgresBackend:
             (study_id, project_id, project_type),
         )
         return project_id
+
+    def add_member(self, study_id: str, status: str = "active") -> str:
+        ((member_id,),) = self._admin(
+            "INSERT INTO study_members (study_id, email, role, status, invited_by) "
+            "VALUES (%s, 'member-' || gen_random_uuid() || '@example.test', 'architect', %s, "
+            "'sample-admin') RETURNING id::text",
+            (study_id, status),
+        )
+        return member_id
 
     def assign(self, study_id: str, project_id: str, user_id: str, role: str) -> None:
         rows = self._admin(
