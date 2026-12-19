@@ -74,12 +74,14 @@ def refresh(get_property, sessions):
     return lambda raw=REFERENCE: use_case.execute(a_context(), "PRY-T-001", raw)
 
 
-def test_fills_the_catastro_data_and_remembers_the_query(refresh, data):
+def test_fills_the_catastro_data_and_remembers_the_query_without_external_sources(refresh, data):
     data.load.return_value = a_sheet()
 
     result = refresh()
 
+    assert isinstance(result, TechnicalDataResult)  # the shared result type
     assert result.error is None
+    assert result.unavailable == ()  # no external source is wired
     assert result.sheet.get("builtArea").value == "308"
     assert result.sheet.get("builtArea").source is Source.CATASTRO
     assert result.last_query.cadastral_reference == REFERENCE
@@ -96,6 +98,7 @@ def test_fills_the_catastro_data_and_remembers_the_query(refresh, data):
         "cadastralPlotArea",
         "coords",
     }
+    assert saved.isdisjoint(EXTERNAL_FIELDS)
 
 
 def test_the_unmapped_fields_are_reported(refresh, get_property, data):
@@ -219,10 +222,6 @@ def test_the_phase_is_checked_again_after_the_catastro_answers(
     assert isinstance(result.error, TechnicalDataNotEditable)
     data.save.assert_not_called()
     assert rejected_events(audit_log)[0].new_value["error"] == "technical_data_not_editable"
-
-
-def test_the_result_type_is_the_shared_one(refresh):
-    assert isinstance(refresh(), TechnicalDataResult)
 
 
 # --- RGB-26: plot area, altitude, slope and PV yield from their own origins ----------------------
@@ -562,12 +561,3 @@ def test_the_phase_is_checked_again_after_the_external_services_answer(
 
     assert isinstance(result.error, TechnicalDataNotEditable)
     data.save.assert_not_called()
-
-
-def test_without_external_sources_wired_nothing_is_unavailable(refresh, data):
-    data.load.return_value = a_sheet()
-
-    result = refresh()
-
-    assert result.unavailable == ()
-    assert saved_ids(data).isdisjoint(EXTERNAL_FIELDS)
