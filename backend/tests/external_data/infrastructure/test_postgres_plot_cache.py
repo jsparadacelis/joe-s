@@ -11,7 +11,6 @@ from backend.app.external_data.application.get_plot_geometry import GetPlotGeome
 from backend.app.external_data.infrastructure.http_plot_gateway import HttpPlotGateway
 from backend.app.external_data.infrastructure.postgres_plot_cache import PostgresPlotCache
 from backend.app.shared.db import study_transaction
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.domain.context import RequestContext, Role
 from backend.tests.external_data.domain.test_plot import (
     HOLE,
@@ -37,7 +36,6 @@ def a_context(study_id):
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(
             "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)'), (%s, 'B (sample)')",
@@ -160,5 +158,6 @@ def test_a_reference_must_have_fourteen_characters(url):
 def test_row_level_security_is_forced_on_the_table(url):
     assert admin_rows(
         url,
-        "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = 'plot_cache'",
+        "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = 'plot_cache' "
+        "AND relnamespace = current_schema()::regnamespace",
     ) == [(True, True)]

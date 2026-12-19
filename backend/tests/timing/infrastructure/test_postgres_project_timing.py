@@ -6,7 +6,6 @@ import psycopg
 import pytest
 
 from backend.app.shared.db import study_transaction
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.domain.context import RequestContext, Role
 from backend.app.timing.domain.time_tracking import PauseReason
 from backend.app.timing.infrastructure.postgres_project_timing import PostgresProjectTiming
@@ -45,7 +44,6 @@ def promote(admin, project, study, to_phase, at, outcome="ok", action="promote")
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(
             "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)'), (%s, 'B (sample)')",

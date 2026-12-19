@@ -7,7 +7,6 @@ from fastapi.testclient import TestClient
 from backend.app.api.dependencies import get_settings
 from backend.app.api.main import create_app
 from backend.app.shared.config import Settings
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 
 pytestmark = pytest.mark.integration
 
@@ -22,7 +21,6 @@ PLAN = {"project_type": "rehabilitation", "scale": "large", "weeks": [3, 4, 6, 8
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(
             "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)'), (%s, 'B (sample)')",

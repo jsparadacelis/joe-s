@@ -12,8 +12,8 @@ STUDY_B = "22222222-2222-2222-2222-222222222222"
 
 
 @pytest.fixture
-def db(schema_url):
-    url, _ = schema_url
+def db(fresh_schema_url):
+    url, _ = fresh_schema_url
     apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(

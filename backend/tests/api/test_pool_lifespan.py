@@ -4,7 +4,6 @@ from fastapi.testclient import TestClient
 from backend.app.api.main import create_app
 from backend.app.shared.config import Settings
 from backend.app.shared.db import close_pools, study_transaction
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.domain.context import RequestContext, Role
 
 pytestmark = pytest.mark.integration
@@ -24,7 +23,6 @@ def pid(url):
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     yield url
     close_pools()
 

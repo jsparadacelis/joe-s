@@ -22,24 +22,24 @@ def _tables(url):
 
 
 class TestApplyMigrations:
-    def test_applies_files_in_order_and_records_them(self, schema_url, migrations_dir):
-        url, _ = schema_url
+    def test_applies_files_in_order_and_records_them(self, fresh_schema_url, migrations_dir):
+        url, _ = fresh_schema_url
 
         applied = apply_migrations(url, migrations_dir)
 
         assert applied == ["001_a.sql", "002_b.sql"]
         assert {"a", "b", "schema_migrations"} <= _tables(url)
 
-    def test_second_run_applies_nothing(self, schema_url, migrations_dir):
-        url, _ = schema_url
+    def test_second_run_applies_nothing(self, fresh_schema_url, migrations_dir):
+        url, _ = fresh_schema_url
         apply_migrations(url, migrations_dir)
 
         applied = apply_migrations(url, migrations_dir)
 
         assert applied == []
 
-    def test_failed_migration_rolls_back_and_is_not_recorded(self, schema_url, tmp_path):
-        url, _ = schema_url
+    def test_failed_migration_rolls_back_and_is_not_recorded(self, fresh_schema_url, tmp_path):
+        url, _ = fresh_schema_url
         (tmp_path / "001_bad.sql").write_text("CREATE TABLE ok (id int); SELECT boom();")
 
         with pytest.raises(psycopg.Error):
@@ -49,10 +49,10 @@ class TestApplyMigrations:
 
 
 class TestBaselineMigration:
-    def test_study_id_helper_reads_the_session_setting(self, schema_url):
+    def test_study_id_helper_reads_the_session_setting(self, fresh_schema_url):
         from backend.app.shared.migrate import MIGRATIONS_DIR
 
-        url, _ = schema_url
+        url, _ = fresh_schema_url
         apply_migrations(url, MIGRATIONS_DIR)
 
         with psycopg.connect(url) as conn:

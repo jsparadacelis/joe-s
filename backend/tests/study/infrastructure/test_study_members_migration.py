@@ -3,8 +3,6 @@
 import psycopg
 import pytest
 
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
-
 pytestmark = pytest.mark.integration
 
 STUDY_A = "11111111-1111-1111-1111-111111111111"
@@ -16,7 +14,6 @@ OTHER_SUB = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
 @pytest.fixture
 def db(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(
             "INSERT INTO studies (id, name) VALUES (%s, 'Study A (sample)'), "

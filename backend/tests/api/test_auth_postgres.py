@@ -7,7 +7,6 @@ import pytest
 
 from backend.app.api.dependencies import get_settings, token_verifier
 from backend.app.api.main import create_app
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.tests.api.auth_support import PAIR, real_verifier, supabase_settings
 from backend.tests.study.infrastructure.jwt_helpers import claims, sign
 
@@ -21,7 +20,6 @@ SUB = "11111111-1111-1111-1111-111111111111"
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(
             "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)'), (%s, 'B (sample)')",

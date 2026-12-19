@@ -4,7 +4,6 @@ import psycopg
 import pytest
 
 from backend.app.shared.bootstrap_member import StudyNotFound, bootstrap_member
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.domain.context import Role
 from backend.app.study.domain.errors import InvalidEmail
 
@@ -16,7 +15,6 @@ STUDY = "11111111-1111-1111-1111-111111111111"
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute("INSERT INTO studies (id, name) VALUES (%s, 'A (sample)')", (STUDY,))
     return url

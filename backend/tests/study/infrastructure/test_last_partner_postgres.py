@@ -7,7 +7,6 @@ import pytest
 
 from backend.app.audit.infrastructure.postgres_audit_log import PostgresAuditLog
 from backend.app.shared.db import study_transaction
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.application.manage_members import ManageMembers
 from backend.app.study.domain.context import RequestContext, Role
 from backend.app.study.domain.errors import CannotRevokeSelf, LastPartner
@@ -27,7 +26,6 @@ def context(sub):
 @pytest.fixture
 def setup(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute("INSERT INTO studies (id, name) VALUES (%s, 'A (sample)')", (STUDY,))
         admin.execute(

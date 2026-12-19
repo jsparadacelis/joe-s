@@ -18,21 +18,25 @@ API_ROLES = ("anon", "authenticated")
 
 
 @pytest.fixture
-def supabase_like(schema_url):
+def supabase_like(fresh_schema_url):
     """A schema where the control table carries Supabase's default grants, then migrated."""
-    url, schema = schema_url
+    url, schema = fresh_schema_url
     with psycopg.connect(url, autocommit=True) as conn:
-        for role in API_ROLES:
+        conn.execute("SELECT pg_advisory_lock(hashtext(%s))", ("rgb_test_api_roles",)).fetchone()
+        try:
+            for role in API_ROLES:
+                conn.execute(
+                    f"DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{role}') "
+                    f"THEN CREATE ROLE {role} NOLOGIN; END IF; END $$"
+                )
+                conn.execute(f"GRANT USAGE ON SCHEMA {schema} TO {role}")
             conn.execute(
-                f"DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{role}') "
-                f"THEN CREATE ROLE {role} NOLOGIN; END IF; END $$"
+                "CREATE TABLE schema_migrations ("
+                "name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
             )
-            conn.execute(f"GRANT USAGE ON SCHEMA {schema} TO {role}")
-        conn.execute(
-            "CREATE TABLE schema_migrations ("
-            "name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
-        )
-        conn.execute(f"GRANT ALL ON schema_migrations TO {', '.join(API_ROLES)}")
+            conn.execute(f"GRANT ALL ON schema_migrations TO {', '.join(API_ROLES)}")
+        finally:
+            conn.execute("SELECT pg_advisory_unlock(hashtext(%s))", ("rgb_test_api_roles",))
     apply_migrations(url, MIGRATIONS_DIR)
     return url
 

@@ -9,8 +9,8 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-def url(schema_url):
-    url, _ = schema_url
+def url(fresh_schema_url):
+    url, _ = fresh_schema_url
     apply_migrations(url, MIGRATIONS_DIR)
     return url
 
