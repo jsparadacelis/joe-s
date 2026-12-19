@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from backend.app.shared.config import Settings
+from backend.app.shared.config import Settings, openapi_enabled
 
 
 def test_database_url_is_read_from_environment(monkeypatch):
@@ -116,3 +116,48 @@ def test_a_second_factor_switch_that_is_not_a_boolean_is_refused(monkeypatch, va
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+# /docs, /redoc and /openapi.json are public only where they cannot expose a production service.
+class TestOpenAPIEnabled:
+    def test_a_local_server_enables_it_without_any_marker(self):
+        assert openapi_enabled(Settings(_env_file=None), cloud_run=False) is True
+
+    @pytest.mark.parametrize("environment", ["production", "PRODUCTION", "prod", " Prod "])
+    def test_a_production_environment_disables_it_even_outside_cloud_run(self, environment):
+        assert (
+            openapi_enabled(Settings(_env_file=None, environment=environment), cloud_run=False)
+            is False
+        )
+
+    @pytest.mark.parametrize("rgb_env", ["production", "PRODUCTION", "prod", " Prod "])
+    def test_a_production_rgb_env_disables_it_outside_cloud_run(self, rgb_env):
+        assert openapi_enabled(Settings(_env_file=None, rgb_env=rgb_env), cloud_run=False) is False
+
+    @pytest.mark.parametrize("rgb_env", ["", "development", "dev", "test"])
+    def test_cloud_run_without_the_staging_or_local_marker_disables_it(self, rgb_env):
+        assert openapi_enabled(Settings(_env_file=None, rgb_env=rgb_env), cloud_run=True) is False
+
+    @pytest.mark.parametrize("rgb_env", ["staging", "local", "STAGING", "Local"])
+    def test_cloud_run_marked_as_staging_or_local_enables_it(self, rgb_env):
+        assert openapi_enabled(Settings(_env_file=None, rgb_env=rgb_env), cloud_run=True) is True
+
+    def test_a_production_environment_wins_over_the_staging_marker_on_cloud_run(self):
+        settings = Settings(_env_file=None, environment="production", rgb_env="staging")
+
+        assert openapi_enabled(settings, cloud_run=True) is False
+
+    def test_a_production_rgb_env_wins_over_the_environment_on_cloud_run(self):
+        settings = Settings(_env_file=None, environment="development", rgb_env="production")
+
+        assert openapi_enabled(settings, cloud_run=True) is False
+
+    def test_k_service_is_read_from_the_environment_when_not_passed(self, monkeypatch):
+        monkeypatch.setenv("K_SERVICE", "rgb-api")
+
+        assert openapi_enabled(Settings(_env_file=None, rgb_env="")) is False
+
+    def test_without_k_service_a_local_server_keeps_it_enabled(self, monkeypatch):
+        monkeypatch.delenv("K_SERVICE", raising=False)
+
+        assert openapi_enabled(Settings(_env_file=None)) is True

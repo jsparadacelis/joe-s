@@ -465,3 +465,5 @@ aprobado / final → archivado.
 - Decisiones a confirmar con RGB antes de desplegar: permisos documentales sin suplencias y número de migración
   (detalle en [plan](plans/RGB-36/plan.md) y [log](plans/RGB-36/implementation_log.md)). El front (pestaña
   «Entregables») va en otro PR.
+
+- PR #88 (RGB-11, rama `rgb-11/pr-88`): puesta al día con `main` el 2026-12-18 sin mergear; cartera igual que `main` (fase 7 incluida, sin «Sin fecha»), OpenAPI oculto en producción y en Cloud Run salvo `RGB_ENV=staging`/`local`, y E2E de cartera con Postgres real (detalle en [log](plans/RGB-11/implementation_log.md)).

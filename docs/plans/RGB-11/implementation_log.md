@@ -286,3 +286,25 @@ No he podido verificar nada contra producción (no se ha tocado, por indicación
 ### Resultados (Juez, con sus arreglos)
 
 `lint` 0 errores (2 avisos previos en `__tests__/lib/auth.test.ts`, no tocado); `typecheck` limpio; `test` 148 suites, 3327 pruebas en verde (las 3325 del Tester + 2 del Juez); `build` correcto.
+
+## Puesta al día del PR #88 (2026-12-18)
+
+Se fusionó `origin/main` (`04547fd`) en la rama `rgb-11/pr-88` **sin rebase** y se resolvieron los 14 conflictos. Lo que `main` ya resolvía (cartera con `unknown`, descartados con la regla de fase 0, semáforo calculado por `phase_clock`, hito con fecha, una sola consulta y siembra con planes/promociones) se quedó como está en `main`.
+
+### Corrección de la revisión (2026-12-18)
+
+- **Cartera igual que `main`:** se revirtió el cambio de fase 7. `postgres_projects.py` y `test_postgres_projects.py` quedan exactamente como en `origin/main`: los proyectos en fase 7 (Cierre) siguen en la cartera y el test de infraestructura vuelve a exigirlo (en rojo con el filtro, en verde tras revertir).
+- **Cartera del front igual que `main`:** se revirtió `daysSinceUpdate: number | null` → «Sin fecha» en `lib/portfolio.ts`, `PortfolioTable.tsx`, sus tests y `portfolio-sample.ts`; quedan exactamente como en `origin/main` (`days_since_update: number` y «Desactualizada» solo con más de 7 días).
+- **OpenAPI:** nueva función pura `openapi_enabled(settings, *, cloud_run=None)` en `backend/app/shared/config.py`, mismo patrón que `assert_dev_mode_is_safe` y reutilizando `PRODUCTION_ENVIRONMENTS`, `SAFE_DEV_CLOUD_ENVIRONMENTS` y `K_SERVICE`. Devuelve `False` si `RGB_ENV` o `ENVIRONMENT` están en `PRODUCTION_ENVIRONMENTS`; fuera de Cloud Run (sin `K_SERVICE`) está activo; en Cloud Run solo con `RGB_ENV=staging` o `local`. Así el servicio de producción de Cloud Run (sin `ENVIRONMENT`) ya no expone `/docs`, `/redoc` ni `/openapi.json`. `create_app` usa la función y `/api/health` sigue respondiendo 200. Tests unitarios en `backend/tests/shared/test_config.py` y de rutas en `backend/tests/api/test_openapi_environment.py` (incluido Cloud Run sin variables → 404 con `K_SERVICE` simulado y staging → 200).
+- **E2E real:** `frontend/e2e/portfolio.spec.ts` carga `/portfolio` contra la API local y PostgreSQL con la semilla de demo, comprobando la fila de fase 1 y la oportunidad con «Sin plan hasta promover». El job `e2e` de CI es independiente (`front` ya no tiene `needs: e2e`); `test:staging` y `test:e2e` separan sus specs y el `playwright.config.ts` cubre ambos entornos.
+- **Limpieza:** fuera `frontend/vercel.json`, `docs/loop-equipo.md`, `docs/plans/RGB-69/plan.md` y la captura obsoleta del PR; `AGENTS.md` queda en una línea que remite a `CLAUDE.md`. Se descartó el rango duplicado de `opentelemetry-api` que añadía el PR y se conserva el pin de `main` (`opentelemetry-api<1.46`). `docs/estado.md` parte de `main` con una única línea sobre este PR. `docs/despliegue.md` conserva la sección de despliegue del 2026-12-17 de `main` (la fusión la había perdido y se restauró). `package-lock.json` se regeneró con `npm install --package-lock-only` y coincide con `main` (la dependencia de Playwright ya estaba).
+- **Bloqueantes de la revisión:** la siembra de demo de `main` ya crea planes, promociones y fechas ficticias y el test de semáforo calculado pasa sin tocarla; `list_projects` sigue siendo una sola consulta y `test_request_round_trips_postgres.py` pasa sin cambios.
+- **Caso de 0 semanas planificadas:** back y front ya devuelven `green` (sin plan no hay desvío) y ambos leen los mismos casos compartidos en `backend/tests/timing/domain/traffic_light_cases.json`, que incluyen plan 0 con 0 y 3 activas y plan negativo; la paridad pasa en los dos lados sin cambios.
+
+### Verificación
+
+- `ruff check backend` y `ruff format --check backend`: limpios.
+- `pytest backend/tests/api backend/tests/shared backend/tests/portfolio -q` contra PostgreSQL local: **1548 passed** (15:39).
+- Front: `npx jest __tests__/lib/portfolio.test.ts __tests__/components/portfolio` **6 suites, 238 tests passed**; `npx tsc --noEmit` limpio.
+- E2E local (`npm run test:e2e` con la API en `AUTH_MODE=dev` y el front de `next build` + `next start`, base Postgres `rgb_e2e_pr88` con migraciones y semilla de demo): **1 passed** (`e2e/portfolio.spec.ts`).
+- Commits locales `5100021` (fusión con `main`) y `83971e8` (fase 7 fuera, revertido), más los de esta corrección y documentación. Sin push ni PR abierto.
