@@ -68,9 +68,14 @@ replicación en `origin`, y que `fresh_schema_url` empieza vacío y admite las m
 
 - `backend/requirements-dev.txt`: `pytest-xdist==3.9.0` y `pytest-split==0.11.0`.
 - `backend/.test_durations`: generado con `--store-durations` para las 5638 pruebas.
-- `.github/workflows/ci.yml`: job `backend` con matriz `group: [1, 2, 3]`, ejecuta
+- `.github/workflows/ci.yml`: job `backend-tests` (`name: backend-tests (N)`) con matriz
+  `group: [1, 2, 3]`, ejecuta
   `pytest backend -n auto --splits 3 --group N --splitting-algorithm least_duration
   --durations-path backend/.test_durations`; `ruff check` y `ruff format --check` solo en el grupo 1.
+- `.github/workflows/ci.yml`: la regla del repo exige un check llamado exactamente `backend` y con
+  la matriz los checks salían como `backend (1)`, `backend (2)` y `backend (3)`, así que el PR
+  quedaría bloqueado; se añade un job `backend` (`needs: backend-tests`, `if: always()`) que falla
+  salvo que `needs.backend-tests.result == 'success'`.
 
 ## Verificación
 
