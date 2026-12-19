@@ -7,7 +7,9 @@ arrange as domain entities in `FakeDatabase` instead of seeding Postgres with SQ
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from functools import partial
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -15,10 +17,17 @@ from fastapi.testclient import TestClient
 from backend.app.access.infrastructure.dev_project_roles import DevProjectRoles
 from backend.app.api import dependencies as deps
 from backend.app.api.main import create_app
-from backend.app.audit.domain.ports import AuditLog
 from backend.app.briefing.application.get_brief import GetBrief
 from backend.app.briefing.application.promote_brief import PromoteBrief
 from backend.app.briefing.application.update_brief import UpdateBrief
+from backend.app.changes.application.create_change_request import CreateChangeRequest
+from backend.app.changes.application.edit_change_request import EditChangeRequest
+from backend.app.changes.application.list_change_requests import ListChangeRequests
+from backend.app.changes.application.transition_change_request import TransitionChangeRequest
+from backend.app.deliverables.application.create_deliverable import CreateDeliverable
+from backend.app.deliverables.application.edit_deliverable import EditDeliverable
+from backend.app.deliverables.application.list_deliverables import ListDeliverables
+from backend.app.deliverables.application.transition_deliverable import TransitionDeliverable
 from backend.app.lifecycle.application.promotion_service import PromotionService
 from backend.app.lifecycle.application.validators import VALIDATORS_BY_PHASE
 from backend.app.opportunity.application.plan_settings import PlanSettingsService
@@ -32,6 +41,11 @@ from backend.app.preliminary.application.promote_package import PromotePackage
 from backend.app.preliminary.application.update_package import UpdatePackage
 from backend.app.shared.config import Settings
 from backend.app.study.domain.context import RequestContext
+from backend.tests.support.fake_documents import (
+    FakeChangeRequests,
+    FakeDeliverableDirectory,
+    FakeDeliverables,
+)
 from backend.tests.support.fake_opportunity import (
     FakePlanSettings,
     FakeProjectPlans,
@@ -97,187 +111,113 @@ def fake_client(
 
 
 class _FakeComposer:
+    """Each override mirrors its composition root in `api.dependencies`: one transaction of
+    the fake database per request and the same use case over the study-scoped fakes."""
+
     def __init__(self, db: FakeDatabase, settings: Settings) -> None:
         self.db = db
         self.settings = settings
 
-    def _promotion(
-        self, tx: FakeDatabase, settings: Settings, context: RequestContext, audit_log: AuditLog
-    ) -> PromotionService:
-        return PromotionService(
-            FakeLifecycle(tx, context.study_id),
-            audit_log,
-            VALIDATORS_BY_PHASE,
-            roles_for(tx, settings, context),
-        )
+    def _override(self, app: Any, dependency: Any, build: Callable[[Ports], Any]) -> None:
+        def provider() -> Any:
+            @contextmanager
+            def open_unit(context: RequestContext) -> Iterator[Any]:
+                with self.db.transaction() as tx:
+                    yield build(Ports(tx, self.settings, context))
+
+            return open_unit
+
+        app.dependency_overrides[dependency] = provider
 
     def install(self, app: Any) -> None:
         settings = self.settings
-        overrides = app.dependency_overrides
-        overrides[deps.get_settings] = lambda: settings
+        app.dependency_overrides[deps.get_settings] = lambda: settings
+        wire = partial(self._override, app)
 
-        def brief_reader() -> Any:
-            @contextmanager
-            def open_unit(context: RequestContext):
-                with self.db.transaction() as tx:
-                    yield GetBrief(
-                        FakeBriefs(tx, context.study_id),
-                        FakeTechnicalData(tx, context.study_id),
-                        roles_for(tx, settings, context),
-                    )
+        wire(deps.brief_unit_of_work, lambda p: GetBrief(p.briefs, p.technical_data, p.roles))
+        wire(
+            deps.update_brief_unit_of_work,
+            lambda p: UpdateBrief(p.briefs, p.technical_data, p.roles, p.audit),
+        )
+        wire(
+            deps.promote_brief_unit_of_work,
+            lambda p: PromoteBrief(p.briefs, p.technical_data, p.roles, p.promotion, p.audit),
+        )
+        wire(deps.preliminary_package_unit_of_work, lambda p: GetPackage(p.packages, p.roles))
+        wire(
+            deps.update_preliminary_package_unit_of_work,
+            lambda p: UpdatePackage(p.packages, p.roles, p.audit),
+        )
+        wire(
+            deps.promote_preliminary_package_unit_of_work,
+            lambda p: PromotePackage(p.packages, p.roles, p.promotion, p.audit),
+        )
+        wire(
+            deps.scoring_unit_of_work,
+            lambda p: ScoringService(p.scorings, p.scoring_settings, p.audit),
+        )
+        wire(
+            deps.scoring_settings_unit_of_work,
+            lambda p: ScoringSettingsService(p.scoring_settings, p.audit),
+        )
+        wire(
+            deps.start_project_unit_of_work,
+            lambda p: StartProject(p.project_plans, p.scorings, p.promotion, p.audit),
+        )
+        wire(deps.project_plan_unit_of_work, lambda p: ProjectPlanReader(p.project_plans))
+        wire(deps.plan_unit_of_work, lambda p: PlanSettingsService(p.plan_settings, p.audit))
+        wire(deps.unit_of_work, lambda p: p.promotion)
+        wire(
+            deps.list_deliverables_unit_of_work, lambda p: ListDeliverables(p.deliverables, p.roles)
+        )
+        wire(
+            deps.create_deliverable_unit_of_work,
+            lambda p: CreateDeliverable(p.deliverables, p.roles, p.audit),
+        )
+        wire(
+            deps.edit_deliverable_unit_of_work,
+            lambda p: EditDeliverable(p.deliverables, p.roles, p.audit),
+        )
+        wire(
+            deps.transition_deliverable_unit_of_work,
+            lambda p: TransitionDeliverable(p.deliverables, p.roles, p.audit),
+        )
+        wire(
+            deps.list_change_requests_unit_of_work,
+            lambda p: ListChangeRequests(p.change_requests, p.roles),
+        )
+        wire(
+            deps.create_change_request_unit_of_work,
+            lambda p: CreateChangeRequest(p.change_requests, p.directory, p.roles, p.audit),
+        )
+        wire(
+            deps.edit_change_request_unit_of_work,
+            lambda p: EditChangeRequest(p.change_requests, p.directory, p.roles, p.audit),
+        )
+        wire(
+            deps.transition_change_request_unit_of_work,
+            lambda p: TransitionChangeRequest(p.change_requests, p.roles, p.audit),
+        )
 
-            return open_unit
 
-        def brief_writer() -> Any:
-            @contextmanager
-            def open_unit(context: RequestContext):
-                with self.db.transaction() as tx:
-                    yield UpdateBrief(
-                        FakeBriefs(tx, context.study_id),
-                        FakeTechnicalData(tx, context.study_id),
-                        roles_for(tx, settings, context),
-                        FakeAuditLog(tx, context.study_id),
-                    )
+class Ports:
+    """The study-scoped fakes of one unit of work. The audit log and the role reader are shared
+    by every use case of the unit, as in the composition roots."""
 
-            return open_unit
-
-        def brief_promoter() -> Any:
-            @contextmanager
-            def open_unit(context: RequestContext):
-                with self.db.transaction() as tx:
-                    audit_log = FakeAuditLog(tx, context.study_id)
-                    roles = roles_for(tx, settings, context)
-                    yield PromoteBrief(
-                        FakeBriefs(tx, context.study_id),
-                        FakeTechnicalData(tx, context.study_id),
-                        roles,
-                        PromotionService(
-                            FakeLifecycle(tx, context.study_id),
-                            audit_log,
-                            VALIDATORS_BY_PHASE,
-                            roles,
-                        ),
-                        audit_log,
-                    )
-
-            return open_unit
-
-        def package_reader() -> Any:
-            @contextmanager
-            def open_unit(context: RequestContext):
-                with self.db.transaction() as tx:
-                    yield GetPackage(
-                        FakePreliminaryPackages(tx, context.study_id),
-                        roles_for(tx, settings, context),
-                    )
-
-            return open_unit
-
-        def package_writer() -> Any:
-            @contextmanager
-            def open_unit(context: RequestContext):
-                with self.db.transaction() as tx:
-                    yield UpdatePackage(
-                        FakePreliminaryPackages(tx, context.study_id),
-                        roles_for(tx, settings, context),
-                        FakeAuditLog(tx, context.study_id),
-                    )
-
-            return open_unit
-
-        def package_promoter() -> Any:
-            @contextmanager
-            def open_unit(context: RequestContext):
-                with self.db.transaction() as tx:
-                    audit_log = FakeAuditLog(tx, context.study_id)
-                    roles = roles_for(tx, settings, context)
-                    yield PromotePackage(
-                        FakePreliminaryPackages(tx, context.study_id),
-                        roles,
-                        PromotionService(
-                            FakeLifecycle(tx, context.study_id),
-                            audit_log,
-                            VALIDATORS_BY_PHASE,
-                            roles,
-                        ),
-                        audit_log,
-                    )
-
-            return open_unit
-
-        def scoring_service() -> Any:
-            @contextmanager
-            def open_unit(context: RequestContext):
-                with self.db.transaction() as tx:
-                    yield ScoringService(
-                        FakeScorings(tx, context.study_id),
-                        FakeScoringSettings(tx, context.study_id),
-                        FakeAuditLog(tx, context.study_id),
-                    )
-
-            return open_unit
-
-        def scoring_settings_service() -> Any:
-            @contextmanager
-            def open_unit(context: RequestContext):
-                with self.db.transaction() as tx:
-                    yield ScoringSettingsService(
-                        FakeScoringSettings(tx, context.study_id),
-                        FakeAuditLog(tx, context.study_id),
-                    )
-
-            return open_unit
-
-        def start_project_service() -> Any:
-            @contextmanager
-            def open_unit(context: RequestContext):
-                with self.db.transaction() as tx:
-                    audit_log = FakeAuditLog(tx, context.study_id)
-                    yield StartProject(
-                        FakeProjectPlans(tx, context.study_id),
-                        FakeScorings(tx, context.study_id),
-                        self._promotion(tx, settings, context, audit_log),
-                        audit_log,
-                    )
-
-            return open_unit
-
-        def plan_reader() -> Any:
-            @contextmanager
-            def open_unit(context: RequestContext):
-                with self.db.transaction() as tx:
-                    yield ProjectPlanReader(FakeProjectPlans(tx, context.study_id))
-
-            return open_unit
-
-        def plan_settings_service() -> Any:
-            @contextmanager
-            def open_unit(context: RequestContext):
-                with self.db.transaction() as tx:
-                    yield PlanSettingsService(
-                        FakePlanSettings(tx, context.study_id),
-                        FakeAuditLog(tx, context.study_id),
-                    )
-
-            return open_unit
-
-        def promotion_unit() -> Any:
-            @contextmanager
-            def open_unit(context: RequestContext):
-                with self.db.transaction() as tx:
-                    yield self._promotion(tx, settings, context, FakeAuditLog(tx, context.study_id))
-
-            return open_unit
-
-        overrides[deps.scoring_unit_of_work] = scoring_service
-        overrides[deps.scoring_settings_unit_of_work] = scoring_settings_service
-        overrides[deps.start_project_unit_of_work] = start_project_service
-        overrides[deps.project_plan_unit_of_work] = plan_reader
-        overrides[deps.plan_unit_of_work] = plan_settings_service
-        overrides[deps.unit_of_work] = promotion_unit
-        overrides[deps.brief_unit_of_work] = brief_reader
-        overrides[deps.update_brief_unit_of_work] = brief_writer
-        overrides[deps.promote_brief_unit_of_work] = brief_promoter
-        overrides[deps.preliminary_package_unit_of_work] = package_reader
-        overrides[deps.update_preliminary_package_unit_of_work] = package_writer
-        overrides[deps.promote_preliminary_package_unit_of_work] = package_promoter
+    def __init__(self, tx: FakeDatabase, settings: Settings, context: RequestContext) -> None:
+        study = context.study_id
+        self.audit = FakeAuditLog(tx, study)
+        self.roles = roles_for(tx, settings, context)
+        self.briefs = FakeBriefs(tx, study)
+        self.packages = FakePreliminaryPackages(tx, study)
+        self.technical_data = FakeTechnicalData(tx, study)
+        self.scorings = FakeScorings(tx, study)
+        self.scoring_settings = FakeScoringSettings(tx, study)
+        self.project_plans = FakeProjectPlans(tx, study)
+        self.plan_settings = FakePlanSettings(tx, study)
+        self.deliverables = FakeDeliverables(tx, study)
+        self.directory = FakeDeliverableDirectory(tx, study)
+        self.change_requests = FakeChangeRequests(tx, study)
+        self.promotion = PromotionService(
+            FakeLifecycle(tx, study), self.audit, VALIDATORS_BY_PHASE, self.roles
+        )

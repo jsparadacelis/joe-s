@@ -1,6 +1,8 @@
-"""RGB-36 against real Postgres: the documentary flow over HTTP, permissions by role
-(AUTH_MODE=dev: the functions in the project come from the studio role), immutable versions,
-RLS and audit.
+"""RGB-36 against real Postgres: the whole documentary flow over HTTP with its immutable
+issued versions and audit, and RLS between studies.
+
+Listing, permissions by role and validation errors over the in-memory repositories live in
+`test_deliverable_routes_fakes.py`.
 """
 
 import psycopg
@@ -21,14 +23,6 @@ USER = "demo-user"
 NAME = "Memoria de proyecto básico (sample)"
 OTHER_NAME = "Planos de proyecto básico (sample)"
 LINK = "https://example.test/documents/basico"
-EDITORS = [
-    "Socio",
-    "Director",
-    "Director de proyecto",
-    "Líder técnico",
-    "Arquitecto",
-    "Colaborador de obra",
-]
 
 
 def seed(url, phase=4):
@@ -167,134 +161,8 @@ class TestFlow:
             ("deliverable", "archive", "ok"),
         ]
 
-    def test_the_list_shows_the_status_version_and_permissions(self, url, client_for):
-        editor = client_for(url, role="project_director")
-        deliverable = create(editor).json()
 
-        body = editor.get(URL).json()
-
-        assert len(body) == 1
-        assert body[0]["id"] == deliverable["id"]
-        assert (body[0]["status"], body[0]["version"]) == ("draft", 1)
-        assert body[0]["permissions"] == {"can_edit": True, "actions": ["submit", "archive"]}
-
-    def test_a_rejected_permission_is_audited(self, url, client_for):
-        signatory = client_for(url, role="administration", qualifications=("licensed_signatory",))
-
-        response = create(signatory)
-
-        assert response.status_code == 403
-        assert response.json()["detail"]["code"] == "forbidden"
-        assert response.json()["detail"]["allowed"] == EDITORS
-        assert rows(url, "SELECT count(*) FROM deliverables") == [(0,)]
-        assert audit_actions(url) == [("deliverable", "create", "rejected")]
-
-
-class TestPermissions:
-    @pytest.mark.parametrize("role", ["partner", "director", "project_director", "architect"])
-    def test_the_team_creates_and_submits(self, url, client_for, role):
-        client = client_for(url, role=role)
-        deliverable = create(client).json()
-
-        response = transition(client, deliverable["id"], "submit")
-
-        assert response.status_code == 200
-        assert response.json()["status"] == "in_review"
-
-    @pytest.mark.parametrize(
-        ("role", "qualifications"),
-        [
-            ("partner", ()),
-            ("director", ()),
-            ("project_director", ()),
-            ("architect", ()),
-            ("administration", ("licensed_signatory",)),
-        ],
-    )
-    def test_only_the_technical_lead_approves(self, url, client_for, role, qualifications):
-        editor = client_for(url, role="project_director")
-        deliverable = create(editor).json()
-        transition(editor, deliverable["id"], "submit")
-
-        response = transition(
-            client_for(url, role=role, qualifications=qualifications), deliverable["id"], "approve"
-        )
-
-        assert response.status_code == 403
-        assert response.json()["detail"]["code"] == "forbidden"
-        assert response.json()["detail"]["allowed"] == ["Líder técnico"]
-        assert rows(url, "SELECT status FROM deliverables") == [("in_review",)]
-
-    @pytest.mark.parametrize(
-        ("role", "qualifications"),
-        [
-            ("partner", ()),
-            ("director", ()),
-            ("project_director", ()),
-            ("architect", ()),
-            ("technical_lead", ()),
-        ],
-    )
-    def test_only_the_signatory_issues(self, url, client_for, role, qualifications):
-        editor = client_for(url, role="project_director")
-        deliverable = create(editor).json()
-        transition(editor, deliverable["id"], "submit")
-        transition(client_for(url, role="technical_lead"), deliverable["id"], "approve")
-
-        response = transition(
-            client_for(url, role=role, qualifications=qualifications), deliverable["id"], "issue"
-        )
-
-        assert response.status_code == 403
-        assert response.json()["detail"]["allowed"] == ["Firmante habilitado"]
-        assert rows(url, "SELECT count(*) FROM deliverable_versions") == [(0,)]
-
-    @pytest.mark.parametrize(
-        ("role", "qualifications"),
-        [("administration", ()), ("administration", ("licensed_signatory",))],
-    )
-    def test_the_rest_only_reads(self, url, client_for, role, qualifications):
-        create(client_for(url, role="project_director"))
-
-        response = client_for(url, role=role, qualifications=qualifications).get(URL)
-
-        assert response.status_code == 200
-        assert response.json()[0]["permissions"] == {"can_edit": False, "actions": []}
-
-
-class TestErrors:
-    def test_an_invalid_link_is_422_invalid_link_and_audited(self, url, client_for):
-        response = create(client_for(url), link="ftp://example.test/a")
-
-        assert response.status_code == 422
-        assert response.json()["detail"]["code"] == "invalid_link"
-        assert rows(url, "SELECT count(*) FROM deliverables") == [(0,)]
-        assert audit_actions(url) == [("deliverable", "create", "rejected")]
-
-    def test_an_invalid_transition_is_409_and_audited(self, url, client_for):
-        client = client_for(url)
-        deliverable = create(client).json()
-
-        response = transition(client, deliverable["id"], "issue")
-
-        assert response.status_code == 409
-        assert response.json()["detail"]["code"] == "invalid_transition"
-        assert audit_actions(url) == [
-            ("deliverable", "create", "ok"),
-            ("deliverable", "issue", "rejected"),
-        ]
-
-    def test_unknown_project_is_404(self, url, client_for):
-        assert client_for(url).get("/api/projects/PRY-2026-999/deliverables").status_code == 404
-
-    def test_unknown_deliverable_is_404(self, url, client_for):
-        response = client_for(url).patch(
-            f"{URL}/00000000-0000-0000-0000-000000000000", json={"name": "x"}
-        )
-
-        assert response.status_code == 404
-        assert response.json()["detail"]["code"] == "deliverable_not_found"
-
+class TestStudies:
     def test_another_study_gets_404_and_changes_nothing(self, url, client_for):
         assert client_for(url, study_id=STUDY_B).get(URL).status_code == 404
         assert (
@@ -304,12 +172,3 @@ class TestErrors:
             == 404
         )
         assert rows(url, "SELECT count(*) FROM deliverables") == [(0,)]
-
-    def test_a_failed_edit_keeps_the_previous_content(self, url, client_for):
-        client = client_for(url)
-        deliverable = create(client).json()
-
-        response = client.patch(f"{URL}/{deliverable['id']}", json={"folder_link": "ftp://x"})
-
-        assert response.status_code == 422
-        assert client.get(URL).json()[0]["folder_link"] == LINK

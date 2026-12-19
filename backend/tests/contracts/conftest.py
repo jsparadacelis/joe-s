@@ -18,6 +18,11 @@ import pytest
 from backend.app.access.infrastructure.postgres_project_members import PostgresProjectMembers
 from backend.app.audit.infrastructure.postgres_audit_log import PostgresAuditLog
 from backend.app.briefing.infrastructure.postgres_briefs import PostgresBriefs
+from backend.app.changes.infrastructure.postgres_change_requests import (
+    PostgresChangeRequests,
+    PostgresDeliverableDirectory,
+)
+from backend.app.deliverables.infrastructure.postgres_deliverables import PostgresDeliverables
 from backend.app.lifecycle.infrastructure.postgres_lifecycle import PostgresLifecycle
 from backend.app.opportunity.infrastructure.postgres_plan_settings import PostgresPlanSettings
 from backend.app.opportunity.infrastructure.postgres_project_plans import PostgresProjectPlans
@@ -32,6 +37,11 @@ from backend.app.shared.db import study_transaction
 from backend.app.study.domain.context import RequestContext, Role
 from backend.app.technical_data.infrastructure.postgres_technical_data import (
     PostgresTechnicalData,
+)
+from backend.tests.support.fake_documents import (
+    FakeChangeRequests,
+    FakeDeliverableDirectory,
+    FakeDeliverables,
 )
 from backend.tests.support.fake_opportunity import (
     FakePlanSettings,
@@ -66,6 +76,9 @@ ADAPTERS: dict[str, tuple[Any, Any]] = {
     "scoring_settings": (FakeScoringSettings, PostgresScoringSettings),
     "plan_settings": (FakePlanSettings, PostgresPlanSettings),
     "project_plans": (FakeProjectPlans, PostgresProjectPlans),
+    "deliverables": (FakeDeliverables, PostgresDeliverables),
+    "directory": (FakeDeliverableDirectory, PostgresDeliverableDirectory),
+    "change_requests": (FakeChangeRequests, PostgresChangeRequests),
 }
 
 

@@ -95,6 +95,10 @@ class FakeDatabase:
         self.project_plans: dict[str, Any] = {}
         self.plan_templates: dict[str, dict[Any, tuple[int, ...]]] = {}
         self.plan_scale_factors: dict[str, dict[Any, Any]] = {}
+        # Documentary contexts (`fake_documents`), keyed by id in creation order.
+        self.deliverables: dict[str, Any] = {}
+        self.deliverable_versions: dict[str, list[Any]] = {}
+        self.change_requests: dict[str, Any] = {}
         self._next_project = 1
 
     def add_study(self, study_id: str, name: str = "Study (sample)") -> None:
