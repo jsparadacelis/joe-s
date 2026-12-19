@@ -229,13 +229,6 @@ class TestPromote:
                     conn.execute(sql)
         assert rows(url, "SELECT count(*) FROM frozen_versions") == [(1,)]
 
-    def test_another_study_gets_404_and_changes_nothing(self, url, client_for):
-        response = client_for(url, study_id=STUDY_B).post(PROMOTE)
-
-        assert response.status_code == 404
-        assert rows(url, "SELECT current_phase FROM projects") == [(2,)]
-        assert rows(url, "SELECT count(*) FROM frozen_versions") == [(0,)]
-
 
 class TestRejections:
     def test_another_study_gets_404_and_changes_nothing(self, url, client_for):

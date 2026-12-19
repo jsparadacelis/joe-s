@@ -5,6 +5,7 @@ The end-to-end start against Postgres, RLS between studies and the database-leve
 of the confirmed plan stay in `test_start_routes_postgres.py`.
 """
 
+from copy import deepcopy
 from datetime import datetime, timezone
 
 import pytest
@@ -343,7 +344,7 @@ def test_changing_templates_and_weights_afterwards_does_not_alter_what_was_froze
     score(client)
     start(client)
     project = db.project_by_code(STUDY_A, CODE)
-    frozen_before = [frozen.content for frozen in db.frozen_versions]
+    frozen_before = deepcopy([frozen.content for frozen in db.frozen_versions])
     plan_before = client.get(f"/api/projects/{CODE}/plan").json()
 
     assert (

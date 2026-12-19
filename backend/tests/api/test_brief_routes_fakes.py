@@ -197,7 +197,7 @@ class TestPut:
         detail = response.json()["detail"]
         assert detail["code"] == "no_authority"
         assert detail["allowed"] == ["Director de proyecto"]
-        assert list(seeded.exit_deliverables.values())[0].content == {"brief": BRIEF}
+        assert [row.content for row in seeded.exit_deliverables.values()] == [{"brief": BRIEF}]
         assert [(e[0], e[1], e[2], e[4]) for e in audit_rows(seeded)] == [
             ("project_brief", "update", "rejected", {"error": "no_authority"})
         ]
@@ -237,7 +237,7 @@ class TestPut:
         assert response.status_code == 422
         detail = response.json()["detail"]
         assert (detail["code"], detail["field"]) == (code, field)
-        assert list(seeded.exit_deliverables.values())[0].content == {"brief": BRIEF}
+        assert [row.content for row in seeded.exit_deliverables.values()] == [{"brief": BRIEF}]
         assert [(e[2], e[4]) for e in audit_rows(seeded)] == [("rejected", {"error": code})]
 
     @pytest.mark.parametrize("body", [{}, {"fields": {}}, {"fields": []}, {"fields": "x"}])

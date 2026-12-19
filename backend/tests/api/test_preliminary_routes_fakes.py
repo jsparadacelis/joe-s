@@ -272,9 +272,9 @@ class TestPut:
         project = project_of(seeded)
         assert project.current_phase == 3
         assert frozen_of(seeded) == []
-        assert seeded.exit_deliverables[(project.id, 3)].content == {}
-        assert seeded.exit_deliverables[(project.id, 3)].complete is False
-        assert seeded.exit_deliverables[(project.id, 3)].approved is False
+        assert [
+            (row.content, row.complete, row.approved) for row in seeded.exit_deliverables.values()
+        ] == [({}, False, False)]
 
     @pytest.mark.parametrize(
         ("role", "qualifications"),
