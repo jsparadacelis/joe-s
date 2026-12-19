@@ -82,11 +82,16 @@ def audited(audit):
 
 
 class TestRead:
-    def test_returns_the_milestone_and_whether_the_person_may_edit_it(self, service, repo):
+    def test_returns_the_milestone_and_whether_the_person_may_edit_it_writing_nothing(
+        self, service, repo, project_roles, audit
+    ):
         view = service.read(a_context(), CODE)
 
         assert view == MilestoneView("Brief delivery (sample)", date(2026, 12, 1), True)
         repo.get_project.assert_called_once_with(CODE, lock=False)
+        project_roles.roles_of.assert_called_once_with("project-1", "demo-user")
+        repo.set_next_milestone.assert_not_called()
+        audit.record.assert_not_called()
 
     def test_a_project_without_milestone_reads_as_empty(self, service, repo):
         repo.get_project.return_value = a_project(next_milestone=None, next_milestone_on=None)
@@ -104,22 +109,11 @@ class TestRead:
 
         assert service.read(a_context(role), CODE).can_edit is True
 
-    def test_asks_the_roles_of_the_caller_in_that_project(self, service, project_roles):
-        service.read(a_context(), CODE)
-
-        project_roles.roles_of.assert_called_once_with("project-1", "demo-user")
-
     def test_an_unknown_project_is_raised(self, service, repo):
         repo.get_project.return_value = None
 
         with pytest.raises(ProjectNotFound):
             service.read(a_context(), CODE)
-
-    def test_reading_writes_and_audits_nothing(self, service, repo, audit):
-        service.read(a_context(), CODE)
-
-        repo.set_next_milestone.assert_not_called()
-        audit.record.assert_not_called()
 
 
 class TestChange:

@@ -38,21 +38,17 @@ class TestDefaults:
 
 
 class TestMakePlan:
-    def test_industrial_large_is_3_3_5_7_10_52_5(self):
+    def test_industrial_large_is_3_3_5_7_10_52_5_rounding_half_up_not_to_even(self):
         plan = make_plan(ProjectType.INDUSTRIAL, Scale.LARGE)
 
         assert plan.weeks == (3, 3, 5, 7, 10, 52, 5)
+        # 5 weeks x 1.3 = 6.5 must give 7 (Python's round() would give 6).
+        assert plan.weeks[3] == 7
 
     def test_medium_scale_keeps_the_template(self):
         plan = make_plan(ProjectType.MULTI_FAMILY, Scale.MEDIUM)
 
         assert plan.weeks == (3, 4, 6, 8, 12, 72, 6)
-
-    def test_rounds_half_up_not_to_even(self):
-        # 5 weeks x 1.3 = 6.5 must give 7 (Python's round() would give 6).
-        plan = make_plan(ProjectType.INDUSTRIAL, Scale.LARGE)
-
-        assert plan.weeks[3] == 7
 
     def test_small_scale_never_goes_below_one_week(self):
         plan = make_plan(ProjectType.RENOVATION_INTERIORS, Scale.SMALL)

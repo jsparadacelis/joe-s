@@ -63,7 +63,7 @@ def last_event(audit_log):
 
 class TestInvite:
     @pytest.mark.parametrize("role", [Role.PARTNER, Role.DIRECTOR])
-    def test_partner_and_director_can_invite(self, service, members, role):
+    def test_partner_and_director_invite_and_it_is_audited(self, service, members, audit_log, role):
         result = service.invite(a_context(role), "ana@example.com", Role.ARCHITECT)
 
         assert result.error is None
@@ -75,6 +75,20 @@ class TestInvite:
             qualifications=frozenset(),
             invited_by="subject-9",
         )
+        event = last_event(audit_log)
+        assert (event.study_id, event.user_id, event.entity, event.entity_id, event.action) == (
+            STUDY,
+            "subject-9",
+            "member",
+            "member-1",
+            "invite",
+        )
+        assert event.new_value == {
+            "email": "ana@example.com",
+            "role": "architect",
+            "qualifications": [],
+        }
+        assert event.outcome is Outcome.OK
 
     def test_the_email_is_stored_in_lowercase(self, service, members):
         service.invite(a_context(), "  Ana.Perez@Example.COM ", Role.ARCHITECT)
@@ -93,24 +107,6 @@ class TestInvite:
         assert members.add.call_args.kwargs["qualifications"] == frozenset(
             {Qualification.LICENSED_SIGNATORY}
         )
-
-    def test_the_invitation_is_audited(self, service, audit_log):
-        service.invite(a_context(), "ana@example.com", Role.ARCHITECT)
-
-        event = last_event(audit_log)
-        assert (event.study_id, event.user_id, event.entity, event.entity_id, event.action) == (
-            STUDY,
-            "subject-9",
-            "member",
-            "member-1",
-            "invite",
-        )
-        assert event.new_value == {
-            "email": "ana@example.com",
-            "role": "architect",
-            "qualifications": [],
-        }
-        assert event.outcome is Outcome.OK
 
     @pytest.mark.parametrize(
         "role",
@@ -139,21 +135,25 @@ class TestInvite:
         assert event.outcome is Outcome.REJECTED
         assert event.user_id == "subject-9"
 
-    def test_a_duplicate_email_is_refused_without_adding(self, service, members, audit_log):
-        members.find_by_email.return_value = a_member(status=MemberStatus.ACTIVE)
+    @pytest.mark.parametrize(
+        ("status", "email"),
+        [
+            pytest.param(MemberStatus.ACTIVE, "ANA@example.com", id="active member"),
+            pytest.param(
+                MemberStatus.REVOKED, "ana@example.com", id="revoked member is not re-invited"
+            ),
+        ],
+    )
+    def test_a_duplicate_email_is_refused_without_adding(
+        self, service, members, audit_log, status, email
+    ):
+        members.find_by_email.return_value = a_member(status=status)
 
-        result = service.invite(a_context(), "ANA@example.com", Role.ARCHITECT)
+        result = service.invite(a_context(), email, Role.ARCHITECT)
 
         assert isinstance(result.error, MemberAlreadyExists)
         members.add.assert_not_called()
         audit_log.record.assert_not_called()
-
-    def test_a_revoked_member_cannot_be_invited_again_by_this_flow(self, service, members):
-        members.find_by_email.return_value = a_member(status=MemberStatus.REVOKED)
-
-        result = service.invite(a_context(), "ana@example.com", Role.ARCHITECT)
-
-        assert isinstance(result.error, MemberAlreadyExists)
 
     def test_the_adapter_reporting_a_duplicate_is_also_a_refusal(self, service, members):
         members.add.side_effect = MemberAlreadyExists()
@@ -161,18 +161,6 @@ class TestInvite:
         result = service.invite(a_context(), "ana@example.com", Role.ARCHITECT)
 
         assert isinstance(result.error, MemberAlreadyExists)
-
-    def test_an_invalid_email_is_refused(self, service, members, audit_log):
-        result = service.invite(a_context(), "not-an-email", Role.ARCHITECT)
-
-        assert isinstance(result.error, InvalidEmail)
-        members.add.assert_not_called()
-        audit_log.record.assert_not_called()
-
-    def test_authority_is_checked_before_the_email(self, service):
-        result = service.invite(a_context(Role.ARCHITECT), "not-an-email", Role.ARCHITECT)
-
-        assert isinstance(result.error, NoAuthority)
 
 
 class TestRoleEscalation:
@@ -190,6 +178,7 @@ class TestRoleEscalation:
             Outcome.REJECTED,
             "invitation",
         )
+        assert event.new_value == {"role": target.value, "error": "no_authority"}
 
     @pytest.mark.parametrize(
         "target",
@@ -245,12 +234,6 @@ class TestRoleEscalation:
             "member-1",
         )
 
-    def test_a_director_can_revoke_an_architect(self, service, members):
-        members.get.return_value = a_member(role=Role.ARCHITECT, status=MemberStatus.ACTIVE)
-        members.revoke.return_value = a_member(status=MemberStatus.REVOKED)
-
-        assert service.revoke(a_context(Role.DIRECTOR), "member-1").error is None
-
 
 class TestLastPartner:
     def partners(self, *ids):
@@ -276,15 +259,7 @@ class TestLastPartner:
             Outcome.REJECTED,
             "p1",
         )
-
-    def test_a_partner_cannot_revoke_themselves_if_they_are_the_last(self, service, members):
-        target = self.partners("p1")[0]
-        members.get.return_value = target
-        members.lock_active_partners.return_value = [target]
-
-        result = service.revoke(a_context(Role.PARTNER), "p1")
-
-        assert isinstance(result.error, LastPartner)
+        assert event.new_value == {"error": "last_partner"}
 
     def test_a_partner_can_be_revoked_when_another_is_active(self, service, members):
         p1, p2 = self.partners("p1", "p2")
@@ -342,26 +317,9 @@ class TestRejectedInvitationAudit:
         assert event.new_value == {"role": "partner", "error": "no_authority"}
         assert "secret" not in repr(event).lower()
 
-    def test_an_escalation_refusal_records_the_same_shape(self, service, audit_log):
-        service.invite(a_context(Role.DIRECTOR), "eve@example.com", Role.PARTNER)
-
-        assert last_event(audit_log).new_value == {"role": "partner", "error": "no_authority"}
-
-    def test_a_revoke_refusal_records_the_reason(self, service, audit_log):
-        service.revoke(a_context(Role.ARCHITECT), "member-1")
-
-        assert last_event(audit_log).new_value == {"error": "no_authority"}
-
-    def test_the_last_partner_refusal_records_the_reason(self, service, members, audit_log):
-        target = a_member(role=Role.PARTNER, status=MemberStatus.ACTIVE)
-        members.get.return_value = target
-        members.lock_active_partners.return_value = [target]
-
-        service.revoke(a_context(Role.PARTNER), "member-1")
-
-        assert last_event(audit_log).new_value == {"error": "last_partner"}
-
-    @pytest.mark.parametrize("email", ["a\x00b@example.com", "a\ud800@example.com", "x" * 300])
+    @pytest.mark.parametrize(
+        "email", ["not-an-email", "a\x00b@example.com", "a\ud800@example.com", "x" * 300]
+    )
     def test_authority_is_checked_before_the_email_is_looked_at(
         self, service, members, audit_log, email
     ):
@@ -373,19 +331,22 @@ class TestRejectedInvitationAudit:
         assert event.entity_id == "invitation"
         assert "\x00" not in repr(event)
 
-    @pytest.mark.parametrize("email", ["a\x00b@example.com", "a\ud800@example.com", "x" * 300])
-    def test_an_unstorable_or_too_long_email_with_authority_is_invalid(
+    @pytest.mark.parametrize(
+        "email", ["not-an-email", "a\x00b@example.com", "a\ud800@example.com", "x" * 300]
+    )
+    def test_an_invalid_unstorable_or_too_long_email_with_authority_is_invalid(
         self, service, members, audit_log, email
     ):
         result = service.invite(a_context(Role.PARTNER), email, Role.ARCHITECT)
 
         assert isinstance(result.error, InvalidEmail)
         members.find_by_email.assert_not_called()
+        members.add.assert_not_called()
         audit_log.record.assert_not_called()
 
 
 class TestRevoke:
-    def test_revokes_and_audits(self, service, members, audit_log):
+    def test_a_director_revokes_an_architect_and_it_is_audited(self, service, members, audit_log):
         members.get.return_value = a_member(status=MemberStatus.ACTIVE)
         members.revoke.return_value = a_member(status=MemberStatus.REVOKED)
 
@@ -411,6 +372,7 @@ class TestRevoke:
             "revoke",
             Outcome.REJECTED,
         )
+        assert event.new_value == {"error": "no_authority"}
 
     def test_an_unknown_member_is_not_found(self, service, members, audit_log):
         members.get.return_value = None
@@ -466,29 +428,25 @@ class TestRevokeSelf:
         assert event.user_id == "subject-9"
         assert event.new_value == {"error": "cannot_revoke_self"}
 
-    def test_a_partner_cannot_revoke_themselves_even_with_another_active_partner(
-        self, service, members
-    ):
+    @pytest.mark.parametrize(
+        "with_another_partner",
+        [
+            pytest.param(True, id="even with another active partner"),
+            pytest.param(False, id="before the last partner check"),
+        ],
+    )
+    def test_a_partner_cannot_revoke_themselves(self, service, members, with_another_partner):
         me = a_member(id="p1", role=Role.PARTNER, status=MemberStatus.ACTIVE, user_id="subject-9")
         other = a_member(
             id="p2", email="p2@example.com", role=Role.PARTNER, status=MemberStatus.ACTIVE
         )
         members.get.return_value = me
-        members.lock_active_partners.return_value = [me, other]
+        members.lock_active_partners.return_value = [me, other] if with_another_partner else [me]
 
         result = service.revoke(a_context(Role.PARTNER), "p1")
 
         assert isinstance(result.error, CannotRevokeSelf)
         members.revoke.assert_not_called()
-
-    def test_the_self_check_comes_before_the_last_partner_check(self, service, members):
-        me = a_member(id="p1", role=Role.PARTNER, status=MemberStatus.ACTIVE, user_id="subject-9")
-        members.get.return_value = me
-        members.lock_active_partners.return_value = [me]
-
-        result = service.revoke(a_context(Role.PARTNER), "p1")
-
-        assert isinstance(result.error, CannotRevokeSelf)
 
     def test_revoking_another_linked_member_still_works(self, service, members):
         members.get.return_value = a_member(

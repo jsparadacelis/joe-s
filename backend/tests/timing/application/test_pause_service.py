@@ -94,7 +94,9 @@ def events(audit_log):
 
 
 class TestPause:
-    def test_opens_the_pause_marks_the_project_and_audits(self, service, repo, audit_log):
+    def test_opens_the_pause_marks_the_project_audits_and_computes_overdue_with_the_clock(
+        self, service, repo, audit_log
+    ):
         result = service.pause(a_context(), CODE, VALID)
 
         assert result.error is None
@@ -120,10 +122,6 @@ class TestPause:
             "started_on": "2026-10-24",
             "expected_resumption": "2026-11-09",
         }
-
-    def test_the_view_carries_overdue_computed_with_the_clock(self, service):
-        result = service.pause(a_context(), CODE, VALID)
-
         assert (result.view.overdue, result.view.days_overdue) == (False, 0)
 
     @pytest.mark.parametrize("role", [Role.PROJECT_DIRECTOR, Role.DIRECTOR, Role.PARTNER])

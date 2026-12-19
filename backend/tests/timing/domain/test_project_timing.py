@@ -57,22 +57,18 @@ def a_record(phase=3, entries=None, pauses=(), plan=PLAN):
 
 
 class TestPhases:
-    def test_always_returns_the_seven_phases_in_order(self):
+    def test_seven_phases_in_order_closed_ones_until_the_next_entry_current_one_until_today(
+        self,
+    ):
         timing = project_timing(a_record(), TODAY)
 
         assert [p.phase for p in timing.phases] == [1, 2, 3, 4, 5, 6, 7]
         assert [p.planned_weeks for p in timing.phases] == list(PLAN)
-
-    def test_closed_phases_count_until_the_next_entry_and_the_current_one_until_today(self):
-        timing = project_timing(a_record(), TODAY)
-
+        assert timing.current_phase == 3  # the project's one
         assert timing.phases[0] == PhaseTiming(1, 2, Decimal("2.1"), Decimal("0.0"))
         assert timing.phases[1] == PhaseTiming(2, 3, Decimal("3.6"), Decimal("0.0"))
         assert timing.phases[2] == PhaseTiming(3, 6, Decimal("1.4"), Decimal("0.0"))
         assert timing.phases[3] == PhaseTiming(4, 8, Decimal("0.0"), Decimal("0.0"))
-
-    def test_the_current_phase_is_the_project_one(self):
-        assert project_timing(a_record(), TODAY).current_phase == 3
 
     def test_the_entry_day_is_the_utc_day_of_the_promotion(self):
         # 23:30 at UTC-5 is already the next UTC day.

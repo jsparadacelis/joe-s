@@ -103,13 +103,16 @@ def test_service_errors_propagate_and_nothing_is_stored(use_case, gateway, cache
     cache.put.assert_not_called()
 
 
-def test_when_the_service_fails_no_expired_cache_is_used(use_case, gateway, cache):
+def test_when_the_service_fails_no_expired_cache_is_used_and_no_write_session_opens(
+    use_case, gateway, cache, sessions
+):
     gateway.fetch.side_effect = CadastreUnavailable()
 
     with pytest.raises(CadastreUnavailable):
         use_case.execute(PROPERTY_REFERENCE)
 
     assert cache.get.call_count == 1
+    assert sessions.open_count == 1
 
 
 def test_the_default_clock_is_timezone_aware_utc(gateway, cache, sessions):
@@ -141,12 +144,3 @@ def test_a_cache_hit_opens_a_single_short_session(use_case, cache, sessions):
     use_case.execute(PROPERTY_REFERENCE)
 
     assert sessions.events == ["open", "close"]
-
-
-def test_a_failing_service_opens_no_write_session(use_case, gateway, sessions):
-    gateway.fetch.side_effect = CadastreUnavailable()
-
-    with pytest.raises(CadastreUnavailable):
-        use_case.execute(PROPERTY_REFERENCE)
-
-    assert sessions.open_count == 1

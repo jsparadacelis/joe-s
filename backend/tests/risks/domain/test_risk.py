@@ -154,8 +154,11 @@ class TestCreate:
 
 
 class TestProposeFromAlert:
-    def test_an_alert_proposes_a_risk_without_owner(self):
+    def test_an_alert_proposes_a_risk_without_owner_that_is_never_open(self):
+        """Neither the system nor the AI accepts: only a person, through `accept`."""
         risk = Risk.propose_from_alert("project-1", ALERT)
+
+        assert risk.status is not RiskStatus.OPEN
 
         assert (risk.kind, risk.status, risk.version) == (
             RiskKind.RISK,
@@ -176,10 +179,6 @@ class TestProposeFromAlert:
         risk = Risk.propose_from_alert("project-1", replace(ALERT, severity=severity))
 
         assert risk.impact is impact
-
-    def test_a_proposal_is_never_open(self):
-        """Neither the system nor the AI accepts: only a person, through `accept`."""
-        assert Risk.propose_from_alert("project-1", ALERT).status is not RiskStatus.OPEN
 
 
 class TestEdit:

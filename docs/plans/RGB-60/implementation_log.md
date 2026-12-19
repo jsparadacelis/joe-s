@@ -91,3 +91,84 @@ replicación en `origin`, y que `fresh_schema_url` empieza vacío y admite las m
 - Ningún test saltado o debilitado; sin esquemas `t_*` huérfanos al terminar.
 - Suite completa en serie: **5638 passed** en 971,61 s (16 min 11 s; 975,00 s de pared), frente
   a ~24,6 min antes del cambio.
+
+## Compactación de unitarios
+
+Pedido: juntar en tests más grandes los tests unitarios (`backend/tests/**/domain/` y
+`backend/tests/**/application/`) que repiten el mismo arrange y comprueban aspectos del mismo
+comportamiento, y convertir en `pytest.mark.parametrize` los que solo cambian un dato de entrada.
+Sin tocar código de producción, infraestructura, api ni tests con Postgres; sin convertir
+`parametrize` en bucles; sin juntar comportamientos distintos («acepta X» con «rechaza Y»).
+
+### Criterio
+
+- **Mismo arrange, mismo resultado:** los tests que construyen el mismo objeto o llaman al mismo
+  caso de uso con los mismos mocks y miran cada uno un campo distinto se unen en uno con todas las
+  aserciones y un nombre que describe el comportamiento completo (p. ej. crear, ver los permisos y
+  auditar; leer sin bloquear y sin escribir).
+- **Mismo comportamiento, distinto dato:** funciones casi idénticas pasan a un `parametrize` con
+  `id` legible (rechazos de una misma regla, umbrales, desviaciones del plan).
+- Para encontrar candidatos se agruparon con un script AST las funciones de un mismo archivo/clase
+  cuyo bloque arrange+act era idéntico; se descartaron las parejas de comportamientos distintos
+  (p. ej. «es inmutable» frente a «guarda los campos»).
+
+### Archivos tocados (36)
+
+changes (dominio y casos de uso), opportunity (ficha: dominio, editar, leer, promover; scoring;
+plan; plan propuesto; arrancar proyecto), external_data (parcela, relieve, catastro, geometría),
+timing (reloj, semáforo, tiempos del proyecto, pausas), study (miembros), lifecycle (promoción,
+próximo hito, proyecto), risks (dominio y casos de uso), technical_data (hoja, escritura, consultar
+de nuevo), portfolio (consultas), briefing (dominio, leer, promover, foto técnica), preliminary
+(leer y promover), deliverables (crear).
+
+### Medidas (domain + application, 100 archivos)
+
+| Medida | Antes | Después |
+| --- | --- | --- |
+| Funciones `def test_` | 1603 | 1467 (−136) |
+| Casos recogidos (`pytest --co`) | 3165 | 3090 (−75) |
+| `assert` en el texto | 2519 | 2465 |
+| `pytest.raises` en el texto | 329 | 302 |
+| `.assert_*` de mocks en el texto | 427 | 425 |
+| `assert` ejecutados (por caso recogido) | 4997 | 5035 (+38) |
+| `pytest.raises` ejecutados (por caso) | 881 | 877 (−4) |
+| `.assert_*` ejecutados (por caso) | 668 | 681 (+13) |
+
+El recuento textual baja porque un `parametrize` escribe una vez la aserción que antes se repetía
+en cada función; la medida que importa es la ponderada por caso recogido (cada aserción del cuerpo
+× los casos que la ejecutan), que sube. Las únicas bajas son duplicados exactos:
+
+- `pytest.raises` −4: dos tests con el mismo act fallido unidos en uno (catastro y geometría:
+  «no usa caché caducada» + «no abre sesión de escritura»; anteproyecto: rechazo del servicio +
+  sin auditoría de congelado; ficha: referencia catastral corta, mensaje de formato + nombre del
+  campo).
+- `assert` −3 sobre los duplicados: `can_promote is True` del brief (ya cubierto por
+  `(can_edit, can_promote) == (True, True)` en el mismo test), `project.active is True` del
+  proyecto activo (dos tests idénticos) y la desviación 0,0 de `time_tracking` (dos tests con arrange
+  y aserción idénticos: «fases cerradas iguales al plan» y «la fase sin terminar no da crédito», que
+  quedan como un caso con ambos nombres en el `id`).
+
+### Fusiones representativas
+
+- `opportunity/application/test_update_project_sheet.py`: «devuelve el semáforo calculado»,
+  «las claves no tocadas sobreviven» y «el proyecto se lee con bloqueo» hacían la misma edición de
+  `contact`; ahora es `test_the_returned_sheet_keeps_the_untouched_keys_and_calculates_the_traffic_light`.
+  «Sin autoridad» (4 roles) y «un rol sin autoridad se rechaza y audita» (solo director de proyecto)
+  se juntan en el `parametrize` de los 4 roles con todas las aserciones de auditoría.
+- `lifecycle/application/test_promotion_service.py`: mover de fase, registrar la promoción y abrir
+  la siguiente, auditar, bloquear el proyecto y el `recorded_at` eran cinco tests sobre el mismo
+  `promote`; ahora es uno. Los `recorded_at` de retener y descartar pasan a sus tests de retener y
+  descartar, que ya tenían el mismo arrange.
+- `timing/domain/test_time_tracking.py`: seis tests de `InvalidSpan` (fin antes del inicio, fase
+  desconocida, repetida, solapada, dos abiertas, empieza después de la fecha) son ahora
+  `test_inconsistent_phase_spans_are_rejected` con un `id` por caso; las cuatro desviaciones son un
+  `parametrize` sobre el fin de la fase 1 y la fecha de referencia.
+
+### Verificación
+
+- `ruff check backend` y `ruff format --check backend`: limpios.
+- `pytest` de domain + application tras cada archivo: en verde.
+- Suite completa con Postgres (`DATABASE_URL=… pytest backend -n auto -q`): **5563 passed** en 281,71 s (antes 5638; la diferencia, −75, son exactamente los casos fusionados de domain + application).
+- `backend/.test_durations` no se ha regenerado: los ids renombrados o fusionados quedan como
+  entradas sin uso y los nuevos toman la duración media en `pytest-split`, que no afecta al
+  resultado, solo al reparto entre grupos.

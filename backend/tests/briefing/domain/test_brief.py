@@ -36,7 +36,7 @@ FILLED = {
 
 
 class TestFieldsAndDefaults:
-    def test_required_and_optional_fields(self):
+    def test_required_and_optional_fields_phase_and_approval_values(self):
         assert REQUIRED_FIELDS == ("needs", "program", "constraints", "target_budget", "deadline")
         assert EDITABLE_FIELDS == (
             *REQUIRED_FIELDS,
@@ -45,6 +45,7 @@ class TestFieldsAndDefaults:
             "client_approval",
         )
         assert BRIEF_PHASE == 2
+        assert [a.value for a in ClientApproval] == ["pending", "email", "meeting", "signed"]
 
     def test_an_empty_brief_has_every_field_empty_and_approval_pending(self):
         brief = build_brief(None)
@@ -63,9 +64,6 @@ class TestFieldsAndDefaults:
         assert brief.fields["needs"] == "Needs (sample)"
         assert brief.fields["alignment"] is None
         assert brief.fields["client_approval"] == "email"
-
-    def test_client_approval_values(self):
-        assert [a.value for a in ClientApproval] == ["pending", "email", "meeting", "signed"]
 
 
 class TestValidation:
@@ -179,9 +177,16 @@ class TestValidation:
 
 
 class TestCompleteness:
-    def test_a_full_brief_with_data_and_approval_is_complete(self):
+    @pytest.mark.parametrize(
+        "queried",
+        [
+            pytest.param(True, id="queried"),
+            pytest.param(False, id="optional fields and the query never block"),
+        ],
+    )
+    def test_a_full_brief_with_data_and_approval_is_complete(self, queried):
         result = completeness(
-            build_brief(FILLED), technical_data_obtained=True, technical_data_queried=True
+            build_brief(FILLED), technical_data_obtained=True, technical_data_queried=queried
         )
 
         assert result.missing == []
@@ -237,13 +242,6 @@ class TestCompleteness:
             "Aprobación del cliente registrada",
         ]
 
-    def test_optional_fields_never_block(self):
-        result = completeness(
-            build_brief(FILLED), technical_data_obtained=True, technical_data_queried=False
-        )
-
-        assert result.complete is True
-
 
 class TestPermissions:
     def done(self):
@@ -265,13 +263,16 @@ class TestPermissions:
 
         assert (permissions.can_edit, permissions.can_promote) == (True, False)
 
-    def test_without_authority_nothing(self):
-        permissions = brief_permissions(phase=2, authorized=False, completeness=self.done())
-
-        assert (permissions.can_edit, permissions.can_promote) == (False, False)
-
-    @pytest.mark.parametrize("phase", [0, 1, 3, 7])
-    def test_outside_phase_2_nothing(self, phase):
-        permissions = brief_permissions(phase=phase, authorized=True, completeness=self.done())
+    @pytest.mark.parametrize(
+        ("phase", "authorized"),
+        [
+            pytest.param(2, False, id="without authority"),
+            *(pytest.param(phase, True, id=f"phase {phase}") for phase in (0, 1, 3, 7)),
+        ],
+    )
+    def test_without_authority_or_outside_phase_2_nothing(self, phase, authorized):
+        permissions = brief_permissions(
+            phase=phase, authorized=authorized, completeness=self.done()
+        )
 
         assert (permissions.can_edit, permissions.can_promote) == (False, False)

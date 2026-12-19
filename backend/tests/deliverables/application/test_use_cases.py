@@ -78,7 +78,7 @@ def clock():
 
 
 class TestCreate:
-    def test_a_new_deliverable_is_a_version_1_draft_of_the_current_phase(
+    def test_a_new_deliverable_is_a_version_1_draft_of_the_current_phase_with_its_permissions(
         self, repo, roles, audit_log, clock
     ):
         repo.get_project.return_value = PROJECT
@@ -112,6 +112,9 @@ class TestCreate:
             "version": 1,
         }
         assert event.outcome is Outcome.OK
+        # The permissions of the view come from the policy.
+        assert result.deliverable.permissions.can_edit is True
+        assert result.deliverable.permissions.actions == ("submit", "archive")
 
     def test_an_unknown_project_is_raised(self, repo, roles, audit_log, clock):
         repo.get_project.return_value = None
@@ -163,17 +166,6 @@ class TestCreate:
         repo.add.assert_not_called()
         (event,) = rejected(audit_log)
         assert event.action == "create"
-
-    def test_the_permissions_of_the_view_come_from_the_policy(self, repo, roles, audit_log, clock):
-        repo.get_project.return_value = PROJECT
-        repo.add.side_effect = lambda project_id, deliverable: replace(
-            deliverable, id="deliverable-1"
-        )
-
-        result = CreateDeliverable(repo, roles, audit_log, clock).execute(a_context(), CODE, DATA)
-
-        assert result.deliverable.permissions.can_edit is True
-        assert result.deliverable.permissions.actions == ("submit", "archive")
 
 
 class TestEdit:

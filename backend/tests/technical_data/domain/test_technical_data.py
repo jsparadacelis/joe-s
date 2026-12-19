@@ -205,16 +205,14 @@ class TestSlopeType:
     def test_the_limits_of_the_categories_are_the_terrain_rule(self, slope, expected):
         assert a_slope_sheet().edit("slope", slope).get("slopeType").value == expected
 
-    def test_an_edited_slope_type_is_kept(self):
-        sheet = a_slope_sheet().edit("slopeType", "Pronunciada (20–35 %)")
-
-        edited = sheet.edit("slope", "5")
-
-        assert edited.get("slopeType") == sheet.get("slopeType")
-
-    def test_a_slope_type_typed_in_by_hand_is_kept(self):
-        sheet = a_hand_typed_slope_type_sheet()
-
+    @pytest.mark.parametrize(
+        "sheet",
+        [
+            pytest.param(a_slope_sheet().edit("slopeType", "Pronunciada (20–35 %)"), id="edited"),
+            pytest.param(a_hand_typed_slope_type_sheet(), id="typed in by hand"),
+        ],
+    )
+    def test_a_slope_type_chosen_by_a_person_is_kept(self, sheet):
         edited = sheet.edit("slope", "5")
 
         assert edited.get("slopeType") == sheet.get("slopeType")

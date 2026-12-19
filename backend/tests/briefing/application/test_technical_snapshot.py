@@ -21,10 +21,11 @@ def a_sheet(*rows):
     return TechnicalData.from_rows(rows)
 
 
-def test_every_datum_of_the_catalog_is_in_the_photo_in_order():
+def test_without_a_query_every_datum_of_the_catalog_is_in_the_photo_in_order_with_null_query():
     photo = snapshot(a_sheet(), None)
 
     assert [d["id"] for d in photo["data"]] == [d.id for d in CATALOG]
+    assert (photo["cadastral_reference"], photo["queried_at"]) == (None, None)
 
 
 def test_a_datum_keeps_value_source_original_edited_and_verified():
@@ -63,12 +64,6 @@ def test_the_query_is_part_of_the_photo():
 
     assert photo["cadastral_reference"] == REFERENCE
     assert photo["queried_at"] == "2026-11-01T09:30:00Z"
-
-
-def test_without_a_query_those_are_null():
-    photo = snapshot(a_sheet(), None)
-
-    assert (photo["cadastral_reference"], photo["queried_at"]) == (None, None)
 
 
 def test_the_photo_is_plain_json():

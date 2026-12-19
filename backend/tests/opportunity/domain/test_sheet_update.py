@@ -187,11 +187,12 @@ class TestCadastralReference:
             "cadastral_reference": None
         }
 
-    def test_a_short_reference_explains_the_format(self):
+    def test_a_short_reference_names_the_field_and_explains_the_format(self):
         with pytest.raises(InvalidSheetField) as error:
             validate_sheet_update({"cadastral_reference": "ABC"}, None)
 
         assert error.value.field == "cadastral_reference"
+        assert "referencia catastral" in error.value.message.lower()
         assert "20 caracteres" in error.value.message
         assert "14 de la parcela y 6 del inmueble" in error.value.message
 
@@ -206,12 +207,6 @@ class TestCadastralReference:
             validate_sheet_update({"cadastral_reference": "9872023VH5797S0001W-"}, None)
 
         assert "letras y números" in error.value.message
-
-    def test_the_message_names_the_field(self):
-        with pytest.raises(InvalidSheetField) as error:
-            validate_sheet_update({"cadastral_reference": "ABC"}, None)
-
-        assert "referencia catastral" in error.value.message.lower()
 
 
 class TestPlan:

@@ -65,12 +65,14 @@ class TestCriteria:
 
 
 class TestComputeScore:
-    def test_all_threes_with_equal_weights_is_60(self):
-        assert compute_score(as_ratings(ratings(3)), DEFAULT_WEIGHTS) == Decimal("60.0")
+    @pytest.mark.parametrize(("rating", "score"), [(1, "20.0"), (3, "60.0"), (5, "100.0")])
+    def test_equal_ratings_with_equal_weights_score_their_share_of_five_as_a_decimal(
+        self, rating, score
+    ):
+        result = compute_score(as_ratings(ratings(rating)), DEFAULT_WEIGHTS)
 
-    def test_all_fives_is_100_and_all_ones_is_20(self):
-        assert compute_score(as_ratings(ratings(5)), DEFAULT_WEIGHTS) == Decimal("100.0")
-        assert compute_score(as_ratings(ratings(1)), DEFAULT_WEIGHTS) == Decimal("20.0")
+        assert result == Decimal(score)
+        assert isinstance(result, Decimal)
 
     def test_different_weights_shift_the_score(self):
         # client_fit rated 5 with weight 4, the other six rated 1 with weight 1:
@@ -97,28 +99,25 @@ class TestComputeScore:
         w = as_weights(weights(1, client_fit=10))
         assert compute_score(data, w) == Decimal("56.3")
 
-    def test_returns_a_decimal(self):
-        assert isinstance(compute_score(as_ratings(ratings(3)), DEFAULT_WEIGHTS), Decimal)
-
 
 class TestRecommend:
-    def test_at_the_threshold_is_pursue(self):
-        assert recommend(Decimal("60.0"), 60) is Recommendation.PURSUE
-
-    def test_just_below_the_threshold_is_do_not_pursue(self):
-        assert recommend(Decimal("59.9"), 60) is Recommendation.DO_NOT_PURSUE
-
-    def test_above_is_pursue(self):
-        assert recommend(Decimal("60.1"), 60) is Recommendation.PURSUE
+    @pytest.mark.parametrize(
+        ("score", "threshold", "expected"),
+        [
+            pytest.param("60.0", 60, Recommendation.PURSUE, id="at the threshold"),
+            pytest.param("59.9", 60, Recommendation.DO_NOT_PURSUE, id="just below"),
+            pytest.param("60.1", 60, Recommendation.PURSUE, id="above"),
+            pytest.param("20.0", 1, Recommendation.PURSUE, id="lowest threshold"),
+            pytest.param("99.9", 100, Recommendation.DO_NOT_PURSUE, id="below the highest"),
+            pytest.param("100.0", 100, Recommendation.PURSUE, id="at the highest"),
+        ],
+    )
+    def test_pursue_from_the_threshold_up(self, score, threshold, expected):
+        assert recommend(Decimal(score), threshold) is expected
 
     def test_values_are_the_contract_strings(self):
         assert Recommendation.PURSUE.value == "pursue"
         assert Recommendation.DO_NOT_PURSUE.value == "do_not_pursue"
-
-    def test_threshold_extremes(self):
-        assert recommend(Decimal("20.0"), 1) is Recommendation.PURSUE
-        assert recommend(Decimal("99.9"), 100) is Recommendation.DO_NOT_PURSUE
-        assert recommend(Decimal("100.0"), 100) is Recommendation.PURSUE
 
 
 class TestValidateRatings:
@@ -220,29 +219,26 @@ class TestValidateSettings:
         assert error.value.code == "invalid_weights"
         assert error.value.message
 
-    def test_all_weights_zero_is_invalid_weights(self):
+    @pytest.mark.parametrize(
+        "body",
+        [
+            pytest.param({"weights": weights(0), "threshold": 60}, id="all weights zero"),
+            pytest.param(
+                {"weights": {k: 1 for k in KEYS if k != "timeline"}, "threshold": 60},
+                id="a missing weight",
+            ),
+            pytest.param({"weights": weights(1, bonus=1), "threshold": 60}, id="an extra key"),
+            pytest.param({"threshold": 60}, id="no weights key"),
+        ],
+    )
+    def test_the_weights_must_be_the_seven_criteria_and_not_all_zero(self, body):
         with pytest.raises(InvalidWeights):
-            validate_settings(self.valid(weights=weights(0)))
-
-    def test_a_missing_weight_is_invalid_weights(self):
-        data = weights(1)
-        del data["timeline"]
-
-        with pytest.raises(InvalidWeights):
-            validate_settings(self.valid(weights=data))
-
-    def test_an_extra_weight_key_is_invalid_weights(self):
-        with pytest.raises(InvalidWeights):
-            validate_settings(self.valid(weights=weights(1, bonus=1)))
+            validate_settings(body)
 
     @pytest.mark.parametrize("value", [None, [], [1] * 7, "x", 1, True])
     def test_weights_must_be_an_object(self, value):
         with pytest.raises(InvalidWeights):
             validate_settings(self.valid(weights=value))
-
-    def test_missing_weights_key_is_invalid_weights(self):
-        with pytest.raises(InvalidWeights):
-            validate_settings({"threshold": 60})
 
     @pytest.mark.parametrize("data", [None, [], "x", 3, True])
     def test_a_non_object_body_is_invalid_weights(self, data):

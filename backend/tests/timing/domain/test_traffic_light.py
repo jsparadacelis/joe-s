@@ -110,12 +110,16 @@ class TestExactDaysAgainstThePlan:
         assert consumption.active_weeks == Decimal("1.6")
         assert consumption.traffic_light is TrafficLight.GREEN
 
-    def test_plan_of_two_weeks_with_twelve_days_is_amber(self):
-        assert phase_consumption(a_clock(phase=1), day(12)).traffic_light is TrafficLight.AMBER
-
-    def test_the_plan_itself_is_amber_and_one_day_over_is_red(self):
-        assert phase_consumption(a_clock(phase=1), day(14)).traffic_light is TrafficLight.AMBER
-        assert phase_consumption(a_clock(phase=1), day(15)).traffic_light is TrafficLight.RED
+    @pytest.mark.parametrize(
+        ("days", "expected"),
+        [
+            pytest.param(12, TrafficLight.AMBER, id="twelve days is amber"),
+            pytest.param(14, TrafficLight.AMBER, id="the plan itself is amber"),
+            pytest.param(15, TrafficLight.RED, id="one day over is red"),
+        ],
+    )
+    def test_plan_of_two_weeks(self, days, expected):
+        assert phase_consumption(a_clock(phase=1), day(days)).traffic_light is expected
 
 
 class TestPhaseConsumption:
@@ -155,18 +159,19 @@ class TestPhaseConsumption:
         assert consumption.active_weeks == Decimal("10.0")
         assert consumption.traffic_light is TrafficLight.RED
 
-    def test_the_entry_day_is_the_utc_day_of_the_instant(self):
-        late_night = datetime(2026, 10, 1, 23, 30, tzinfo=timezone.utc)
-
-        consumption = phase_consumption(a_clock(entered_at=late_night), date(2026, 10, 2))
-
-        assert consumption.active_days == 1
-
-    def test_an_instant_in_another_zone_counts_in_utc(self):
-        # 2026-10-02 00:30 +02:00 is 2026-10-01 22:30 UTC.
-        local = datetime(2026, 10, 2, 0, 30, tzinfo=timezone(timedelta(hours=2)))
-
-        consumption = phase_consumption(a_clock(entered_at=local), date(2026, 10, 2))
+    @pytest.mark.parametrize(
+        "entered_at",
+        [
+            pytest.param(datetime(2026, 10, 1, 23, 30, tzinfo=timezone.utc), id="late night utc"),
+            # 2026-10-02 00:30 +02:00 is 2026-10-01 22:30 UTC.
+            pytest.param(
+                datetime(2026, 10, 2, 0, 30, tzinfo=timezone(timedelta(hours=2))),
+                id="another zone counts in utc",
+            ),
+        ],
+    )
+    def test_the_entry_day_is_the_utc_day_of_the_instant(self, entered_at):
+        consumption = phase_consumption(a_clock(entered_at=entered_at), date(2026, 10, 2))
 
         assert consumption.active_days == 1
 
@@ -218,25 +223,25 @@ class TestPauses:
 class TestIncoherentData:
     """A badly recorded project must not break the whole portfolio: it is «Sin calcular»."""
 
-    def test_an_entry_after_the_reference_date(self):
-        assert phase_consumption(a_clock(), date(2026, 9, 30)) is None
-
-    def test_overlapping_pauses(self):
-        clock = a_clock(pauses=[a_pause(2, 8), a_pause(5, 10)])
-
-        assert phase_consumption(clock, day(20)) is None
-
-    def test_a_pause_that_ends_before_it_starts(self):
-        clock = a_clock(pauses=[a_pause(8, 3)])
-
-        assert phase_consumption(clock, day(20)) is None
-
-    @pytest.mark.parametrize("plan", [(2, 3, 5), (2, 3, 5, 6, 8, 36, 4, 1), (2, 3, 0, 6, 8, 36, 4)])
-    def test_a_plan_that_is_not_seven_weeks_of_at_least_one(self, plan):
-        assert phase_consumption(a_clock(plan=plan), day(10)) is None
-
-    def test_a_phase_that_does_not_exist(self):
-        assert phase_consumption(a_clock(phase=8), day(10)) is None
+    @pytest.mark.parametrize(
+        ("clock", "as_of"),
+        [
+            pytest.param(a_clock(), date(2026, 9, 30), id="entry after the reference date"),
+            pytest.param(
+                a_clock(pauses=[a_pause(2, 8), a_pause(5, 10)]), day(20), id="overlapping pauses"
+            ),
+            pytest.param(
+                a_clock(pauses=[a_pause(8, 3)]), day(20), id="pause that ends before it starts"
+            ),
+            *(
+                pytest.param(a_clock(plan=plan), day(10), id=f"plan {plan}")
+                for plan in [(2, 3, 5), (2, 3, 5, 6, 8, 36, 4, 1), (2, 3, 0, 6, 8, 36, 4)]
+            ),
+            pytest.param(a_clock(phase=8), day(10), id="phase that does not exist"),
+        ],
+    )
+    def test_is_not_calculated(self, clock, as_of):
+        assert phase_consumption(clock, as_of) is None
 
 
 class TestPhaseClock:
@@ -246,16 +251,27 @@ class TestPhaseClock:
 
 
 class TestClockDay:
-    def test_is_the_utc_calendar_day(self):
-        assert clock_day(datetime(2026, 10, 24, 23, 59, tzinfo=timezone.utc)) == date(2026, 10, 24)
-        assert clock_day(datetime(2026, 10, 25, 0, 0, tzinfo=timezone.utc)) == date(2026, 10, 25)
+    @pytest.mark.parametrize(
+        ("moment", "expected"),
+        [
+            pytest.param(
+                datetime(2026, 10, 24, 23, 59, tzinfo=timezone.utc), date(2026, 10, 24), id="23:59"
+            ),
+            pytest.param(
+                datetime(2026, 10, 25, 0, 0, tzinfo=timezone.utc), date(2026, 10, 25), id="00:00"
+            ),
+            pytest.param(
+                datetime(2026, 10, 24, 12, 0, tzinfo=timezone.utc), date(2026, 10, 24), id="noon"
+            ),
+            pytest.param(
+                datetime(2026, 10, 25, 1, 0, tzinfo=timezone(timedelta(hours=2))),
+                date(2026, 10, 24),
+                id="other zones are converted to utc",
+            ),
+        ],
+    )
+    def test_is_the_utc_calendar_day_as_a_date_not_a_datetime(self, moment, expected):
+        result = clock_day(moment)
 
-    def test_other_time_zones_are_converted_to_utc(self):
-        moment = datetime(2026, 10, 25, 1, 0, tzinfo=timezone(timedelta(hours=2)))
-
-        assert clock_day(moment) == date(2026, 10, 24)
-
-    def test_returns_a_date_not_a_datetime(self):
-        result = clock_day(datetime(2026, 10, 24, 12, 0, tzinfo=timezone.utc))
-
+        assert result == expected
         assert type(result) is date
