@@ -55,11 +55,6 @@ class TestProject:
 
 
 class TestActive:
-    def test_active_project_with_everything_is_valid(self):
-        project = an_active_project()
-
-        assert project.active is True
-
     @pytest.mark.parametrize(
         ("field", "label"),
         [
@@ -99,7 +94,7 @@ class TestActive:
 
         assert project.missing_for_activation() == ["responsable", "próximo hito"]
 
-    def test_an_active_project_is_valid_without_a_stored_traffic_light(self):
+    def test_an_active_project_with_everything_is_valid_without_a_stored_traffic_light(self):
         """RGB-11 (C): the light is calculated, so the project no longer stores or requires it."""
         project = an_active_project()
 

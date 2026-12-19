@@ -101,8 +101,10 @@ class TestSuccess:
         calls.finalize.assert_called_once_with("project-1", {"preliminary_package": FIELDS})
         calls.promote.assert_called_once_with(a_context(), CODE)
 
-    def test_the_freeze_is_audited_with_the_version(self, use_case, audit_log):
-        use_case.execute(a_context(), CODE)
+    def test_the_freeze_is_audited_and_the_package_returned_as_a_get_would_afterwards(
+        self, use_case, audit_log
+    ):
+        result = use_case.execute(a_context(), CODE)
 
         (event,) = events(audit_log)
         assert (event.entity, event.entity_id, event.action) == (
@@ -113,10 +115,6 @@ class TestSuccess:
         assert event.old_value == {"phase": 3}
         assert event.new_value == {"frozen_version": 1}
         assert event.version == 1
-
-    def test_returns_the_package_as_a_get_would_afterwards(self, use_case):
-        result = use_case.execute(a_context(), CODE)
-
         assert (result.package.phase, result.package.frozen_version) == (4, 1)
         assert result.package.fields["alternatives"] == FIELDS["alternatives"]
         assert (result.package.permissions.can_edit, result.package.permissions.can_promote) == (
@@ -207,8 +205,8 @@ class TestRejections:
         self.assert_nothing_done(packages, promotion)
         assert [e.new_value for e in rejected(audit_log)] == [{"error": "no_next_phase"}]
 
-    def test_a_service_rejection_after_finalizing_rolls_the_whole_transaction_back(
-        self, use_case, packages, promotion
+    def test_a_service_rejection_after_finalizing_rolls_the_whole_transaction_back_unaudited(
+        self, use_case, packages, promotion, audit_log
     ):
         promotion.promote.return_value = Transition(False, "promote", 3, 3, None, NoNextPhase())
 
@@ -217,13 +215,6 @@ class TestRejections:
 
         assert raised.value.code == "no_next_phase"
         packages.finalize.assert_called_once()
-
-    def test_a_service_rejection_audits_no_freeze(self, use_case, promotion, audit_log):
-        promotion.promote.return_value = Transition(False, "promote", 3, 3, None, NoNextPhase())
-
-        with pytest.raises(PromotionRejected):
-            use_case.execute(a_context(), CODE)
-
         assert [e for e in events(audit_log) if e.action == "freeze"] == []
 
     @pytest.mark.parametrize("role", [Role.PARTNER, Role.DIRECTOR])

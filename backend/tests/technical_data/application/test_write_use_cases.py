@@ -55,19 +55,20 @@ def verify_all(projects, data, roles, audit_log):
 
 
 class TestEditDatum:
-    def test_saves_only_the_changed_datum_and_returns_the_sheet(self, edit, data):
+    def test_saves_only_the_changed_datum_of_the_locked_project_and_audits_it(
+        self, edit, projects, roles, data, audit_log
+    ):
         result = edit()
 
+        projects.find.assert_called_once_with(CODE, lock=True)
+        # The project roles are those of the person in that project.
+        roles.roles_of.assert_called_once_with("project-1", "user-1")
         assert result.error is None
         assert result.sheet.get("builtArea").value == "138"
         saved_id, saved = data.save.call_args.args
         assert saved_id == "project-1"
         assert [d.field_id for d in saved] == ["builtArea"]
         assert saved[0].value == "138" and saved[0].original == "142"
-
-    def test_audits_who_what_before_and_after(self, edit, audit_log):
-        edit()
-
         (event,) = ok_events(audit_log)
         assert (event.user_id, event.entity, event.entity_id, event.action) == (
             "user-1",
@@ -77,11 +78,6 @@ class TestEditDatum:
         )
         assert event.old_value == {"value": "142", "verified": False}
         assert event.new_value == {"value": "138", "verified": False}
-
-    def test_locks_the_project_while_it_edits(self, edit, projects):
-        edit()
-
-        projects.find.assert_called_once_with(CODE, lock=True)
 
     def test_an_unknown_project_is_not_found_and_nothing_is_written(
         self, edit, projects, data, audit_log
@@ -106,11 +102,6 @@ class TestEditDatum:
         assert event.action == "edit"
         assert event.new_value["error"] == "no_authority"
         assert ok_events(audit_log) == []
-
-    def test_the_project_roles_are_those_of_the_person_in_that_project(self, edit, roles):
-        edit()
-
-        roles.roles_of.assert_called_once_with("project-1", "user-1")
 
     @pytest.mark.parametrize("phase", [0, 1, 3, 7])
     def test_outside_the_briefing_phase_it_is_a_conflict_and_audited(

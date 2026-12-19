@@ -87,7 +87,7 @@ def impact_with(area, **changes):
 
 
 class TestCreate:
-    def test_a_new_change_is_a_version_1_proposal(self):
+    def test_a_new_change_is_a_version_1_proposal_with_its_impact_and_documents(self):
         change = ChangeRequest.create(project_id=PROJECT_ID, data=DATA)
 
         assert (change.id, change.project_id) == ("", PROJECT_ID)
@@ -97,17 +97,7 @@ class TestCreate:
             None,
             None,
         )
-
-    def test_the_texts_are_trimmed(self):
-        change = ChangeRequest.create(
-            project_id=PROJECT_ID, data=data_with(origin="  Petición (sample)  ")
-        )
-
-        assert change.origin == "Petición (sample)"
-
-    def test_the_impact_keeps_the_five_areas_with_their_flag_and_description(self):
-        change = ChangeRequest.create(project_id=PROJECT_ID, data=DATA)
-
+        assert change.affected_documents == (LINK, DELIVERABLE_ID)
         assert isinstance(change.impact, Impact)
         assert change.impact.scope == ImpactArea(
             True, "Cambia el alcance del anteproyecto (sample)."
@@ -127,12 +117,31 @@ class TestCreate:
             },
         }
 
-    def test_the_options_are_trimmed_and_blank_ones_dropped(self):
-        change = ChangeRequest.create(
-            project_id=PROJECT_ID, data=data_with(options=["  Uno (sample) ", " ", "Dos (sample)"])
-        )
+    @pytest.mark.parametrize(
+        ("field", "value", "expected"),
+        [
+            pytest.param(
+                "origin", "  Petición (sample)  ", "Petición (sample)", id="texts are trimmed"
+            ),
+            pytest.param(
+                "options",
+                ["  Uno (sample) ", " ", "Dos (sample)"],
+                ("Uno (sample)", "Dos (sample)"),
+                id="options trimmed and blank ones dropped",
+            ),
+            pytest.param(
+                "affected_documents",
+                [f"  {LINK} ", "  "],
+                (LINK,),
+                id="documents trimmed and blank ones dropped",
+            ),
+            pytest.param("affected_documents", [], (), id="documents may be empty"),
+        ],
+    )
+    def test_the_texts_and_lists_are_normalized(self, field, value, expected):
+        change = ChangeRequest.create(project_id=PROJECT_ID, data=data_with(**{field: value}))
 
-        assert change.options == ("Uno (sample)", "Dos (sample)")
+        assert getattr(change, field) == expected
 
     def test_the_decision_starts_empty_when_it_is_not_given(self):
         change = ChangeRequest.create(
@@ -141,11 +150,6 @@ class TestCreate:
         )
 
         assert change.decision == ""
-
-    def test_affected_documents_accept_links_and_deliverable_ids(self):
-        change = ChangeRequest.create(project_id=PROJECT_ID, data=DATA)
-
-        assert change.affected_documents == (LINK, DELIVERABLE_ID)
 
     @pytest.mark.parametrize("field", ["origin", "cause", "description", "recommendation"])
     def test_the_required_texts_are_required(self, field):
@@ -161,49 +165,42 @@ class TestCreate:
                 data={name: value for name, value in DATA.items() if name != "cause"},
             )
 
-    def test_a_text_longer_than_the_limit_is_refused(self):
+    @pytest.mark.parametrize("field", ["origin", "decision"])
+    def test_a_text_longer_than_the_limit_is_refused(self, field):
         with pytest.raises(InvalidField) as error:
-            ChangeRequest.create(project_id=PROJECT_ID, data=data_with(origin="x" * 5001))
+            ChangeRequest.create(project_id=PROJECT_ID, data=data_with(**{field: "x" * 5001}))
 
-        assert error.value.field == "origin"
+        assert error.value.field == field
 
-    def test_the_impact_must_be_an_object_with_the_five_areas(self):
-        with pytest.raises(InvalidField) as error:
-            ChangeRequest.create(project_id=PROJECT_ID, data=data_with(impact=[]))
-
-        assert error.value.field == "impact"
-
-    def test_an_area_cannot_be_missing(self):
-        impact = {name: value for name, value in DATA["impact"].items() if name != "schedule"}
-
+    @pytest.mark.parametrize(
+        ("impact", "field"),
+        [
+            pytest.param([], "impact", id="not an object"),
+            pytest.param(
+                {name: value for name, value in DATA["impact"].items() if name != "schedule"},
+                "impact",
+                id="missing area",
+            ),
+            pytest.param(
+                {**DATA["impact"], "cost": {"applies": False, "description": ""}},
+                "impact",
+                id="unknown area",
+            ),
+            pytest.param(
+                impact_with("scope", applies="yes"), "impact.scope", id="flag not boolean"
+            ),
+            pytest.param(
+                impact_with("design", description=" "),
+                "impact.design",
+                id="marked area without description",
+            ),
+        ],
+    )
+    def test_the_impact_must_have_the_five_areas_with_flag_and_description(self, impact, field):
         with pytest.raises(InvalidField) as error:
             ChangeRequest.create(project_id=PROJECT_ID, data=data_with(impact=impact))
 
-        assert error.value.field == "impact"
-
-    def test_an_unknown_area_is_refused(self):
-        impact = {**DATA["impact"], "cost": {"applies": False, "description": ""}}
-
-        with pytest.raises(InvalidField) as error:
-            ChangeRequest.create(project_id=PROJECT_ID, data=data_with(impact=impact))
-
-        assert error.value.field == "impact"
-
-    def test_each_area_needs_a_boolean_flag_and_a_description(self):
-        with pytest.raises(InvalidField) as error:
-            ChangeRequest.create(
-                project_id=PROJECT_ID, data=data_with(impact=impact_with("scope", applies="yes"))
-            )
-
-        assert error.value.field == "impact.scope"
-
-    def test_a_marked_area_needs_its_description(self):
-        with pytest.raises(InvalidField) as error:
-            ChangeRequest.create(
-                project_id=PROJECT_ID, data=data_with(impact=impact_with("design", description=" "))
-            )
-
-        assert error.value.field == "impact.design"
+        assert error.value.field == field
 
     def test_an_unmarked_area_may_keep_an_empty_description(self):
         change = ChangeRequest.create(
@@ -213,63 +210,37 @@ class TestCreate:
 
         assert change.impact.schedule == ImpactArea(False, "")
 
-    def test_the_options_must_be_a_list_of_texts(self):
+    @pytest.mark.parametrize(
+        "options",
+        [
+            pytest.param("una sola", id="not a list"),
+            pytest.param([f"Opción {n}" for n in range(21)], id="more than 20"),
+        ],
+    )
+    def test_the_options_must_be_a_limited_list_of_texts(self, options):
         with pytest.raises(InvalidField) as error:
-            ChangeRequest.create(project_id=PROJECT_ID, data=data_with(options="una sola"))
+            ChangeRequest.create(project_id=PROJECT_ID, data=data_with(options=options))
 
         assert error.value.field == "options"
 
-    def test_the_options_are_limited(self):
-        with pytest.raises(InvalidField):
-            ChangeRequest.create(
-                project_id=PROJECT_ID, data=data_with(options=[f"Opción {n}" for n in range(21)])
-            )
-
-    def test_an_affected_document_must_be_a_web_link_or_a_deliverable_id(self):
+    @pytest.mark.parametrize(
+        "documents",
+        [
+            pytest.param(["ftp://example.test/a"], id="not a web link"),
+            pytest.param(["la memoria"], id="free text"),
+            pytest.param(LINK, id="not a list"),
+            pytest.param(
+                [f"https://example.test/documents/{n}" for n in range(21)], id="more than 20"
+            ),
+        ],
+    )
+    def test_affected_documents_are_a_limited_list_of_links_or_deliverable_ids(self, documents):
         with pytest.raises(InvalidField) as error:
             ChangeRequest.create(
-                project_id=PROJECT_ID, data=data_with(affected_documents=["ftp://example.test/a"])
+                project_id=PROJECT_ID, data=data_with(affected_documents=documents)
             )
 
         assert error.value.field == "affected_documents"
-
-    def test_affected_documents_are_trimmed_and_blank_ones_dropped(self):
-        change = ChangeRequest.create(
-            project_id=PROJECT_ID, data=data_with(affected_documents=[f"  {LINK} ", "  "])
-        )
-
-        assert change.affected_documents == (LINK,)
-
-    def test_affected_documents_may_be_empty(self):
-        change = ChangeRequest.create(project_id=PROJECT_ID, data=data_with(affected_documents=[]))
-
-        assert change.affected_documents == ()
-
-    def test_affected_documents_must_be_a_list(self):
-        with pytest.raises(InvalidField) as error:
-            ChangeRequest.create(project_id=PROJECT_ID, data=data_with(affected_documents=LINK))
-
-        assert error.value.field == "affected_documents"
-
-    def test_affected_documents_are_limited(self):
-        links = [f"https://example.test/documents/{n}" for n in range(21)]
-
-        with pytest.raises(InvalidField) as error:
-            ChangeRequest.create(project_id=PROJECT_ID, data=data_with(affected_documents=links))
-
-        assert error.value.field == "affected_documents"
-
-    def test_a_free_text_is_not_an_affected_document(self):
-        with pytest.raises(InvalidField):
-            ChangeRequest.create(
-                project_id=PROJECT_ID, data=data_with(affected_documents=["la memoria"])
-            )
-
-    def test_a_too_long_decision_is_refused(self):
-        with pytest.raises(InvalidField) as error:
-            ChangeRequest.create(project_id=PROJECT_ID, data=data_with(decision="x" * 5001))
-
-        assert error.value.field == "decision"
 
     def test_the_data_must_be_an_object(self):
         with pytest.raises(InvalidField) as error:
@@ -398,52 +369,45 @@ class TestTransitions:
         assert (change.status, change.version) == (ChangeStatus.ANALYZED, 2)
         assert change.decided_by is None
 
-    def test_approving_records_who_when_and_how(self):
+    @pytest.mark.parametrize(
+        ("transition", "medium", "status"),
+        [
+            (Transition.APPROVE, "email", ChangeStatus.APPROVED),
+            (Transition.REJECT, "meeting", ChangeStatus.REJECTED),
+        ],
+    )
+    def test_approving_and_rejecting_record_who_when_and_how(self, transition, medium, status):
         change = a_change(status=ChangeStatus.ANALYZED, version=2).transition(
-            Transition.APPROVE,
+            transition,
             actor="project-director",
             decision_date="2026-12-15",
-            decision_medium="email",
+            decision_medium=medium,
         )
 
-        assert (change.status, change.version) == (ChangeStatus.APPROVED, 3)
+        assert (change.status, change.version) == (status, 3)
         assert (change.decision_date, change.decision_medium, change.decided_by) == (
             AT,
-            DecisionMedium.EMAIL,
-            "project-director",
-        )
-
-    def test_rejecting_records_who_when_and_how(self):
-        change = a_change(status=ChangeStatus.ANALYZED, version=2).transition(
-            Transition.REJECT,
-            actor="project-director",
-            decision_date="2026-12-15",
-            decision_medium="meeting",
-        )
-
-        assert (change.status, change.version) == (ChangeStatus.REJECTED, 3)
-        assert (change.decision_medium, change.decided_by) == (
-            DecisionMedium.MEETING,
+            DecisionMedium(medium),
             "project-director",
         )
 
     @pytest.mark.parametrize("transition", [Transition.APPROVE, Transition.REJECT])
-    def test_approving_and_rejecting_need_the_date(self, transition):
+    @pytest.mark.parametrize(
+        ("decision", "missing"),
+        [
+            ({"decision_medium": "email"}, "decision_date"),
+            ({"decision_date": "2026-12-15"}, "decision_medium"),
+        ],
+    )
+    def test_approving_and_rejecting_need_the_date_and_the_medium(
+        self, transition, decision, missing
+    ):
         with pytest.raises(InvalidField) as error:
             a_change(status=ChangeStatus.ANALYZED).transition(
-                transition, actor="project-director", decision_medium="email"
+                transition, actor="project-director", **decision
             )
 
-        assert error.value.field == "decision_date"
-
-    @pytest.mark.parametrize("transition", [Transition.APPROVE, Transition.REJECT])
-    def test_approving_and_rejecting_need_the_medium(self, transition):
-        with pytest.raises(InvalidField) as error:
-            a_change(status=ChangeStatus.ANALYZED).transition(
-                transition, actor="project-director", decision_date="2026-12-15"
-            )
-
-        assert error.value.field == "decision_medium"
+        assert error.value.field == missing
 
     @pytest.mark.parametrize("value", ["2026-02-30", "15/12/2026", "1999-12-15", 20261215])
     def test_the_decision_date_must_be_a_real_iso_date(self, value):

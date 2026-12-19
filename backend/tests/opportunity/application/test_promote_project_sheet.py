@@ -172,30 +172,25 @@ def events(audit_log) -> list[AuditEvent]:
 
 
 class TestSuccess:
-    def test_finalizes_the_content_with_the_resolved_sheet(self, use_case, sheets):
+    def test_finalizes_the_sheet_the_person_sees_and_then_delegates_the_promotion(
+        self, use_case, sheets, calls, promotion
+    ):
         use_case.execute(a_context(), CODE)
 
         sheets.finalize_content.assert_called_once_with(
             "project-1", {**MANUAL, "sheet": sheet_content(the_sheet())}
         )
-
-    def test_the_frozen_sheet_is_the_one_the_person_sees(self, use_case, sheets):
-        use_case.execute(a_context(), CODE)
-
         content = sheets.finalize_content.call_args.args[1]
         assert content["sheet"]["completion"] == {"filled": 20, "required": 20, "percent": 100}
         values = {f["field"]: f["value"] for b in content["sheet"]["blocks"] for f in b["fields"]}
         assert values["client"] == "Client (sample)"
         assert values["sponsor"] == "sponsor (sample)"
         assert values["confirmed_plan"]["total"] == 65
-
-    def test_the_frozen_sheet_keeps_the_light_of_the_day_of_the_promotion(self, use_case, sheets):
-        """RGB-11 (C): the snapshot stores the calculated light (15 days of a 2-week plan: red)."""
-        use_case.execute(a_context(), CODE)
-
-        content = sheets.finalize_content.call_args.args[1]
-        values = {f["field"]: f["value"] for b in content["sheet"]["blocks"] for f in b["fields"]}
+        # RGB-11 (C): the snapshot stores the light of the day of the promotion (15 days of a
+        # 2-week plan: red).
         assert values["traffic_light"] == "red"
+        assert [c[0] for c in calls.mock_calls] == ["finalize_content", "promote"]
+        promotion.promote.assert_called_once_with(a_context(), CODE)
 
     def test_the_saved_recalculated_plan_is_what_gets_frozen(self, use_case, sheets):
         saved = {"project_type": "rehabilitation", "scale": "large", "weeks": [3] * 7, "total": 21}
@@ -208,14 +203,6 @@ class TestSuccess:
         values = {f["field"]: f["value"] for b in content["sheet"]["blocks"] for f in b["fields"]}
         assert (values["project_type"], values["scale"]) == ("rehabilitation", "large")
         assert values["confirmed_plan"]["total"] == 21
-
-    def test_finalizes_first_and_then_delegates_in_the_promotion_service(
-        self, use_case, calls, promotion
-    ):
-        use_case.execute(a_context(), CODE)
-
-        assert [c[0] for c in calls.mock_calls] == ["finalize_content", "promote"]
-        promotion.promote.assert_called_once_with(a_context(), CODE)
 
     def test_returns_the_sheet_as_a_get_would_after_the_promotion(self, use_case):
         result = use_case.execute(a_context(), CODE)

@@ -86,36 +86,41 @@ class TestPortfolio:
 
         assert [e.code for e in queries.portfolio().entries] == ["PRY-2026-001", "PRY-2026-002"]
 
-    def test_next_milestone_without_date(self, queries, reader):
-        reader.list_projects.return_value = [a_record(next_milestone="Kick-off (sample)")]
-
-        entry = queries.portfolio().entries[0]
-        assert (entry.next_milestone, entry.next_milestone_on) == ("Kick-off (sample)", None)
-
-    def test_next_milestone_carries_its_date(self, queries, reader):
+    @pytest.mark.parametrize("on", [None, date(2026, 10, 30)], ids=["without date", "with date"])
+    def test_next_milestone_carries_its_date_if_any(self, queries, reader, on):
         """RGB-11 (B): the date is the project's `next_milestone_on`."""
         reader.list_projects.return_value = [
-            a_record(next_milestone="Kick-off (sample)", next_milestone_on=date(2026, 10, 30))
+            a_record(next_milestone="Kick-off (sample)", next_milestone_on=on)
         ]
 
-        assert queries.portfolio().entries[0].next_milestone_on == date(2026, 10, 30)
+        entry = queries.portfolio().entries[0]
+        assert (entry.next_milestone, entry.next_milestone_on) == ("Kick-off (sample)", on)
 
-    def test_days_count_from_the_last_audited_event(self, queries, reader):
+    @pytest.mark.parametrize(
+        ("updated_at", "last_audited_at", "days"),
+        [
+            pytest.param(
+                datetime(2026, 9, 1, 8, 0, tzinfo=timezone.utc),
+                datetime(2026, 10, 20, 23, 0, tzinfo=timezone.utc),
+                4,
+                id="from the last audited event",
+            ),
+            pytest.param(
+                datetime(2026, 10, 14, 8, 0, tzinfo=timezone.utc),
+                None,
+                10,
+                id="without audit events from the row update",
+            ),
+        ],
+    )
+    def test_days_count_from_the_last_audited_event_or_the_row_update(
+        self, queries, reader, updated_at, last_audited_at, days
+    ):
         reader.list_projects.return_value = [
-            a_record(
-                updated_at=datetime(2026, 9, 1, 8, 0, tzinfo=timezone.utc),
-                last_audited_at=datetime(2026, 10, 20, 23, 0, tzinfo=timezone.utc),
-            )
+            a_record(updated_at=updated_at, last_audited_at=last_audited_at)
         ]
 
-        assert queries.portfolio().entries[0].days_since_update == 4
-
-    def test_without_audit_events_days_count_from_the_row_update(self, queries, reader):
-        reader.list_projects.return_value = [
-            a_record(updated_at=datetime(2026, 10, 14, 8, 0, tzinfo=timezone.utc))
-        ]
-
-        assert queries.portfolio().entries[0].days_since_update == 10
+        assert queries.portfolio().entries[0].days_since_update == days
 
     def test_entries_carry_the_traffic_light_even_when_paused(self, queries, reader):
         """RGB-11 (C): the light is calculated from the clock; a paused project keeps it."""
@@ -156,18 +161,14 @@ class TestCalculatedTrafficLight:
     @pytest.mark.parametrize(
         ("days_ago", "light"), [(27, "green"), (28, "amber"), (35, "amber"), (36, "red")]
     )
-    def test_the_light_is_decided_with_the_exact_days(self, queries, reader, days_ago, light):
+    def test_the_light_is_decided_with_the_exact_days_as_plain_text(
+        self, queries, reader, days_ago, light
+    ):
         reader.list_projects.return_value = [a_record(current_phase=3, clock=a_clock(3, days_ago))]
 
         entry = queries.portfolio().entries[0]
 
         assert (entry.status, entry.traffic_light) == (light, light)
-
-    def test_the_status_is_plain_text(self, queries, reader):
-        reader.list_projects.return_value = [a_record(current_phase=3, clock=a_clock(3, 30))]
-
-        entry = queries.portfolio().entries[0]
-
         assert type(entry.status) is str and type(entry.traffic_light) is str
 
     def test_a_paused_project_keeps_the_frozen_weeks_and_its_light(self, queries, reader):
@@ -253,13 +254,22 @@ class TestPause:
 
         assert queries.portfolio().entries[0].pause is None
 
-    def test_an_open_pause_carries_reason_date_and_overdue_for_today_utc(self, queries, reader):
+    @pytest.mark.parametrize(
+        ("reason", "expected_resumption", "overdue", "days_overdue"),
+        [
+            pytest.param("client_wait", date(2026, 10, 20), True, 4, id="overdue"),
+            pytest.param("other", date(2026, 10, 24), False, 0, id="due today is not overdue"),
+        ],
+    )
+    def test_an_open_pause_carries_reason_date_and_overdue_for_today_utc(
+        self, queries, reader, reason, expected_resumption, overdue, days_overdue
+    ):
         reader.list_projects.return_value = [
             a_record(
                 current_phase=2,
                 paused=True,
-                pause_reason="client_wait",
-                pause_expected_resumption=date(2026, 10, 20),
+                pause_reason=reason,
+                pause_expected_resumption=expected_resumption,
             )
         ]
 
@@ -267,24 +277,10 @@ class TestPause:
 
         assert entry.status == "paused"
         assert (entry.pause.reason, entry.pause.expected_resumption) == (
-            "client_wait",
-            date(2026, 10, 20),
+            reason,
+            expected_resumption,
         )
-        assert (entry.pause.overdue, entry.pause.days_overdue) == (True, 4)
-
-    def test_a_pause_due_today_is_not_overdue(self, queries, reader):
-        reader.list_projects.return_value = [
-            a_record(
-                current_phase=2,
-                paused=True,
-                pause_reason="other",
-                pause_expected_resumption=date(2026, 10, 24),
-            )
-        ]
-
-        pause = queries.portfolio().entries[0].pause
-
-        assert (pause.overdue, pause.days_overdue) == (False, 0)
+        assert (entry.pause.overdue, entry.pause.days_overdue) == (overdue, days_overdue)
 
     def test_the_flag_alone_is_paused_without_pause_details(self, queries, reader):
         reader.list_projects.return_value = [a_record(current_phase=2, paused=True)]

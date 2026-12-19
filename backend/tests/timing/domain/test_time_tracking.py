@@ -63,17 +63,16 @@ class TestPrdExample:
 
 
 class TestPhases:
-    def test_always_returns_seven_phases_in_order_with_their_plan(self):
+    def test_always_returns_seven_phases_in_order_with_their_plan_and_no_time_if_not_reached(
+        self,
+    ):
         summary = summarize([PhaseSpan(1, D(2026, 1, 5), D(2026, 1, 19))])
 
         assert [p.phase for p in summary.phases] == [1, 2, 3, 4, 5, 6, 7]
         assert [p.plan_weeks for p in summary.phases] == list(PLAN)
-
-    def test_phases_never_reached_have_no_time(self):
-        summary = summarize([PhaseSpan(1, D(2026, 1, 5), D(2026, 1, 19))])
-
         assert summary.phases[0].active_days == 14
         assert all(p.active_days == 0 and p.pause_days == 0 for p in summary.phases[1:])
+        assert summary.current_phase is None  # no phase is open
 
     def test_consecutive_phases_do_not_count_the_boundary_day_twice(self):
         spans = [
@@ -90,11 +89,6 @@ class TestPhases:
 
         assert summary.phases[2].active_days == 14
         assert summary.current_phase == 3
-
-    def test_without_an_open_phase_there_is_no_current_phase(self):
-        summary = summarize([PhaseSpan(1, D(2026, 1, 5), D(2026, 1, 19))])
-
-        assert summary.current_phase is None
 
     def test_phase_zero_has_no_clock(self):
         spans = [
@@ -197,40 +191,32 @@ class TestPauses:
 
 
 class TestDeviation:
-    def test_is_zero_when_closed_phases_match_the_plan(self):
-        spans = [PhaseSpan(1, D(2026, 1, 5), D(2026, 1, 19)), PhaseSpan(2, D(2026, 1, 19), None)]
+    @pytest.mark.parametrize(
+        ("phase_1_ends", "as_of", "deviation"),
+        [
+            pytest.param(
+                D(2026, 1, 19),
+                D(2026, 1, 26),
+                "0.0",
+                id="closed phases match the plan and the unfinished one gives no credit",
+            ),
+            pytest.param(D(2026, 2, 2), D(2026, 2, 9), "2.0", id="closed phase over plan delays"),
+            pytest.param(
+                D(2026, 1, 12), D(2026, 1, 12), "-1.0", id="closed phase under plan is ahead"
+            ),
+            pytest.param(
+                D(2026, 1, 19), D(2026, 3, 2), "3.0", id="current phase over plan adds its excess"
+            ),
+        ],
+    )
+    def test_the_deviation_of_closed_phases_and_the_excess_of_the_current_one(
+        self, phase_1_ends, as_of, deviation
+    ):
+        spans = [PhaseSpan(1, D(2026, 1, 5), phase_1_ends), PhaseSpan(2, phase_1_ends, None)]
 
-        summary = summarize(spans, as_of=D(2026, 1, 26))
+        summary = summarize(spans, as_of=as_of)
 
-        assert summary.deviation_weeks == Decimal("0.0")
-
-    def test_a_closed_phase_over_its_plan_is_a_delay(self):
-        spans = [PhaseSpan(1, D(2026, 1, 5), D(2026, 2, 2)), PhaseSpan(2, D(2026, 2, 2), None)]
-
-        summary = summarize(spans, as_of=D(2026, 2, 9))
-
-        assert summary.deviation_weeks == Decimal("2.0")
-
-    def test_a_closed_phase_under_its_plan_is_ahead_of_schedule(self):
-        spans = [PhaseSpan(1, D(2026, 1, 5), D(2026, 1, 12)), PhaseSpan(2, D(2026, 1, 12), None)]
-
-        summary = summarize(spans, as_of=D(2026, 1, 12))
-
-        assert summary.deviation_weeks == Decimal("-1.0")
-
-    def test_an_unfinished_phase_under_its_plan_gives_no_credit(self):
-        spans = [PhaseSpan(1, D(2026, 1, 5), D(2026, 1, 19)), PhaseSpan(2, D(2026, 1, 19), None)]
-
-        summary = summarize(spans, as_of=D(2026, 1, 26))
-
-        assert summary.deviation_weeks == Decimal("0.0")
-
-    def test_the_current_phase_over_its_plan_adds_its_excess(self):
-        spans = [PhaseSpan(1, D(2026, 1, 5), D(2026, 1, 19)), PhaseSpan(2, D(2026, 1, 19), None)]
-
-        summary = summarize(spans, as_of=D(2026, 3, 2))
-
-        assert summary.deviation_weeks == Decimal("3.0")
+        assert summary.deviation_weeks == Decimal(deviation)
 
     def test_pauses_do_not_count_as_delay(self):
         span = PhaseSpan(1, D(2026, 1, 5), D(2026, 3, 2))
@@ -260,47 +246,48 @@ class TestTotals:
 
 
 class TestValidation:
-    def test_end_before_start_is_rejected(self):
+    @pytest.mark.parametrize(
+        ("spans", "as_of"),
+        [
+            pytest.param(
+                [PhaseSpan(1, D(2026, 2, 1), D(2026, 1, 1))], AS_OF, id="end before start"
+            ),
+            pytest.param([PhaseSpan(8, D(2026, 1, 5), None)], AS_OF, id="unknown phase"),
+            pytest.param(
+                [
+                    PhaseSpan(2, D(2026, 1, 5), D(2026, 1, 12)),
+                    PhaseSpan(2, D(2026, 1, 12), D(2026, 1, 19)),
+                ],
+                AS_OF,
+                id="repeated phase",
+            ),
+            pytest.param(
+                [
+                    PhaseSpan(1, D(2026, 1, 5), D(2026, 1, 19)),
+                    PhaseSpan(2, D(2026, 1, 12), D(2026, 1, 26)),
+                ],
+                AS_OF,
+                id="overlapping phases",
+            ),
+            pytest.param(
+                [PhaseSpan(1, D(2026, 1, 5), None), PhaseSpan(2, D(2026, 1, 12), None)],
+                AS_OF,
+                id="two open phases",
+            ),
+            pytest.param(
+                [PhaseSpan(1, D(2026, 6, 1), None)], D(2026, 1, 1), id="starting after as_of"
+            ),
+        ],
+    )
+    def test_inconsistent_phase_spans_are_rejected(self, spans, as_of):
         with pytest.raises(InvalidSpan):
-            summarize([PhaseSpan(1, D(2026, 2, 1), D(2026, 1, 1))])
+            summarize(spans, as_of=as_of)
 
     def test_a_pause_with_end_before_start_is_rejected(self):
         span = PhaseSpan(2, D(2026, 1, 5), D(2026, 3, 2))
 
         with pytest.raises(InvalidSpan):
             summarize([span], [PauseSpan(D(2026, 2, 2), D(2026, 1, 12), PauseReason.OTHER)])
-
-    def test_unknown_phase_is_rejected(self):
-        with pytest.raises(InvalidSpan):
-            summarize([PhaseSpan(8, D(2026, 1, 5), None)])
-
-    def test_repeated_phase_is_rejected(self):
-        spans = [
-            PhaseSpan(2, D(2026, 1, 5), D(2026, 1, 12)),
-            PhaseSpan(2, D(2026, 1, 12), D(2026, 1, 19)),
-        ]
-
-        with pytest.raises(InvalidSpan):
-            summarize(spans)
-
-    def test_overlapping_phases_are_rejected(self):
-        spans = [
-            PhaseSpan(1, D(2026, 1, 5), D(2026, 1, 19)),
-            PhaseSpan(2, D(2026, 1, 12), D(2026, 1, 26)),
-        ]
-
-        with pytest.raises(InvalidSpan):
-            summarize(spans)
-
-    def test_two_open_phases_are_rejected(self):
-        spans = [PhaseSpan(1, D(2026, 1, 5), None), PhaseSpan(2, D(2026, 1, 12), None)]
-
-        with pytest.raises(InvalidSpan):
-            summarize(spans)
-
-    def test_a_span_starting_after_as_of_is_rejected(self):
-        with pytest.raises(InvalidSpan):
-            summarize([PhaseSpan(1, D(2026, 6, 1), None)], as_of=D(2026, 1, 1))
 
     @pytest.mark.parametrize("plan", [(1, 2, 3), (1, 2, 3, 4, 5, 6, 0)])
     def test_the_plan_needs_seven_positive_weeks(self, plan):

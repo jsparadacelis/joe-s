@@ -161,26 +161,18 @@ class TestSaving:
             permissions=SheetPermissions(can_edit=True, can_promote=False),
         )
 
-    def test_the_returned_sheet_carries_the_calculated_traffic_light(self, use_case):
+    def test_the_returned_sheet_keeps_the_untouched_keys_and_calculates_the_traffic_light(
+        self, use_case, sheets
+    ):
         """RGB-11 (C): the editor gets the same AUTO light as the read, with today in UTC."""
         result = use_case.execute(a_context(), CODE, {"contact": "Ana"}, None)
 
         found = {f.field: f.value for b in result.sheet.blocks for f in b.fields}
         assert found["traffic_light"] == "amber"
-
-    def test_the_traffic_light_is_never_saved_nor_audited(self, use_case, sheets, audit_log):
-        use_case.execute(a_context(), CODE, {"contact": "Ana"}, PLAN)
-
-        saved = sheets.save_content.call_args.args[1]
-        assert "traffic_light" not in saved
-        assert "traffic_light" not in str([c.args[0] for c in audit_log.record.call_args_list])
-
-    def test_the_keys_not_touched_survive_in_the_returned_sheet(self, use_case):
-        result = use_case.execute(a_context(), CODE, {"contact": "Ana"}, None)
-
-        found = {f.field: f.value for b in result.sheet.blocks for f in b.fields}
         assert found["sponsor"] == "Old sponsor"
         assert found["contact"] == "Ana"
+        # The project is read locked so the edit cannot race a promotion.
+        sheets.get_project.assert_called_once_with(CODE, lock=True)
 
     def test_works_without_a_deliverable_row(self, use_case, sheets):
         sheets.get_content.return_value = None
@@ -190,8 +182,12 @@ class TestSaving:
         assert result.error is None
         sheets.save_content.assert_called_once_with("project-1", {"contact": "Ana"})
 
-    def test_saves_the_plan_with_its_total(self, use_case, sheets):
+    def test_saves_the_plan_with_its_total_and_never_writes_the_baseline(
+        self, use_case, sheets, plans
+    ):
         result = use_case.execute(a_context(), CODE, None, PLAN)
+
+        assert {c[0] for c in plans.method_calls} <= {"get"}
 
         sheets.save_content.assert_called_once_with("project-1", {"plan": SAVED_PLAN})
         found = {f.field: f.value for b in result.sheet.blocks for f in b.fields}
@@ -199,26 +195,21 @@ class TestSaving:
         assert found["project_type"] == "rehabilitation"
         assert found["confirmed_plan"]["total"] == 75
 
-    def test_fields_and_plan_in_a_single_save(self, use_case, sheets):
+    def test_fields_and_plan_in_a_single_save_without_the_traffic_light_nor_the_phase(
+        self, use_case, sheets, audit_log
+    ):
         use_case.execute(a_context(), CODE, {"contact": "Ana"}, PLAN)
 
         sheets.save_content.assert_called_once_with(
             "project-1", {"contact": "Ana", "plan": SAVED_PLAN}
         )
-
-    def test_the_baseline_is_never_written(self, use_case, plans):
-        use_case.execute(a_context(), CODE, None, PLAN)
-
-        assert {c[0] for c in plans.method_calls} <= {"get"}
+        assert "traffic_light" not in sheets.save_content.call_args.args[1]
+        assert "traffic_light" not in str([c.args[0] for c in audit_log.record.call_args_list])
+        assert {c[0] for c in sheets.method_calls} <= {"get_project", "get_content", "save_content"}
 
     @pytest.mark.parametrize("role", [Role.PARTNER, Role.DIRECTOR])
     def test_partner_and_director_can_edit(self, use_case, role):
         assert use_case.execute(a_context(role), CODE, {"contact": "x"}, None).error is None
-
-    def test_it_never_touches_the_phase(self, use_case, sheets):
-        use_case.execute(a_context(), CODE, {"contact": "x"}, PLAN)
-
-        assert {c[0] for c in sheets.method_calls} <= {"get_project", "get_content", "save_content"}
 
 
 class TestRejections:
@@ -233,7 +224,7 @@ class TestRejections:
         audit_log.record.assert_not_called()
 
     @pytest.mark.parametrize("phase", [0, 2, 5, 7])
-    def test_only_phase_1_is_editable(self, use_case, sheets, audit_log, phase):
+    def test_only_phase_1_is_editable(self, use_case, sheets, plans, audit_log, phase):
         sheets.get_project.return_value = a_project(phase=phase)
 
         result = use_case.execute(a_context(), CODE, {"contact": "x"}, None)
@@ -241,6 +232,8 @@ class TestRejections:
         assert result.sheet is None
         assert isinstance(result.error, SheetNotEditable)
         sheets.save_content.assert_not_called()
+        sheets.get_content.assert_not_called()
+        plans.get.assert_not_called()
         (event,) = events(audit_log)
         assert (event.entity, event.entity_id, event.action) == ("project_sheet", CODE, "update")
         assert event.outcome is Outcome.REJECTED
@@ -251,14 +244,10 @@ class TestRejections:
     @pytest.mark.parametrize(
         "role", [Role.PROJECT_DIRECTOR, Role.TECHNICAL_LEAD, Role.ARCHITECT, Role.SITE_COLLABORATOR]
     )
-    def test_the_other_roles_have_no_authority(self, use_case, sheets, role):
+    def test_the_other_roles_have_no_authority_and_it_is_audited(
+        self, use_case, sheets, audit_log, role
+    ):
         result = use_case.execute(a_context(role), CODE, {"contact": "x"}, None)
-
-        assert isinstance(result.error, NoAuthority)
-        sheets.save_content.assert_not_called()
-
-    def test_a_role_without_authority_is_rejected_and_audited(self, use_case, sheets, audit_log):
-        result = use_case.execute(a_context(Role.PROJECT_DIRECTOR), CODE, {"contact": "x"}, None)
 
         assert result.sheet is None
         assert isinstance(result.error, NoAuthority)
@@ -312,14 +301,6 @@ class TestRejections:
         assert event.new_value == {"error": code}
         assert event.old_value == {"phase": 1}
 
-    def test_nothing_is_read_or_saved_when_rejected_for_the_phase(self, use_case, sheets, plans):
-        sheets.get_project.return_value = a_project(phase=2)
-
-        use_case.execute(a_context(), CODE, {"contact": "x"}, None)
-
-        sheets.get_content.assert_not_called()
-        plans.get.assert_not_called()
-
 
 class TestAudit:
     def test_update_records_previous_and_new_values_of_the_touched_fields(
@@ -334,9 +315,12 @@ class TestAudit:
         assert event.new_value == {"sponsor": "New", "team": None, "contact": "Ana"}
         assert (event.study_id, event.user_id) == ("demo-study", "demo-user")
 
-    def test_untouched_fields_are_not_in_the_audit(self, use_case, audit_log):
+    def test_only_fields_write_one_update_event_without_the_untouched_fields(
+        self, use_case, audit_log
+    ):
         use_case.execute(a_context(), CODE, {"contact": "Ana"}, None)
 
+        assert [e.action for e in events(audit_log)] == ["update"]
         (event,) = events(audit_log)
         assert set(event.old_value) == set(event.new_value) == {"contact"}
 
@@ -380,19 +364,12 @@ class TestAudit:
         (event,) = events(audit_log)
         assert event.old_value is None
 
-    def test_fields_and_plan_write_one_event_each(self, use_case, audit_log):
+    def test_fields_and_plan_write_one_sheet_event_each_and_no_phase_change(
+        self, use_case, audit_log
+    ):
         use_case.execute(a_context(), CODE, {"contact": "Ana"}, PLAN)
 
         assert [e.action for e in events(audit_log)] == ["update", "recalculate_plan"]
-
-    def test_only_fields_do_not_write_a_plan_event(self, use_case, audit_log):
-        use_case.execute(a_context(), CODE, {"contact": "Ana"}, None)
-
-        assert [e.action for e in events(audit_log)] == ["update"]
-
-    def test_no_event_reports_a_phase_change(self, use_case, audit_log):
-        use_case.execute(a_context(), CODE, {"contact": "Ana"}, PLAN)
-
         assert all(e.entity == "project_sheet" for e in events(audit_log))
 
 
@@ -416,9 +393,3 @@ class TestPermissionsOfTheResult:
 
         assert result.sheet.completion.percent == 100
         assert result.sheet.permissions == SheetPermissions(can_edit=True, can_promote=True)
-
-
-def test_the_project_is_read_locked_so_it_cannot_race_a_promotion(use_case, sheets):
-    use_case.execute(a_context(), CODE, {"contact": "Ana"}, None)
-
-    sheets.get_project.assert_called_once_with(CODE, lock=True)

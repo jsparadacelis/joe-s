@@ -249,30 +249,26 @@ def test_a_multipart_plot_inside_the_window_keeps_every_part():
 # --- the requested grid ------------------------------------------------------------------------
 
 
-def test_the_grid_asks_for_one_cell_per_five_metres_rounded_up():
-    window = plan_relief_window(square_plot(0, 0, 202, 101), options()).window
-
+def test_the_grid_cell_and_its_limit_are_documented():
     assert CELL_SIZE_M == 5
-    assert window.grid_size == (41, 21)  # ceil(202 / 5), ceil(101 / 5)
-
-
-def test_a_window_of_exact_multiples_of_five_has_no_extra_cell():
-    window = plan_relief_window(square_plot(0, 0, 200, 100), options()).window
-
-    assert window.grid_size == (40, 20)
-
-
-def test_the_largest_window_is_capped_at_the_documented_limit():
-    window = plan_relief_window(square_plot(0, 0, 900, 900), options(0, 500)).window
-
     assert MAX_CELLS_PER_SIDE == 100
-    assert window.grid_size == (100, 100)
 
 
-def test_a_tiny_window_still_asks_for_at_least_two_cells_per_side():
-    window = plan_relief_window(square_plot(0, 0, 3, 3), options()).window
+@pytest.mark.parametrize(
+    ("side_x", "side_y", "grid_size"),
+    [
+        pytest.param(202, 101, (41, 21), id="ceil(side / 5)"),
+        pytest.param(200, 100, (40, 20), id="exact multiples of five add no cell"),
+        pytest.param(900, 900, (100, 100), id="the largest window is capped"),
+        pytest.param(3, 3, (2, 2), id="a tiny window still has two cells per side"),
+    ],
+)
+def test_the_grid_asks_for_one_cell_per_five_metres_rounded_up_within_limits(
+    side_x, side_y, grid_size
+):
+    window = plan_relief_window(square_plot(0, 0, side_x, side_y), options()).window
 
-    assert window.grid_size == (2, 2)
+    assert window.grid_size == grid_size
 
 
 # --- the height grid ---------------------------------------------------------------------------
@@ -292,26 +288,28 @@ def test_cells_without_data_are_null_and_ignored_by_min_and_max():
     assert (grid.min_m, grid.max_m) == (5.0, 7.0)
 
 
-def test_a_grid_where_every_cell_lacks_data_is_refused():
+def _heights(ncols, nrows):
+    return tuple(float(i) for i in range(max(ncols * nrows, 0)))
+
+
+@pytest.mark.parametrize(
+    ("ncols", "nrows", "values"),
+    [
+        pytest.param(2, 1, (None, None), id="every cell lacks data"),
+        pytest.param(3, 2, (1.0, 2.0, 3.0), id="values do not match the size"),
+        *(
+            pytest.param(ncols, nrows, _heights(ncols, nrows), id=f"size {ncols}x{nrows}")
+            for ncols, nrows in [(0, 2), (2, 0), (-1, 3), (1, 1)]
+        ),
+        *(
+            pytest.param(2, 1, (1.0, bad), id=f"non-finite height {bad}")
+            for bad in (math.nan, math.inf, -math.inf)
+        ),
+    ],
+)
+def test_a_grid_needs_two_columns_and_rows_of_finite_heights_with_some_data(ncols, nrows, values):
     with pytest.raises(InvalidReliefData):
-        ElevationGrid(2, 1, (None, None))
-
-
-def test_the_number_of_values_must_match_the_size():
-    with pytest.raises(InvalidReliefData):
-        ElevationGrid(3, 2, (1.0, 2.0, 3.0))
-
-
-@pytest.mark.parametrize("size", [(0, 2), (2, 0), (-1, 3), (1, 1)])
-def test_a_grid_needs_at_least_two_columns_and_rows(size):
-    with pytest.raises(InvalidReliefData):
-        ElevationGrid(size[0], size[1], tuple(float(i) for i in range(max(size[0] * size[1], 0))))
-
-
-@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf])
-def test_non_finite_heights_are_refused(bad):
-    with pytest.raises(InvalidReliefData):
-        ElevationGrid(2, 1, (1.0, bad))
+        ElevationGrid(ncols, nrows, values)
 
 
 # --- the relief --------------------------------------------------------------------------------

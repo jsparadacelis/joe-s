@@ -143,8 +143,20 @@ class TestRead:
         assert isinstance(result, ProjectSheet)
         assert result.phase == phase
 
-    def test_composes_project_plan_content_and_traffic_light(self, use_case, sheets, plans):
+    def test_composes_project_plan_content_and_traffic_light_only_reading_without_locking(
+        self, use_case, sheets, plans
+    ):
         result = use_case.read(a_context(), CODE)
+
+        sheets.get_project.assert_called_once_with(CODE)
+        sheets.get_content.assert_called_once_with("project-1")
+        plans.get.assert_called_once_with("project-1")
+        assert {c[0] for c in sheets.method_calls} <= {
+            "get_project",
+            "get_content",
+            "get_frozen",
+        }
+        assert {c[0] for c in plans.method_calls} <= {"get"}
 
         assert result == replace(
             build_sheet(
@@ -161,22 +173,23 @@ class TestRead:
         assert by_name["traffic_light"].value == "green"
         assert by_name["confirmed_plan"].value["total"] == 65
 
-    def test_the_traffic_light_is_calculated_with_today_in_utc(self, use_case, sheets):
+    @pytest.mark.parametrize(
+        ("clock", "light"),
+        [
+            pytest.param(a_clock(12), "amber", id="12 days of a 2-week plan"),
+            pytest.param(None, None, id="without a clock it is empty"),
+        ],
+    )
+    def test_the_traffic_light_is_calculated_with_today_in_utc(
+        self, use_case, sheets, clock, light
+    ):
         """RGB-11 (C): 12 days of the 2-week plan of phase 1 are amber; 3 days are green."""
-        sheets.get_project.return_value = a_project(clock=a_clock(12))
+        sheets.get_project.return_value = a_project(clock=clock)
 
         result = use_case.read(a_context(), CODE)
 
         by_name = {f.field: f for b in result.blocks for f in b.fields}
-        assert by_name["traffic_light"].value == "amber"
-
-    def test_without_a_clock_the_traffic_light_is_empty(self, use_case, sheets):
-        sheets.get_project.return_value = a_project(clock=None)
-
-        result = use_case.read(a_context(), CODE)
-
-        by_name = {f.field: f for b in result.blocks for f in b.fields}
-        assert by_name["traffic_light"].value is None
+        assert by_name["traffic_light"].value == light
 
     def test_the_clock_of_the_use_case_decides_today(self, sheets, plans):
         sheets.get_project.return_value = a_project(clock=a_clock(11))
@@ -186,13 +199,6 @@ class TestRead:
 
         by_name = {f.field: f for b in result.blocks for f in b.fields}
         assert by_name["traffic_light"].value == "amber"  # 12 days: 85.7 % of the plan
-
-    def test_reads_with_the_right_keys_and_without_locking(self, use_case, sheets, plans):
-        use_case.read(a_context(), CODE)
-
-        sheets.get_project.assert_called_once_with(CODE)
-        sheets.get_content.assert_called_once_with("project-1")
-        plans.get.assert_called_once_with("project-1")
 
     def test_without_a_deliverable_row_everything_manual_is_empty(self, use_case, sheets):
         sheets.get_content.return_value = None
@@ -212,16 +218,6 @@ class TestRead:
 
         by_name = {f.field: f for b in result.blocks for f in b.fields}
         assert by_name["confirmed_plan"].value is None
-
-    def test_it_only_reads(self, use_case, sheets, plans):
-        use_case.read(a_context(), CODE)
-
-        assert {c[0] for c in sheets.method_calls} <= {
-            "get_project",
-            "get_content",
-            "get_frozen",
-        }
-        assert {c[0] for c in plans.method_calls} <= {"get"}
 
 
 MANUAL_100 = {

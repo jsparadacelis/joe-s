@@ -117,10 +117,15 @@ def transitioner(repo, roles, audit_log):
 
 
 class TestCreate:
-    def test_a_new_change_is_a_version_1_proposal_and_it_is_audited(self, creator, repo, audit_log):
+    def test_a_new_change_is_a_version_1_proposal_with_the_creators_permissions_and_audited(
+        self, creator, repo, audit_log
+    ):
         result = creator.execute(a_context(), CODE, DATA)
 
         assert result.error is None
+        assert isinstance(result.change_request, ChangeRequestView)
+        assert result.change_request.permissions.can_edit is True
+        assert result.change_request.permissions.actions == ("analyze",)
         saved = result.change_request.change_request
         assert (saved.id, saved.status, saved.version) == (CHANGE_ID, ChangeStatus.PROPOSED, 1)
         assert saved.affected_documents == (LINK, DELIVERABLE_ID)
@@ -138,13 +143,6 @@ class TestCreate:
         assert (event.new_value["status"], event.new_value["version"]) == ("proposed", 1)
         assert event.new_value["impact"] == DATA["impact"]
         json.dumps(event.new_value)
-
-    def test_the_view_carries_the_permissions_of_the_creator(self, creator):
-        result = creator.execute(a_context(), CODE, DATA)
-
-        assert isinstance(result.change_request, ChangeRequestView)
-        assert result.change_request.permissions.can_edit is True
-        assert result.change_request.permissions.actions == ("analyze",)
 
     def test_an_unknown_project_is_raised_and_not_audited(self, creator, repo, audit_log):
         repo.get_project.return_value = None
@@ -373,14 +371,14 @@ class TestTransition:
         assert event.new_value == {"status": "analyzed", "version": 2}
 
     @pytest.mark.parametrize(
-        ("action", "status", "medium"),
+        ("action", "status", "medium", "actions_left"),
         [
-            ("approve", ChangeStatus.APPROVED, DecisionMedium.SIGNATURE),
-            ("reject", ChangeStatus.REJECTED, DecisionMedium.MEETING),
+            ("approve", ChangeStatus.APPROVED, DecisionMedium.SIGNATURE, ("implement",)),
+            ("reject", ChangeStatus.REJECTED, DecisionMedium.MEETING, ()),
         ],
     )
-    def test_the_project_director_records_the_decision_of_the_promoter(
-        self, transitioner, repo, audit_log, action, status, medium
+    def test_the_project_director_records_the_decision_of_the_promoter_and_edition_ends(
+        self, transitioner, repo, audit_log, action, status, medium, actions_left
     ):
         repo.get.return_value = a_change(ChangeStatus.ANALYZED, 2)
 
@@ -416,21 +414,8 @@ class TestTransition:
             "decision_date": "2026-12-15",
             "decision_medium": medium.value,
         }
-
-    def test_a_decided_change_has_no_edition_left(self, transitioner, repo):
-        repo.get.return_value = a_change(ChangeStatus.ANALYZED, 2)
-
-        result = transitioner.execute(
-            a_context(),
-            CODE,
-            CHANGE_ID,
-            "approve",
-            decision_date="2026-12-15",
-            decision_medium="email",
-        )
-
         assert result.change_request.permissions.can_edit is False
-        assert result.change_request.permissions.actions == ("implement",)
+        assert result.change_request.permissions.actions == actions_left
 
     @pytest.mark.parametrize("action", ["approve", "reject"])
     @pytest.mark.parametrize(
@@ -583,7 +568,7 @@ class TestTransition:
 
 
 class TestList:
-    def test_lists_each_change_with_the_permissions_of_the_asker(self, repo):
+    def test_lists_each_change_with_the_permissions_of_the_asker_and_saves_nothing(self, repo):
         roles = create_autospec(ProjectRoleReader, spec_set=True, instance=True)
         roles.roles_of.return_value = PROJECT_DIRECTOR
         repo.list.return_value = [
@@ -608,6 +593,8 @@ class TestList:
             (False, ()),
         ]
         repo.list.assert_called_once_with("project-1")
+        repo.add.assert_not_called()
+        repo.save.assert_not_called()
 
     def test_the_rest_of_the_team_does_not_see_the_decision(self, repo, roles):
         roles.roles_of.return_value = ARCHITECT
@@ -629,14 +616,6 @@ class TestList:
         repo.list.return_value = []
 
         assert ListChangeRequests(repo, roles).read(a_context(), CODE) == []
-
-    def test_reading_saves_nothing(self, repo, roles):
-        repo.list.return_value = [a_change()]
-
-        ListChangeRequests(repo, roles).read(a_context(), CODE)
-
-        repo.add.assert_not_called()
-        repo.save.assert_not_called()
 
     def test_an_unknown_project_is_raised(self, repo, roles):
         repo.get_project.return_value = None

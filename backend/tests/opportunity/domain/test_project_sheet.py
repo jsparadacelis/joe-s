@@ -114,8 +114,10 @@ def field(result, block_name, name):
 
 
 class TestStructure:
-    def test_eight_blocks_in_order(self):
-        assert [b.block for b in sheet().blocks] == [
+    def test_eight_blocks_with_their_fields_in_order(self):
+        result = sheet()
+
+        assert [b.block for b in result.blocks] == [
             "identification",
             "engagement",
             "governance",
@@ -125,10 +127,6 @@ class TestStructure:
             "information",
             "status",
         ]
-
-    def test_fields_per_block_in_order(self):
-        result = sheet()
-
         assert {b.block: [f.field for f in b.fields] for b in result.blocks} == {
             "identification": [
                 "code",
@@ -159,6 +157,8 @@ class TestStructure:
 
         optional = {f.field for b in result.blocks for f in b.fields if not f.required}
         assert optional == {"team", "external_collaborators", "traffic_light"}
+        assert field(result, "governance", "team").required is False
+        assert field(result, "governance", "sponsor").required is True
 
     def test_the_sources(self):
         result = sheet()
@@ -183,17 +183,13 @@ class TestStructure:
         with pytest.raises(FrozenInstanceError):
             result.code = "other"
 
-    def test_code_and_phase_come_from_the_project(self):
+
+class TestPrefilledValues:
+    def test_code_phase_and_identification_are_prefilled_from_the_project(self):
         result = sheet()
 
         assert result.code == CODE
         assert result.phase == 1
-
-
-class TestPrefilledValues:
-    def test_identification_is_prefilled(self):
-        result = sheet()
-
         assert field(result, "identification", "code").value == CODE
         assert field(result, "identification", "name").value == "Warehouse (sample)"
         assert field(result, "identification", "client").value == "Client (sample)"
@@ -216,20 +212,17 @@ class TestPrefilledValues:
         assert field(result, "timing", "confirmed_plan").value is None
         assert block(result, "timing").filled == 0
 
-    def test_the_traffic_light_is_calculated_from_the_clock_of_the_project(self):
-        """RGB-11 (C): 12 days of a 2-week plan is 85.7 %: amber."""
-        result = sheet(project=a_project(a_clock(12)))
-
-        assert field(result, "status", "traffic_light").value == "amber"
-        assert type(field(result, "status", "traffic_light").value) is str  # JSON-ready
-
     @pytest.mark.parametrize(
         ("days", "light"), [(3, "green"), (11, "green"), (12, "amber"), (14, "amber"), (15, "red")]
     )
-    def test_the_light_is_decided_with_the_exact_days_of_the_phase_plan(self, days, light):
+    def test_the_light_is_calculated_from_the_clock_with_the_exact_days_of_the_phase_plan(
+        self, days, light
+    ):
+        """RGB-11 (C): e.g. 12 days of a 2-week plan is 85.7 %: amber."""
         result = sheet(project=a_project(a_clock(days)))
 
         assert field(result, "status", "traffic_light").value == light
+        assert type(field(result, "status", "traffic_light").value) is str  # JSON-ready
 
     def test_the_light_moves_with_the_reference_date(self):
         project = a_project(a_clock(3))
@@ -339,7 +332,7 @@ class TestCompletion:
         }
         assert result.completion == Completion(filled=7, required=20, percent=35)
 
-    def test_everything_filled_is_100_percent(self):
+    def test_everything_filled_with_the_project_milestone_is_100_percent(self):
         result = sheet(MANUAL_FIELDS, project=with_milestone())
 
         assert all(b.complete and b.filled == b.required for b in result.blocks)
@@ -407,9 +400,6 @@ class TestCompletion:
         assert result.completion.filled == 7 + manual_filled
         assert result.completion.percent == percent
 
-    def test_the_project_milestone_completes_the_last_two_fields(self):
-        assert sheet(MANUAL_FIELDS, project=with_milestone()).completion.percent == 100
-
     def test_completion_is_the_sum_of_the_blocks(self):
         result = sheet({"sponsor": "Sponsor (sample)", "contact": "Contact (sample)"})
 
@@ -418,12 +408,6 @@ class TestCompletion:
 
     def test_manual_none_mapping_is_the_same_as_empty(self):
         assert sheet(None) == sheet({})
-
-    def test_optional_fields_are_never_marked_required(self):
-        result = sheet()
-
-        assert field(result, "governance", "team").required is False
-        assert field(result, "governance", "sponsor").required is True
 
 
 class TestCompletionPercent:

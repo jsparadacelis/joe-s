@@ -89,10 +89,17 @@ def audit_log():
 
 
 class TestCreate:
-    def test_an_editor_creates_an_open_risk_and_it_is_audited(self, repo, roles, audit_log):
+    def test_an_editor_creates_an_open_risk_with_their_permissions_and_it_is_audited(
+        self, repo, roles, audit_log
+    ):
         result = CreateRisk(repo, roles, audit_log).execute(a_context(), CODE, RISK_DATA)
 
         assert result.error is None
+        assert isinstance(result.risk, RiskView)
+        assert (result.risk.permissions.can_edit, result.risk.permissions.actions) == (
+            True,
+            ("close", "occur"),
+        )
         saved = result.risk.risk
         assert (saved.id, saved.kind, saved.status, saved.version) == (
             "risk-1",
@@ -128,15 +135,6 @@ class TestCreate:
         )
 
         assert result.risk.risk.kind is RiskKind.ISSUE
-
-    def test_the_view_carries_the_permissions_of_the_editor(self, repo, roles, audit_log):
-        result = CreateRisk(repo, roles, audit_log).execute(a_context(), CODE, RISK_DATA)
-
-        assert isinstance(result.risk, RiskView)
-        assert (result.risk.permissions.can_edit, result.risk.permissions.actions) == (
-            True,
-            ("close", "occur"),
-        )
 
     def test_an_unknown_project_is_raised(self, repo, roles, audit_log):
         repo.get_project.return_value = None
@@ -190,7 +188,9 @@ class TestCreate:
 
 
 class TestProposeFromAlert:
-    def test_an_active_alert_becomes_a_proposed_risk(self, repo, alerts, roles, audit_log):
+    def test_an_active_alert_becomes_a_proposed_risk_to_accept_or_dismiss(
+        self, repo, alerts, roles, audit_log
+    ):
         result = ProposeRiskFromAlert(repo, alerts, roles, audit_log).execute(
             a_context(), CODE, {"alert_code": "pre_1980_building"}
         )
@@ -214,12 +214,6 @@ class TestProposeFromAlert:
         )
         assert event.new_value["status"] == "proposed"
         assert event.new_value["origin_alert"] == "pre_1980_building"
-
-    def test_the_proposal_offers_accept_and_dismiss(self, repo, alerts, roles, audit_log):
-        result = ProposeRiskFromAlert(repo, alerts, roles, audit_log).execute(
-            a_context(), CODE, {"alert_code": "pre_1980_building"}
-        )
-
         assert result.risk.permissions.actions == ("accept", "dismiss")
 
     def test_an_alert_that_is_not_active_is_refused_and_audited(
