@@ -11,7 +11,6 @@ from backend.app.api.dependencies import get_settings
 from backend.app.api.main import create_app
 from backend.app.shared.config import Settings
 from backend.app.shared.demo_data import DEMO_STUDY_ID
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.shared.seed_demo import seed_demo
 
 pytestmark = pytest.mark.integration
@@ -74,7 +73,6 @@ def add_pause(admin, code, phase, started, resumed=None, *, study=STUDY_A, reaso
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(
             "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)'), (%s, 'B (sample)')",

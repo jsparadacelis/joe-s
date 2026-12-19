@@ -12,7 +12,6 @@ from backend.app.lifecycle.application.promotion_service import PromotionService
 from backend.app.lifecycle.domain.errors import NoAuthority
 from backend.app.lifecycle.infrastructure.postgres_lifecycle import PostgresLifecycle
 from backend.app.shared.db import study_transaction
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.domain.context import RequestContext, Role
 from backend.app.study.infrastructure.postgres_members import PostgresMembers
 
@@ -39,7 +38,6 @@ def ana():
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute("INSERT INTO studies (id, name) VALUES (%s, 'A (sample)')", (STUDY,))
         for project, code in ((PROJECT, CODE), (OTHER_PROJECT, OTHER_CODE)):

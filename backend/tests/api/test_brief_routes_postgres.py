@@ -21,7 +21,6 @@ from backend.app.lifecycle.domain.ports import DeliverableValidator
 from backend.app.lifecycle.infrastructure.postgres_lifecycle import PostgresLifecycle
 from backend.app.shared.config import Settings
 from backend.app.shared.db import study_transaction
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.domain.context import RequestContext, Role
 from backend.app.technical_data.infrastructure.postgres_technical_data import PostgresTechnicalData
 
@@ -84,7 +83,6 @@ def seed(url, phase=2, brief=None, data=True):
 @pytest.fixture
 def base_url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     return url
 
 

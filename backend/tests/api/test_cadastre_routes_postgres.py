@@ -14,7 +14,6 @@ from backend.app.external_data.domain.errors import CadastreNotFound, CadastreUn
 from backend.app.external_data.domain.ports import CadastreGateway
 from backend.app.shared.config import Settings
 from backend.app.shared.db import close_pools, open_pool
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.tests.external_data.domain.test_cadastral_property import REFERENCE, a_property
 
 pytestmark = pytest.mark.integration
@@ -26,7 +25,6 @@ STUDY_B = "22222222-2222-2222-2222-222222222222"
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(
             "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)'), (%s, 'B (sample)')",

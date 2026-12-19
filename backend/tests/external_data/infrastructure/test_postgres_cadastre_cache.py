@@ -13,7 +13,6 @@ from backend.app.external_data.infrastructure.postgres_cadastre_cache import (
     PostgresCadastreCache,
 )
 from backend.app.shared.db import study_transaction
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.domain.context import RequestContext, Role
 from backend.tests.external_data.domain.test_cadastral_property import REFERENCE, a_property
 from backend.tests.external_data.infrastructure.recorded import fixture, with_holder_fields
@@ -33,7 +32,6 @@ def a_context(study_id):
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(
             "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)'), (%s, 'B (sample)')",

@@ -13,7 +13,6 @@ from backend.app.external_data.domain.relief import (
 )
 from backend.app.external_data.infrastructure.postgres_relief_cache import PostgresReliefCache
 from backend.app.shared.db import study_transaction
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.domain.context import RequestContext, Role
 from backend.tests.external_data.domain.test_plot import REFERENCE, TRIANGLE, _plot_from_metres
 
@@ -51,7 +50,6 @@ def a_context(study_id):
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(
             "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)'), (%s, 'B (sample)')",
@@ -191,7 +189,8 @@ def test_a_window_key_must_be_one_of_the_allowed_shapes(url, key):
 def test_row_level_security_is_forced_on_the_table(url):
     assert admin_rows(
         url,
-        "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = 'relief_cache'",
+        "SELECT relrowsecurity, relforcerowsecurity FROM pg_class "
+        "WHERE relname = 'relief_cache' AND relnamespace = current_schema()::regnamespace",
     ) == [(True, True)]
 
 

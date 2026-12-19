@@ -33,7 +33,6 @@ def a_context(study_id):
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(
             "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)'), (%s, 'B (sample)')",
@@ -333,9 +332,9 @@ class TestStudyIsolation:
 
 
 @pytest.fixture
-def before_021(schema_url, tmp_path):
+def before_021(fresh_schema_url, tmp_path):
     """The schema as it was up to 020, with an active project that has a stored light."""
-    url, _ = schema_url
+    url, _ = fresh_schema_url
     for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
         if path.name < "021":
             shutil.copy(path, tmp_path / path.name)

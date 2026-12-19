@@ -24,7 +24,6 @@ from backend.app.deliverables.domain.errors import ProjectNotFound
 from backend.app.deliverables.domain.ports import DeliverableProject
 from backend.app.deliverables.infrastructure.postgres_deliverables import PostgresDeliverables
 from backend.app.shared.db import study_transaction
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.domain.context import RequestContext, Role
 
 pytestmark = pytest.mark.integration
@@ -62,7 +61,6 @@ def a_deliverable(**changes):
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(
             "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)'), (%s, 'B (sample)')",

@@ -23,8 +23,13 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  backend:
+  backend-tests:
+    name: backend-tests (${{ matrix.group }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3]
     services:
       postgres:
         image: postgres:16
@@ -49,9 +54,28 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r backend/requirements-dev.txt
-      - run: ruff check backend
-      - run: ruff format --check backend
-      - run: pytest backend
+      - if: matrix.group == 1
+        run: ruff check backend
+      - if: matrix.group == 1
+        run: ruff format --check backend
+      - run: >-
+          pytest backend -n auto --splits 3 --group ${{ matrix.group }}
+          --splitting-algorithm least_duration
+          --durations-path backend/.test_durations
+
+  backend:
+    needs: backend-tests
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check backend-tests result
+        env:
+          BACKEND_TESTS_RESULT: ${{ needs.backend-tests.result }}
+        run: |
+          if [ "$BACKEND_TESTS_RESULT" != "success" ]; then
+            echo "backend-tests terminó en '$BACKEND_TESTS_RESULT'" >&2
+            exit 1
+          fi
 
   e2e:
     runs-on: ubuntu-latest

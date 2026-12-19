@@ -37,7 +37,6 @@ from backend.app.opportunity.infrastructure.postgres_plan_settings import Postgr
 from backend.app.opportunity.infrastructure.postgres_project_plans import PostgresProjectPlans
 from backend.app.opportunity.infrastructure.postgres_scoring import PostgresScorings
 from backend.app.shared.db import study_transaction
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.domain.context import RequestContext, Role
 
 pytestmark = pytest.mark.integration
@@ -55,7 +54,6 @@ def a_context(study_id=STUDY_A, role=Role.PARTNER, user_id="demo-user"):
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(
             "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)'), (%s, 'B (sample)')",

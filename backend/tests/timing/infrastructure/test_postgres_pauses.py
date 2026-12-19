@@ -9,7 +9,6 @@ import pytest
 from backend.app.access.infrastructure.dev_project_roles import DevProjectRoles
 from backend.app.audit.infrastructure.postgres_audit_log import PostgresAuditLog
 from backend.app.shared.db import study_transaction
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.domain.context import RequestContext, Role
 from backend.app.timing.application.pause_service import PauseService
 from backend.app.timing.domain.errors import AlreadyPaused, NotAllowed
@@ -35,7 +34,6 @@ def a_context(study_id=STUDY_A, role=Role.PROJECT_DIRECTOR):
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(
             "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)'), (%s, 'B (sample)')",

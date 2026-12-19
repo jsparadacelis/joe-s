@@ -6,7 +6,6 @@ import pytest
 from backend.app.lifecycle.domain.promotion import Action, PromotionOutcome, discards_project
 from backend.app.lifecycle.infrastructure.pursued import pursued_project
 from backend.app.shared.db import study_transaction
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.domain.context import RequestContext, Role
 
 pytestmark = pytest.mark.integration
@@ -29,7 +28,6 @@ def code_of(action, outcome):
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(
             "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)'), (%s, 'B (sample)')",

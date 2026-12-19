@@ -10,7 +10,6 @@ from fastapi.testclient import TestClient
 from backend.app.api.dependencies import get_settings
 from backend.app.api.main import create_app
 from backend.app.shared.config import Settings
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 
 pytestmark = pytest.mark.integration
 
@@ -48,7 +47,6 @@ def seed(url, phase=4):
 @pytest.fixture
 def base_url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     return url
 
 

@@ -52,7 +52,6 @@ def seed(url):
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     seed(url)
     return url
 
@@ -158,9 +157,9 @@ class TestServiceEndToEnd:
 
 
 @pytest.fixture
-def before_020(schema_url, tmp_path):
+def before_020(fresh_schema_url, tmp_path):
     """The schema as it was up to 019, with a phase 1 sheet holding a milestone."""
-    url, _ = schema_url
+    url, _ = fresh_schema_url
     for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
         if path.name < "020":
             shutil.copy(path, tmp_path / path.name)

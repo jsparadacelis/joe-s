@@ -32,8 +32,8 @@ DEV_STUDY_ID = Settings(_env_file=None).dev_study_id
 
 
 @pytest.fixture
-def url(schema_url):
-    url, _ = schema_url
+def url(fresh_schema_url):
+    url, _ = fresh_schema_url
     apply_migrations(url, MIGRATIONS_DIR)
     return url
 

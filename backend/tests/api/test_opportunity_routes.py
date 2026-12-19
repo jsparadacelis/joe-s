@@ -32,7 +32,6 @@ from backend.app.portfolio.application.queries import (
 )
 from backend.app.portfolio.domain.errors import ProjectNotFound
 from backend.app.shared.config import Settings
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 
 BODY = {
     "name": "Warehouse (sample)",
@@ -404,7 +403,6 @@ class TestEndToEndWithPostgres:
     @pytest.fixture
     def real_client(self, schema_url):
         url, _ = schema_url
-        apply_migrations(url, MIGRATIONS_DIR)
         with psycopg.connect(url, autocommit=True) as admin:
             admin.execute(
                 "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)'), (%s, 'B (sample)')",

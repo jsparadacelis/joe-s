@@ -7,7 +7,6 @@ import psycopg
 import pytest
 
 from backend.app.shared.db import study_transaction
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.domain.context import RequestContext, Role
 from backend.app.timing.application.overdue_notices import OverdueNotices
 from backend.app.timing.domain.time_tracking import PauseReason
@@ -55,7 +54,6 @@ def add_pause(admin, study, code, expected, resumed_on=None, reason="client_wait
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(
             "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)'), (%s, 'B (sample)')",

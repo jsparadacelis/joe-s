@@ -34,7 +34,7 @@ from backend.app.changes.infrastructure.postgres_change_requests import (
     PostgresDeliverableDirectory,
 )
 from backend.app.shared.db import study_transaction
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
+from backend.app.shared.migrate import MIGRATIONS_DIR
 from backend.app.study.domain.context import RequestContext, Role
 from backend.tests.changes.application.support import a_change
 
@@ -58,7 +58,6 @@ def a_new_change(**changes):
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(
             "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)'), (%s, 'B (sample)')",

@@ -17,8 +17,8 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-def seeded(schema_url):
-    url, _ = schema_url
+def seeded(fresh_schema_url):
+    url, _ = fresh_schema_url
     apply_migrations(url, MIGRATIONS_DIR)
     seed_dev_study(url, STUDY_ID)
     seed_demo(url)

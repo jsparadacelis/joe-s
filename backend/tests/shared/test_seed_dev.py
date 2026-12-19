@@ -261,8 +261,8 @@ class TestStagingCommandLine:
 @pytest.mark.integration
 class TestSeedDevStudy:
     @pytest.fixture
-    def url(self, schema_url):
-        url, _ = schema_url
+    def url(self, fresh_schema_url):
+        url, _ = fresh_schema_url
         apply_migrations(url, MIGRATIONS_DIR)
         return url
 

@@ -8,7 +8,6 @@ from backend.app.shared.db import (
     open_pool,
     study_transaction,
 )
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.domain.context import RequestContext, Role
 from backend.tests.support.statements import statement_log  # noqa: F401 (fixture)
 
@@ -20,7 +19,6 @@ STUDIO = "11111111-1111-1111-1111-111111111111"
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     return url
 
 

@@ -21,7 +21,6 @@ from backend.app.risks.domain.errors import ProjectNotFound
 from backend.app.risks.domain.ports import RiskProject
 from backend.app.risks.infrastructure.postgres_decisions import PostgresDecisions
 from backend.app.shared.db import study_transaction
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.domain.context import RequestContext, Role
 
 pytestmark = pytest.mark.integration
@@ -45,7 +44,6 @@ def rows(url, sql, params=()):
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(
             "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)'), (%s, 'B (sample)')",

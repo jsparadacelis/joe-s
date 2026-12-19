@@ -7,7 +7,6 @@ from backend.app.access.domain.errors import AssignmentAlreadyExists
 from backend.app.access.domain.project_roles import ProjectRole
 from backend.app.access.infrastructure.postgres_project_members import PostgresProjectMembers
 from backend.app.shared.db import study_transaction
-from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.domain.context import RequestContext, Role
 
 pytestmark = pytest.mark.integration
@@ -29,7 +28,6 @@ def a_context(study_id):
 @pytest.fixture
 def url(schema_url):
     url, _ = schema_url
-    apply_migrations(url, MIGRATIONS_DIR)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(
             "INSERT INTO studies (id, name) VALUES (%s, 'A (sample)'), (%s, 'B (sample)')",
