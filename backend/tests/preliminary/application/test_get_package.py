@@ -71,9 +71,11 @@ def test_phase_3_returns_the_live_package_with_permissions(use_case):
     assert (package.permissions.can_edit, package.permissions.can_promote) == (True, True)
 
 
-def test_reading_saves_nothing(use_case, packages):
+def test_reading_takes_no_lock_and_saves_nothing(use_case, packages):
     use_case.read(a_context(), "PRY-2026-001")
 
+    assert packages.get_project.call_count == 1
+    assert packages.get_project.call_args.kwargs.get("lock", False) is False
     assert [c for c in packages.method_calls if c[0] in ("save_package", "finalize")] == []
 
 
@@ -127,13 +129,6 @@ def test_a_partner_edits_but_does_not_inherit_the_promotion(use_case, roles):
     package = use_case.read(a_context(Role.PARTNER), "PRY-2026-001")
 
     assert (package.permissions.can_edit, package.permissions.can_promote) == (True, False)
-
-
-def test_the_project_is_read_without_a_lock(use_case, packages):
-    use_case.read(a_context(), "PRY-2026-001")
-
-    assert packages.get_project.call_count == 1
-    assert packages.get_project.call_args.kwargs.get("lock", False) is False
 
 
 def test_the_frozen_version_is_returned_as_frozen_not_rebuilt_from_the_draft(use_case, packages):
