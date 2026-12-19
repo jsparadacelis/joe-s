@@ -197,6 +197,15 @@ class _FakeComposer:
 
             return open_unit
 
+        def promotion_unit() -> Any:
+            @contextmanager
+            def open_unit(context: RequestContext):
+                with self.db.transaction() as tx:
+                    yield self._promotion(tx, settings, context, FakeAuditLog(tx, context.study_id))
+
+            return open_unit
+
+        overrides[deps.unit_of_work] = promotion_unit
         overrides[deps.brief_unit_of_work] = brief_reader
         overrides[deps.update_brief_unit_of_work] = brief_writer
         overrides[deps.promote_brief_unit_of_work] = brief_promoter
