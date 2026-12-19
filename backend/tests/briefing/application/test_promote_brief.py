@@ -104,7 +104,9 @@ def test_unknown_project_is_raised(use_case, briefs):
 
 
 class TestSuccess:
-    def test_finalizes_brief_and_photo_together_then_promotes(self, use_case, briefs, calls):
+    def test_finalizes_brief_and_photo_together_marking_unverified_data_then_promotes(
+        self, use_case, briefs, calls
+    ):
         result = use_case.execute(a_context(), CODE)
 
         assert isinstance(result, PromoteBriefResult)
@@ -115,28 +117,21 @@ class TestSuccess:
         assert names == ["finalize", "promote"]
         calls.finalize.assert_called_once_with("project-1", content)
         calls.promote.assert_called_once_with(a_context(), CODE)
-
-    def test_unverified_data_do_not_block_and_are_marked_in_the_frozen_content(
-        self, use_case, briefs
-    ):
-        use_case.execute(a_context(), CODE)
-
+        # Unverified data do not block and are marked in the frozen content.
         content = briefs.finalize.call_args.args[1]
         assert content["technical_data"]["unverified"] == ["address"]
         assert content["technical_data"]["data"][0]["verified"] is False
 
-    def test_the_freeze_is_audited_with_the_version(self, use_case, audit_log):
-        use_case.execute(a_context(), CODE)
+    def test_the_freeze_is_audited_and_the_brief_returned_as_a_get_would_afterwards(
+        self, use_case, audit_log
+    ):
+        result = use_case.execute(a_context(), CODE)
 
         (event,) = events(audit_log)
         assert (event.entity, event.entity_id, event.action) == ("project_brief", CODE, "freeze")
         assert event.old_value == {"phase": 2}
         assert event.new_value == {"frozen_version": 1}
         assert event.version == 1
-
-    def test_returns_the_brief_as_a_get_would_afterwards(self, use_case):
-        result = use_case.execute(a_context(), CODE)
-
         assert (result.brief.phase, result.brief.frozen_version) == (3, 1)
         assert result.brief.fields["needs"] == "Needs (sample)"
         assert result.brief.technical_data == snapshot(some_data(), a_query())
