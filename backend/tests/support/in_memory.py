@@ -83,6 +83,12 @@ class FakeDatabase:
         self.technical_data: dict[tuple[str, str], TechnicalDatum] = {}
         self.technical_queries: dict[str, QueryRecord] = {}
         self.project_roles: dict[tuple[str, str], frozenset[ProjectRole]] = {}
+        self.opportunities: dict[str, dict[str, Any]] = {}
+        self.scoring_settings: dict[str, Any] = {}
+        self.scorings: dict[str, list[Any]] = {}
+        self.project_plans: dict[str, Any] = {}
+        self.plan_templates: dict[str, dict[Any, tuple[int, ...]]] = {}
+        self.plan_scale_factors: dict[str, dict[Any, Any]] = {}
         self._next_project = 1
 
     def add_study(self, study_id: str, name: str = "Study (sample)") -> None:

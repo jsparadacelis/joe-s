@@ -21,11 +21,23 @@ from backend.app.briefing.application.promote_brief import PromoteBrief
 from backend.app.briefing.application.update_brief import UpdateBrief
 from backend.app.lifecycle.application.promotion_service import PromotionService
 from backend.app.lifecycle.application.validators import VALIDATORS_BY_PHASE
+from backend.app.opportunity.application.plan_settings import PlanSettingsService
+from backend.app.opportunity.application.scoring import (
+    ScoringService,
+    ScoringSettingsService,
+)
+from backend.app.opportunity.application.start_project import ProjectPlanReader, StartProject
 from backend.app.preliminary.application.get_package import GetPackage
 from backend.app.preliminary.application.promote_package import PromotePackage
 from backend.app.preliminary.application.update_package import UpdatePackage
 from backend.app.shared.config import Settings
 from backend.app.study.domain.context import RequestContext
+from backend.tests.support.fake_opportunity import (
+    FakePlanSettings,
+    FakeProjectPlans,
+    FakeScorings,
+    FakeScoringSettings,
+)
 from backend.tests.support.in_memory import (
     FakeAuditLog,
     FakeBriefs,
@@ -67,8 +79,8 @@ def fake_client(
         _env_file=None,
         **{
             "dev_study_id": STUDY_A,
-            "dev_role": "project_director",
-            "dev_user_id": USER,
+            "dev_role": "partner",
+            "dev_user_id": "sample-user",
             **settings_overrides,
         },
     )
@@ -197,6 +209,62 @@ class _FakeComposer:
 
             return open_unit
 
+        def scoring_service() -> Any:
+            @contextmanager
+            def open_unit(context: RequestContext):
+                with self.db.transaction() as tx:
+                    yield ScoringService(
+                        FakeScorings(tx, context.study_id),
+                        FakeScoringSettings(tx, context.study_id),
+                        FakeAuditLog(tx, context.study_id),
+                    )
+
+            return open_unit
+
+        def scoring_settings_service() -> Any:
+            @contextmanager
+            def open_unit(context: RequestContext):
+                with self.db.transaction() as tx:
+                    yield ScoringSettingsService(
+                        FakeScoringSettings(tx, context.study_id),
+                        FakeAuditLog(tx, context.study_id),
+                    )
+
+            return open_unit
+
+        def start_project_service() -> Any:
+            @contextmanager
+            def open_unit(context: RequestContext):
+                with self.db.transaction() as tx:
+                    audit_log = FakeAuditLog(tx, context.study_id)
+                    yield StartProject(
+                        FakeProjectPlans(tx, context.study_id),
+                        FakeScorings(tx, context.study_id),
+                        self._promotion(tx, settings, context, audit_log),
+                        audit_log,
+                    )
+
+            return open_unit
+
+        def plan_reader() -> Any:
+            @contextmanager
+            def open_unit(context: RequestContext):
+                with self.db.transaction() as tx:
+                    yield ProjectPlanReader(FakeProjectPlans(tx, context.study_id))
+
+            return open_unit
+
+        def plan_settings_service() -> Any:
+            @contextmanager
+            def open_unit(context: RequestContext):
+                with self.db.transaction() as tx:
+                    yield PlanSettingsService(
+                        FakePlanSettings(tx, context.study_id),
+                        FakeAuditLog(tx, context.study_id),
+                    )
+
+            return open_unit
+
         def promotion_unit() -> Any:
             @contextmanager
             def open_unit(context: RequestContext):
@@ -205,6 +273,11 @@ class _FakeComposer:
 
             return open_unit
 
+        overrides[deps.scoring_unit_of_work] = scoring_service
+        overrides[deps.scoring_settings_unit_of_work] = scoring_settings_service
+        overrides[deps.start_project_unit_of_work] = start_project_service
+        overrides[deps.project_plan_unit_of_work] = plan_reader
+        overrides[deps.plan_unit_of_work] = plan_settings_service
         overrides[deps.unit_of_work] = promotion_unit
         overrides[deps.brief_unit_of_work] = brief_reader
         overrides[deps.update_brief_unit_of_work] = brief_writer
