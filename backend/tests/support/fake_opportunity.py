@@ -25,7 +25,7 @@ from backend.app.opportunity.domain.scoring import (
     Scoring,
     ScoringSettings,
 )
-from backend.tests.support.in_memory import DeliverableRow, FakeDatabase, ProjectRow
+from backend.tests.support.in_memory import DeliverableRow, FakeDatabase, ProjectRow, RowRefused
 
 
 def add_opportunity(
@@ -97,8 +97,8 @@ class FakeScorings:
         return ScorableProject(project.id, project.study_id, project.code, project.current_phase)
 
     def add(self, new: NewScoring) -> Scoring:
-        if not self._owns(new.project_id):
-            raise KeyError(new.project_id)
+        if new.study_id != self._study_id or not self._owns(new.project_id):
+            raise RowRefused(new.project_id)
         versions = self._db.scorings.setdefault(new.project_id, [])
         saved = Scoring(
             project_code=new.project_code,
@@ -159,8 +159,8 @@ class FakeProjectPlans:
 
     def add(self, new: NewProjectPlan) -> ConfirmedPlan:
         project = self._db.projects.get(new.project_id)
-        if project is None or project.study_id != self._study_id:
-            raise KeyError(new.project_id)
+        if new.study_id != self._study_id or project is None or project.study_id != self._study_id:
+            raise RowRefused(new.project_id)
         confirmed = ConfirmedPlan(
             project_code=project.code,
             project_type=new.project_type,

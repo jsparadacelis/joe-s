@@ -7,11 +7,11 @@ run the same scenarios against these fakes and the Postgres adapters.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from copy import deepcopy
-from dataclasses import dataclass, field
-from datetime import date, datetime
+from dataclasses import dataclass, field, replace
+from datetime import date, datetime, timezone
 from typing import Any
 
 from backend.app.access.domain.project_roles import ProjectRole
@@ -29,6 +29,12 @@ from backend.app.technical_data.domain.catalog import Source
 from backend.app.technical_data.domain.datum import TechnicalDatum
 from backend.app.technical_data.domain.ports import QueryRecord
 from backend.app.technical_data.domain.technical_data import TechnicalData
+
+
+class RowRefused(Exception):
+    """A write that Postgres refuses: a row of another study (composite foreign key to the
+    project) or a row whose `study_id` is not the study of the transaction (row-level security).
+    """
 
 
 @dataclass
@@ -217,6 +223,8 @@ class FakeAuditLog:
         self._study_id = study_id
 
     def record(self, event: AuditEvent) -> None:
+        if event.study_id != self._study_id:
+            raise RowRefused(event.study_id)
         self._db.audit_events.append(deepcopy(event))
 
 
@@ -241,13 +249,18 @@ class FakeTechnicalData:
         project = self._db.projects.get(project_id)
         return project is not None and project.study_id == self._study_id
 
+    def _own(self, project_id: str) -> None:
+        if not self._owns(project_id):
+            raise RowRefused(project_id)
+
     def load(self, project_id: str) -> TechnicalData:
+        if not self._owns(project_id):
+            return TechnicalData.from_rows([])
         rows = [datum for (pid, _), datum in self._db.technical_data.items() if pid == project_id]
         return TechnicalData.from_rows(rows)
 
     def save(self, project_id: str, data: Iterable[TechnicalDatum]) -> None:
-        if not self._owns(project_id):
-            return
+        self._own(project_id)
         for datum in data:
             self._db.technical_data[(project_id, datum.field_id)] = deepcopy(datum)
 
@@ -257,8 +270,7 @@ class FakeTechnicalData:
         return self._db.technical_queries.get(project_id)
 
     def record_query(self, project_id: str, cadastral_reference: str, queried_at: datetime) -> None:
-        if not self._owns(project_id):
-            return
+        self._own(project_id)
         self._db.technical_queries[project_id] = QueryRecord(cadastral_reference, queried_at)
 
 
@@ -388,19 +400,24 @@ class FakeLifecycle:
         return ExitDeliverable(phase, deepcopy(row.content), row.complete, row.approved)
 
     def next_version(self, project_id: str, phase: int) -> int:
+        if self._own_project(project_id) is None:
+            return 1
         rows = self._db.frozen_of(project_id, phase)
         return max((row.version for row in rows), default=0) + 1
 
+    def _refuse_foreign(self, study_id: str, project_id: str) -> None:
+        if study_id != self._study_id or self._own_project(project_id) is None:
+            raise RowRefused(project_id)
+
     def freeze(self, version: FrozenVersion) -> None:
-        if self._own_project(version.project_id) is None:
-            return
+        self._refuse_foreign(version.study_id, version.project_id)
         self._db.frozen_versions.append(
             FrozenRow(
                 version.study_id,
                 version.project_id,
                 version.phase,
                 version.version,
-                version.content,
+                deepcopy(version.content),
                 version.frozen_by,
             )
         )
@@ -415,12 +432,13 @@ class FakeLifecycle:
             and promotion.action is Action.DO_NOT_PURSUE
             and promotion.outcome is PromotionOutcome.OK
         ]
-        return found[-1] if found else None
+        return max(found, key=lambda promotion: promotion.recorded_at, default=None)
 
     def record_promotion(self, promotion: Promotion) -> None:
-        if self._own_project(promotion.project_id) is None:
-            return
-        self._db.promotions.append(deepcopy(promotion))
+        self._refuse_foreign(promotion.study_id, promotion.project_id)
+        # Like `coalesce(recorded_at, now())`: the database clock stamps undated decisions.
+        recorded_at = promotion.recorded_at or datetime.now(timezone.utc)
+        self._db.promotions.append(replace(promotion, recorded_at=recorded_at))
 
     def change_phase(self, project_id: str, phase: int) -> None:
         project = self._own_project(project_id)
@@ -437,15 +455,3 @@ class FakeLifecycle:
         if project is not None:
             project.next_milestone = milestone.name
             project.next_milestone_on = milestone.due_on
-
-
-def fake_role_reader(
-    db: FakeDatabase, context: Any, settings: Any
-) -> Callable[[str, str], frozenset[ProjectRole]]:
-    """The same choice as `dependencies.project_roles`: dev mode derives functions from the
-    fictitious role and qualifications; otherwise the stored project assignments apply."""
-    if settings.auth_mode == "dev":
-        from backend.app.access.infrastructure.dev_project_roles import DevProjectRoles
-
-        return DevProjectRoles(context).roles_of
-    return FakeProjectRoleReader(db, context.study_id).roles_of
