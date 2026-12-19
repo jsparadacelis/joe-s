@@ -1,5 +1,9 @@
-"""RGB-32 against real Postgres: GET/PUT/POST of the brief, the single frozen version that
-holds the brief and the technical data photo, RLS, atomicity, audit and the race."""
+"""RGB-32 against real Postgres: end-to-end GET/PUT/POST of the brief, RLS, the single frozen
+version that holds the brief and the technical data photo, atomicity, audit and the race.
+
+The HTTP contract, validations, permissions and rejection details over the in-memory
+repositories live in `test_brief_routes_fakes.py`; what depends on Postgres (row locks,
+immutable frozen versions, transaction rollback and RLS) stays here."""
 
 import threading
 from unittest.mock import create_autospec
@@ -149,52 +153,6 @@ class TestGet:
             "verified": True,
         }
 
-    def test_an_empty_brief_is_all_empty_and_pending(self, empty_url, client_for):
-        body = client_for(empty_url).get(URL).json()
-
-        assert body["fields"]["needs"] is None
-        assert body["fields"]["client_approval"] == "pending"
-        assert body["completeness"]["missing"] == [
-            "Necesidades",
-            "Programa",
-            "Condicionantes",
-            "Presupuesto objetivo",
-            "Plazo",
-        ]
-        assert body["completeness"]["technical_data_obtained"] is False
-        assert body["permissions"] == {"can_edit": True, "can_promote": False}
-
-    def test_the_project_director_can_edit_and_promote(self, url, client_for):
-        assert client_for(url).get(URL).json()["permissions"] == {
-            "can_edit": True,
-            "can_promote": True,
-        }
-
-    @pytest.mark.parametrize(
-        "role", ["partner", "director", "architect", "technical_lead", "site_collaborator"]
-    )
-    def test_the_rest_can_read_but_nothing_else(self, url, client_for, role):
-        response = client_for(url, role=role).get(URL)
-
-        assert response.status_code == 200
-        assert response.json()["fields"] == BRIEF
-        assert response.json()["permissions"] == {"can_edit": False, "can_promote": False}
-
-    @pytest.mark.parametrize("phase", [0, 1])
-    def test_before_phase_2_there_is_no_brief(self, base_url, client_for, phase):
-        seed(base_url, phase=phase)
-
-        response = client_for(base_url).get(URL)
-
-        assert response.status_code == 404
-        assert response.json()["detail"]["code"] == "brief_not_found"
-
-    def test_unknown_project(self, url, client_for):
-        response = client_for(url).get("/api/projects/PRY-2026-999/brief")
-
-        assert response.status_code == 404
-        assert response.json()["detail"]["code"] == "project_not_found"
-
     def test_another_study_gets_404(self, url, client_for):
         assert client_for(url, study_id=STUDY_B).get(URL).status_code == 404
 
@@ -223,118 +181,6 @@ class TestPut:
             ({"brief": {"needs": "Needs (sample)", "target_budget": 1200.5}}, False, False)
         ]
 
-    def test_edits_merge_and_null_deletes(self, url, client_for):
-        client = client_for(url)
-
-        body = client.put(
-            URL, json={"fields": {"alignment": None, "program": "New program (sample)"}}
-        ).json()
-
-        assert body["fields"]["alignment"] is None
-        assert body["fields"]["program"] == "New program (sample)"
-        assert body["fields"]["needs"] == "Needs (sample)"
-
-    def test_the_completing_edit_enables_promotion(self, base_url, client_for):
-        seed(base_url, brief={k: v for k, v in BRIEF.items() if k != "client_approval"})
-        client = client_for(base_url)
-        assert client.get(URL).json()["permissions"]["can_promote"] is False
-
-        body = client.put(URL, json={"fields": {"client_approval": "signed"}}).json()
-
-        assert body["permissions"] == {"can_edit": True, "can_promote": True}
-
-    def test_the_edit_is_audited(self, url, client_for):
-        client_for(url).put(URL, json={"fields": {"needs": "Changed (sample)"}})
-
-        assert audit_rows(url) == [
-            (
-                "project_brief",
-                "update",
-                "ok",
-                {"needs": "Needs (sample)"},
-                {"needs": "Changed (sample)"},
-                None,
-            )
-        ]
-
-    def test_it_never_changes_the_phase(self, url, client_for):
-        client_for(url).put(URL, json={"fields": {"client_approval": "signed"}})
-
-        assert rows(url, "SELECT current_phase FROM projects") == [(2,)]
-        assert rows(url, "SELECT count(*) FROM frozen_versions") == [(0,)]
-
-    @pytest.mark.parametrize("role", ["partner", "director", "architect", "technical_lead"])
-    def test_without_authority_is_403_audited_and_saves_nothing(self, url, client_for, role):
-        response = client_for(url, role=role).put(URL, json={"fields": {"needs": "Intruder"}})
-
-        assert response.status_code == 403
-        detail = response.json()["detail"]
-        assert detail["code"] == "no_authority"
-        assert detail["allowed"] == ["Director de proyecto"]
-        assert rows(url, "SELECT content FROM exit_deliverables") == [({"brief": BRIEF},)]
-        assert [(e[0], e[1], e[2], e[4]) for e in audit_rows(url)] == [
-            ("project_brief", "update", "rejected", {"error": "no_authority"})
-        ]
-
-    @pytest.mark.parametrize("phase", [1, 3, 5])
-    def test_outside_phase_2_is_409_audited(self, base_url, client_for, phase):
-        seed(base_url, phase=phase)
-
-        response = client_for(base_url).put(URL, json={"fields": {"needs": "Late"}})
-
-        assert response.status_code == 409
-        assert response.json()["detail"]["code"] == "brief_not_editable"
-        assert [(e[1], e[2], e[3], e[4]) for e in audit_rows(base_url)] == [
-            ("update", "rejected", {"phase": phase}, {"error": "brief_not_editable"})
-        ]
-        assert rows(base_url, "SELECT count(*) FROM exit_deliverables") == [(0,)]
-
-    @pytest.mark.parametrize(
-        ("fields", "code", "field"),
-        [
-            ({"bogus": "x"}, "unknown_field", "bogus"),
-            ({"deadline": "30/06/2027"}, "invalid_field", "deadline"),
-            ({"target_budget": "100"}, "invalid_field", "target_budget"),
-            ({"target_budget": -1}, "invalid_field", "target_budget"),
-            ({"target_budget": 1e12}, "invalid_field", "target_budget"),
-            ({"needs": "x" * 2001}, "invalid_field", "needs"),
-            ({"needs": "a\u0000b"}, "invalid_field", "needs"),
-            ({"needs": 5}, "invalid_field", "needs"),
-            ({"client_approval": "verbal"}, "invalid_field", "client_approval"),
-        ],
-    )
-    def test_invalid_input_is_422_audited_and_saves_nothing(
-        self, url, client_for, fields, code, field
-    ):
-        response = client_for(url).put(URL, json={"fields": fields})
-
-        assert response.status_code == 422
-        detail = response.json()["detail"]
-        assert (detail["code"], detail["field"]) == (code, field)
-        assert rows(url, "SELECT content FROM exit_deliverables") == [({"brief": BRIEF},)]
-        assert [(e[2], e[4]) for e in audit_rows(url)] == [("rejected", {"error": code})]
-
-    @pytest.mark.parametrize("body", [{}, {"fields": {}}, {"fields": []}, {"fields": "x"}])
-    def test_an_empty_or_malformed_change_is_422_invalid_request(self, url, client_for, body):
-        response = client_for(url).put(URL, json=body)
-
-        assert response.status_code == 422
-        assert response.json()["detail"]["code"] == "invalid_request"
-
-    def test_the_stored_text_survives_non_ascii_characters(self, url, client_for):
-        client = client_for(url)
-
-        client.put(URL, json={"fields": {"needs": "Ñandú — ü 家"}})
-
-        assert client.get(URL).json()["fields"]["needs"] == "Ñandú — ü 家"
-
-    def test_unknown_project_is_404(self, url, client_for):
-        response = client_for(url).put(
-            "/api/projects/PRY-2026-999/brief", json={"fields": {"a": 1}}
-        )
-
-        assert response.status_code == 404
-
     def test_another_study_gets_404_and_changes_nothing(self, url, client_for):
         response = client_for(url, study_id=STUDY_B).put(URL, json={"fields": {"needs": "x"}})
 
@@ -343,27 +189,6 @@ class TestPut:
 
 
 class TestPromote:
-    def test_200_with_the_contract(self, url, client_for):
-        response = client_for(url).post(PROMOTE)
-
-        assert response.status_code == 200
-        body = response.json()
-        assert body["code"] == CODE
-        assert body["action"] == "promote"
-        assert (body["previous_phase"], body["current_phase"], body["frozen_version"]) == (2, 3, 1)
-        assert body["brief"]["phase"] == 3
-        assert body["brief"]["frozen_version"] == 1
-        assert body["brief"]["fields"] == BRIEF
-        assert body["brief"]["permissions"] == {"can_edit": False, "can_promote": False}
-
-    def test_the_project_moves_to_phase_3_and_its_deliverable_opens(self, url, client_for):
-        client_for(url).post(PROMOTE)
-
-        assert rows(url, "SELECT current_phase FROM projects") == [(3,)]
-        assert rows(
-            url, "SELECT phase, complete, approved FROM exit_deliverables ORDER BY phase"
-        ) == [(2, True, True), (3, False, False)]
-
     def test_one_frozen_version_holds_the_brief_and_the_technical_data_photo(self, url, client_for):
         body = client_for(url).post(PROMOTE).json()
 
@@ -393,11 +218,6 @@ class TestPromote:
         assert photo["unverified"] == ["year"]
         assert body["brief"]["technical_data"] == photo
 
-    def test_unverified_data_do_not_block(self, url, client_for):
-        assert rows(url, "SELECT count(*) FROM technical_data WHERE NOT verified") == [(1,)]
-
-        assert client_for(url).post(PROMOTE).status_code == 200
-
     def test_the_frozen_version_is_immutable(self, url, client_for):
         client_for(url).post(PROMOTE)
 
@@ -409,159 +229,15 @@ class TestPromote:
                     conn.execute(sql)
         assert rows(url, "SELECT count(*) FROM frozen_versions") == [(1,)]
 
-    def test_get_afterwards_returns_the_frozen_version_not_a_rebuild(self, url, client_for):
-        client = client_for(url)
-        promoted = client.post(PROMOTE).json()["brief"]
-        with psycopg.connect(url, autocommit=True) as admin:
-            admin.execute("UPDATE technical_data SET value = 'Changed afterwards'")
-            admin.execute("UPDATE exit_deliverables SET content = '{}' WHERE phase = 2")
+    def test_another_study_gets_404_and_changes_nothing(self, url, client_for):
+        response = client_for(url, study_id=STUDY_B).post(PROMOTE)
 
-        body = client.get(URL).json()
-
-        assert body == promoted
-        assert body["frozen_version"] == 1
-        assert body["phase"] == 3
-        assert {d["id"]: d for d in body["technical_data"]["data"]}["address"][
-            "value"
-        ] == "Street 1 (edited)"
-
-    @pytest.mark.parametrize("role", ["project_director", "partner", "architect"])
-    def test_the_frozen_brief_has_no_permissions_for_anyone(self, url, client_for, role):
-        client_for(url).post(PROMOTE)
-
-        body = client_for(url, role=role).get(URL).json()
-
-        assert body["permissions"] == {"can_edit": False, "can_promote": False}
-
-    def test_put_after_promoting_is_409(self, url, client_for):
-        client = client_for(url)
-        client.post(PROMOTE)
-
-        response = client.put(URL, json={"fields": {"needs": "Late"}})
-
-        assert response.status_code == 409
-        assert response.json()["detail"]["code"] == "brief_not_editable"
-
-    def test_promoting_twice_is_409(self, url, client_for):
-        client = client_for(url)
-        client.post(PROMOTE)
-
-        response = client.post(PROMOTE)
-
-        assert response.status_code == 409
-        assert rows(url, "SELECT count(*) FROM frozen_versions") == [(1,)]
-
-    def test_audit_has_the_promotion_and_the_freeze(self, url, client_for):
-        client_for(url).post(PROMOTE)
-
-        events = audit_rows(url)
-        assert ("project", "promote", "ok", {"phase": 2}, {"phase": 3}, 1) in events
-        assert ("project_brief", "freeze", "ok", {"phase": 2}, {"frozen_version": 1}, 1) in events
-        assert len(events) == 2
-
-    def test_the_promotion_is_recorded(self, url, client_for):
-        client_for(url).post(PROMOTE)
-
-        assert rows(url, "SELECT action, from_phase, to_phase, outcome FROM promotions") == [
-            ("promote", 2, 3, "ok")
-        ]
-
-    def test_a_manual_only_technical_datum_counts_as_obtained(self, base_url, client_for):
-        seed(base_url, brief=dict(BRIEF), data=False)
-        with psycopg.connect(base_url, autocommit=True) as admin:
-            admin.execute(
-                "INSERT INTO technical_data (study_id, project_id, field_id, value, source) "
-                "SELECT study_id, id, 'address', 'Typed by hand (sample)', 'manual' FROM projects"
-            )
-
-        response = client_for(base_url).post(PROMOTE)
-
-        assert response.status_code == 200
-        assert response.json()["brief"]["technical_data"]["cadastral_reference"] is None
+        assert response.status_code == 404
+        assert rows(url, "SELECT current_phase FROM projects") == [(2,)]
+        assert rows(url, "SELECT count(*) FROM frozen_versions") == [(0,)]
 
 
 class TestRejections:
-    def test_incomplete_is_422_with_every_blocker_and_nothing_changes(self, empty_url, client_for):
-        url = empty_url
-
-        response = client_for(url).post(PROMOTE)
-
-        assert response.status_code == 422
-        detail = response.json()["detail"]
-        assert detail["code"] == "incomplete_deliverable"
-        assert detail["missing"] == [
-            "Necesidades",
-            "Programa",
-            "Condicionantes",
-            "Presupuesto objetivo",
-            "Plazo",
-            "Datos técnicos obtenidos",
-            "Aprobación del cliente registrada",
-        ]
-        assert rows(url, "SELECT current_phase FROM projects") == [(2,)]
-        assert rows(url, "SELECT count(*) FROM frozen_versions") == [(0,)]
-        assert rows(url, "SELECT count(*) FROM promotions") == [(0,)]
-        assert audit_rows(url) == [
-            (
-                "project_brief",
-                "promote",
-                "rejected",
-                {"phase": 2},
-                {"error": "incomplete_deliverable"},
-                None,
-            )
-        ]
-
-    def test_a_pending_approval_blocks(self, base_url, client_for):
-        seed(base_url, brief={**BRIEF, "client_approval": "pending"})
-
-        response = client_for(base_url).post(PROMOTE)
-
-        assert response.status_code == 422
-        assert response.json()["detail"]["missing"] == ["Aprobación del cliente registrada"]
-
-    def test_a_missing_required_field_blocks(self, base_url, client_for):
-        seed(base_url, brief={k: v for k, v in BRIEF.items() if k != "deadline"})
-
-        response = client_for(base_url).post(PROMOTE)
-
-        assert response.status_code == 422
-        assert response.json()["detail"]["missing"] == ["Plazo"]
-
-    def test_no_technical_data_blocks_even_with_a_query_on_record(self, base_url, client_for):
-        seed(base_url, brief=dict(BRIEF), data=False)
-        with psycopg.connect(base_url, autocommit=True) as admin:
-            admin.execute(
-                "INSERT INTO technical_data_queries (study_id, project_id, cadastral_reference) "
-                "SELECT study_id, id, %s FROM projects",
-                (REFERENCE,),
-            )
-
-        response = client_for(base_url).post(PROMOTE)
-
-        assert response.status_code == 422
-        assert response.json()["detail"]["missing"] == ["Datos técnicos obtenidos"]
-
-    @pytest.mark.parametrize(
-        "role", ["partner", "director", "architect", "technical_lead", "site_collaborator"]
-    )
-    def test_only_the_project_director_promotes_403_audited(self, url, client_for, role):
-        response = client_for(url, role=role).post(PROMOTE)
-
-        assert response.status_code == 403
-        assert response.json()["detail"]["code"] == "no_authority"
-        assert response.json()["detail"]["allowed"] == ["Director de proyecto"]
-        assert rows(url, "SELECT current_phase FROM projects") == [(2,)]
-        assert rows(url, "SELECT count(*) FROM frozen_versions") == [(0,)]
-        assert [(e[0], e[1], e[2], e[4]) for e in audit_rows(url)] == [
-            ("project_brief", "promote", "rejected", {"error": "no_authority"})
-        ]
-
-    def test_unknown_project_is_404(self, url, client_for):
-        response = client_for(url).post("/api/projects/PRY-2026-999/brief/promote")
-
-        assert response.status_code == 404
-
     def test_another_study_gets_404_and_changes_nothing(self, url, client_for):
         response = client_for(url, study_id=STUDY_B).post(PROMOTE)
 
@@ -573,15 +249,6 @@ class TestRejections:
         client_for(url).post(PROMOTE)
 
         assert client_for(url, study_id=STUDY_B).get(URL).status_code == 404
-
-    @pytest.mark.parametrize("phase", [0, 1, 3])
-    def test_outside_phase_2_is_409(self, base_url, client_for, phase):
-        seed(base_url, phase=phase)
-
-        response = client_for(base_url).post(PROMOTE)
-
-        assert response.status_code == 409
-        assert response.json()["detail"]["code"] == "brief_not_editable"
 
     def test_the_generic_promotion_route_cannot_skip_the_brief(self, empty_url, client_for):
         with psycopg.connect(empty_url, autocommit=True) as admin:

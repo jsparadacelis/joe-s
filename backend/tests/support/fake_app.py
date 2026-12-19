@@ -1,0 +1,205 @@
+"""Builds the FastAPI app with the real routes and use cases over the in-memory repositories.
+
+The dependency overrides replace the Postgres composition roots of `api.dependencies`, keeping
+the same use case graph, transaction-per-request and study-scoped adapters. Tests write the
+arrange as domain entities in `FakeDatabase` instead of seeding Postgres with SQL.
+"""
+
+from __future__ import annotations
+
+from contextlib import contextmanager
+from typing import Any
+
+from fastapi.testclient import TestClient
+
+from backend.app.access.infrastructure.dev_project_roles import DevProjectRoles
+from backend.app.api import dependencies as deps
+from backend.app.api.main import create_app
+from backend.app.audit.domain.ports import AuditLog
+from backend.app.briefing.application.get_brief import GetBrief
+from backend.app.briefing.application.promote_brief import PromoteBrief
+from backend.app.briefing.application.update_brief import UpdateBrief
+from backend.app.lifecycle.application.promotion_service import PromotionService
+from backend.app.lifecycle.application.validators import VALIDATORS_BY_PHASE
+from backend.app.preliminary.application.get_package import GetPackage
+from backend.app.preliminary.application.promote_package import PromotePackage
+from backend.app.preliminary.application.update_package import UpdatePackage
+from backend.app.shared.config import Settings
+from backend.app.study.domain.context import RequestContext
+from backend.tests.support.in_memory import (
+    FakeAuditLog,
+    FakeBriefs,
+    FakeDatabase,
+    FakeLifecycle,
+    FakePreliminaryPackages,
+    FakeProjectRoleReader,
+    FakeTechnicalData,
+)
+
+STUDY_A = "11111111-1111-1111-1111-111111111111"
+STUDY_B = "22222222-2222-2222-2222-222222222222"
+USER = "demo-user"
+
+
+def roles_for(db: FakeDatabase, settings: Settings, context: RequestContext) -> Any:
+    if settings.auth_mode == "dev":
+        return DevProjectRoles(context)
+    return FakeProjectRoleReader(db, context.study_id)
+
+
+def settings_for(**overrides: Any) -> Settings:
+    values: dict[str, Any] = {
+        "dev_study_id": STUDY_A,
+        "dev_role": "project_director",
+        "dev_user_id": USER,
+    }
+    values.update(overrides)
+    return Settings(_env_file=None, **values)
+
+
+def fake_client(
+    db: FakeDatabase,
+    **settings_overrides: Any,
+) -> TestClient:
+    """App over the fake database, in dev mode by default (the caller is the project director
+    of study A unless the test says otherwise)."""
+    configured = Settings(
+        _env_file=None,
+        **{
+            "dev_study_id": STUDY_A,
+            "dev_role": "project_director",
+            "dev_user_id": USER,
+            **settings_overrides,
+        },
+    )
+    app = create_app(configured)
+    _FakeComposer(db, configured).install(app)
+    return TestClient(app)
+
+
+class _FakeComposer:
+    def __init__(self, db: FakeDatabase, settings: Settings) -> None:
+        self.db = db
+        self.settings = settings
+
+    def _unit(self, context: RequestContext, build: Any) -> Any:
+        @contextmanager
+        def open_unit():
+            with self.db.transaction() as tx:
+                yield build(tx, context)
+
+        return open_unit()
+
+    def _audit(self, tx: FakeDatabase, context: RequestContext) -> AuditLog:
+        return FakeAuditLog(tx, context.study_id)
+
+    def _promotion(
+        self, tx: FakeDatabase, settings: Settings, context: RequestContext, audit_log: AuditLog
+    ) -> PromotionService:
+        return PromotionService(
+            FakeLifecycle(tx, context.study_id),
+            audit_log,
+            VALIDATORS_BY_PHASE,
+            roles_for(tx, settings, context),
+        )
+
+    def install(self, app: Any) -> None:
+        settings = self.settings
+        overrides = app.dependency_overrides
+        overrides[deps.get_settings] = lambda: settings
+
+        def brief_reader() -> Any:
+            @contextmanager
+            def open_unit(context: RequestContext):
+                with self.db.transaction() as tx:
+                    yield GetBrief(
+                        FakeBriefs(tx, context.study_id),
+                        FakeTechnicalData(tx, context.study_id),
+                        roles_for(tx, settings, context),
+                    )
+
+            return open_unit
+
+        def brief_writer() -> Any:
+            @contextmanager
+            def open_unit(context: RequestContext):
+                with self.db.transaction() as tx:
+                    yield UpdateBrief(
+                        FakeBriefs(tx, context.study_id),
+                        FakeTechnicalData(tx, context.study_id),
+                        roles_for(tx, settings, context),
+                        FakeAuditLog(tx, context.study_id),
+                    )
+
+            return open_unit
+
+        def brief_promoter() -> Any:
+            @contextmanager
+            def open_unit(context: RequestContext):
+                with self.db.transaction() as tx:
+                    audit_log = FakeAuditLog(tx, context.study_id)
+                    roles = roles_for(tx, settings, context)
+                    yield PromoteBrief(
+                        FakeBriefs(tx, context.study_id),
+                        FakeTechnicalData(tx, context.study_id),
+                        roles,
+                        PromotionService(
+                            FakeLifecycle(tx, context.study_id),
+                            audit_log,
+                            VALIDATORS_BY_PHASE,
+                            roles,
+                        ),
+                        audit_log,
+                    )
+
+            return open_unit
+
+        def package_reader() -> Any:
+            @contextmanager
+            def open_unit(context: RequestContext):
+                with self.db.transaction() as tx:
+                    yield GetPackage(
+                        FakePreliminaryPackages(tx, context.study_id),
+                        roles_for(tx, settings, context),
+                    )
+
+            return open_unit
+
+        def package_writer() -> Any:
+            @contextmanager
+            def open_unit(context: RequestContext):
+                with self.db.transaction() as tx:
+                    yield UpdatePackage(
+                        FakePreliminaryPackages(tx, context.study_id),
+                        roles_for(tx, settings, context),
+                        FakeAuditLog(tx, context.study_id),
+                    )
+
+            return open_unit
+
+        def package_promoter() -> Any:
+            @contextmanager
+            def open_unit(context: RequestContext):
+                with self.db.transaction() as tx:
+                    audit_log = FakeAuditLog(tx, context.study_id)
+                    roles = roles_for(tx, settings, context)
+                    yield PromotePackage(
+                        FakePreliminaryPackages(tx, context.study_id),
+                        roles,
+                        PromotionService(
+                            FakeLifecycle(tx, context.study_id),
+                            audit_log,
+                            VALIDATORS_BY_PHASE,
+                            roles,
+                        ),
+                        audit_log,
+                    )
+
+            return open_unit
+
+        overrides[deps.brief_unit_of_work] = brief_reader
+        overrides[deps.update_brief_unit_of_work] = brief_writer
+        overrides[deps.promote_brief_unit_of_work] = brief_promoter
+        overrides[deps.preliminary_package_unit_of_work] = package_reader
+        overrides[deps.update_preliminary_package_unit_of_work] = package_writer
+        overrides[deps.promote_preliminary_package_unit_of_work] = package_promoter
