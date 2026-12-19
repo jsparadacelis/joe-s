@@ -59,16 +59,12 @@ class TestErrors:
 
 
 class TestProposedPlan:
-    def test_builds_from_valid_input(self):
+    def test_builds_from_valid_input_and_derives_weeks_by_phase_and_total(self):
         plan = ProposedPlan.from_input(ProjectType.INDUSTRIAL, "medium", WEEKS)
 
         assert plan.project_type is ProjectType.INDUSTRIAL
         assert plan.scale is Scale.MEDIUM
         assert plan.weeks == (2, 2, 4, 5, 8, 40, 4)
-
-    def test_derives_weeks_by_phase_and_total(self):
-        plan = ProposedPlan.from_input(ProjectType.INDUSTRIAL, "medium", WEEKS)
-
         assert plan.weeks_by_phase == {1: 2, 2: 2, 3: 4, 4: 5, 5: 8, 6: 40, 7: 4}
         assert plan.total == 65
 
