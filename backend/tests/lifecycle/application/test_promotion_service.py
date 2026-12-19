@@ -109,11 +109,36 @@ def audited(audit):
 
 
 class TestPromote:
-    def test_moves_the_project_to_the_next_phase(self, service, repo):
+    def test_moves_the_locked_project_to_the_next_phase_records_it_and_audits_it(
+        self, service, repo, audit
+    ):
         transition = service.promote(a_context(), CODE)
 
+        repo.get_project.assert_called_once_with(CODE)  # locked for the whole operation
         repo.change_phase.assert_called_once_with("project-1", 3)
         assert (transition.ok, transition.previous_phase, transition.current_phase) == (True, 2, 3)
+        promotion = repo.record_promotion.call_args.args[0]
+        assert isinstance(promotion, Promotion)
+        assert (promotion.action, promotion.from_phase, promotion.to_phase) == (
+            Action.PROMOTE,
+            2,
+            3,
+        )
+        assert promotion.recorded_at == NOW
+        repo.open_deliverable.assert_called_once_with("project-1", 3)
+        event = audited(audit)
+        assert (event.entity, event.entity_id, event.action, event.user_id) == (
+            "project",
+            CODE,
+            "promote",
+            "demo-user",
+        )
+        assert (event.old_value, event.new_value, event.version, event.outcome) == (
+            {"phase": 2},
+            {"phase": 3},
+            1,
+            Outcome.OK,
+        )
 
     def test_freezes_the_deliverable_as_the_next_version(self, service, repo):
         repo.next_version.return_value = 4
@@ -130,45 +155,11 @@ class TestPromote:
         )
         assert transition.frozen_version == 4
 
-    def test_records_the_promotion_and_opens_the_next_phase(self, service, repo):
-        service.promote(a_context(), CODE)
-
-        promotion = repo.record_promotion.call_args.args[0]
-        assert isinstance(promotion, Promotion)
-        assert (promotion.action, promotion.from_phase, promotion.to_phase) == (
-            Action.PROMOTE,
-            2,
-            3,
-        )
-        repo.open_deliverable.assert_called_once_with("project-1", 3)
-
-    def test_audits_who_what_and_the_version(self, service, audit):
-        service.promote(a_context(), CODE)
-
-        event = audited(audit)
-        assert (event.entity, event.entity_id, event.action, event.user_id) == (
-            "project",
-            CODE,
-            "promote",
-            "demo-user",
-        )
-        assert (event.old_value, event.new_value, event.version, event.outcome) == (
-            {"phase": 2},
-            {"phase": 3},
-            1,
-            Outcome.OK,
-        )
-
     def test_unknown_project_raises(self, service, repo):
         repo.get_project.return_value = None
 
         with pytest.raises(ProjectNotFound):
             service.promote(a_context(), CODE)
-
-    def test_the_project_is_locked_for_the_whole_operation(self, service, repo):
-        service.promote(a_context(), CODE)
-
-        repo.get_project.assert_called_once_with(CODE)
 
     def test_a_paused_project_cannot_be_promoted(self, service, repo, audit):
         repo.get_project.return_value = a_project(phase=1, paused=True)
@@ -191,8 +182,8 @@ class TestPromote:
 
 
 class TestPromoteRejected:
-    def test_without_authority_names_who_can_and_changes_nothing(
-        self, service, repo, project_roles
+    def test_without_authority_names_who_can_changes_nothing_and_audits_the_refusal(
+        self, service, repo, audit, project_roles
     ):
         project_roles.roles_of.return_value = frozenset()
 
@@ -203,6 +194,13 @@ class TestPromoteRejected:
         assert transition.error.allowed == ["Director de proyecto"]
         repo.freeze.assert_not_called()
         repo.change_phase.assert_not_called()
+        repo.record_promotion.assert_not_called()
+        event = audited(audit)
+        assert (event.action, event.outcome, event.new_value) == (
+            "promote",
+            Outcome.REJECTED,
+            {"error": "no_authority"},
+        )
 
     def test_the_project_function_of_the_phase_is_what_allows_it(
         self, service, repo, project_roles
@@ -291,23 +289,6 @@ class TestPromoteRejected:
 
         assert isinstance(transition.error, NoNextPhase)
 
-    def test_every_rejection_is_audited_with_its_reason(self, service, audit, project_roles):
-        project_roles.roles_of.return_value = frozenset()
-        service.promote(a_context(Role.ARCHITECT), CODE)
-
-        event = audited(audit)
-        assert (event.action, event.outcome, event.new_value) == (
-            "promote",
-            Outcome.REJECTED,
-            {"error": "no_authority"},
-        )
-
-    def test_a_rejection_does_not_record_a_promotion(self, service, repo, project_roles):
-        project_roles.roles_of.return_value = frozenset()
-        service.promote(a_context(Role.ARCHITECT), CODE)
-
-        repo.record_promotion.assert_not_called()
-
 
 class TestDiscardedOpportunity:
     """RGB-16 audit fix: a project the studio decided not to pursue cannot be promoted."""
@@ -360,24 +341,8 @@ class TestDiscardedOpportunity:
 
 
 class TestRecordedAt:
-    """RGB-11 (C): every recorded decision carries the instant the service's clock gives."""
-
-    def test_the_promotion_records_when_it_happened(self, service, repo):
-        service.promote(a_context(), CODE)
-
-        assert repo.record_promotion.call_args.args[0].recorded_at == NOW
-
-    def test_the_hold_records_when_it_happened(self, service, repo):
-        service.hold(a_context(), CODE, "Missing topographic survey")
-
-        assert repo.record_promotion.call_args.args[0].recorded_at == NOW
-
-    def test_the_do_not_pursue_decision_records_when_it_happened(self, service, repo):
-        repo.get_project.return_value = a_project(phase=0)
-
-        service.do_not_pursue(a_context(Role.PARTNER), CODE, "Below threshold")
-
-        assert repo.record_promotion.call_args.args[0].recorded_at == NOW
+    """RGB-11 (C): every recorded decision carries the instant the service's clock gives (the
+    promotion, hold and do-not-pursue tests check `recorded_at == NOW`)."""
 
     def test_the_default_clock_is_utc_now(self, repo, audit, validators, project_roles):
         service = PromotionService(repo, audit, validators, project_roles)
@@ -400,6 +365,7 @@ class TestHold:
             None,
             "Missing topographic survey",
         )
+        assert promotion.recorded_at == NOW
         repo.change_phase.assert_not_called()
         assert (transition.ok, transition.current_phase) == (True, 2)
         assert audited(audit).new_value == {"phase": 2, "reason": "Missing topographic survey"}
@@ -430,6 +396,7 @@ class TestDoNotPursue:
             0,
             "Below threshold",
         )
+        assert promotion.recorded_at == NOW
         assert transition.ok is True
 
     @pytest.mark.parametrize("phase", [1, 3, 7])
