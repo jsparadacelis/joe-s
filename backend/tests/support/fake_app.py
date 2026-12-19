@@ -59,32 +59,39 @@ def roles_for(db: FakeDatabase, settings: Settings, context: RequestContext) -> 
     return FakeProjectRoleReader(db, context.study_id)
 
 
-def settings_for(**overrides: Any) -> Settings:
-    values: dict[str, Any] = {
-        "dev_study_id": STUDY_A,
-        "dev_role": "project_director",
-        "dev_user_id": USER,
-    }
-    values.update(overrides)
-    return Settings(_env_file=None, **values)
+# Any route whose unit of work is not overridden fails loudly instead of reaching a database.
+UNREACHABLE_DATABASE_URL = "postgresql://in-memory.invalid:1/none"
+
+# One app per distinct settings, reused across tests: FastAPI builds the routes of every
+# included router on the first request of each app (~0.5 s), which dominated these tests.
+_apps: dict[str, Any] = {}
 
 
 def fake_client(
     db: FakeDatabase,
     **settings_overrides: Any,
 ) -> TestClient:
-    """App over the fake database, in dev mode by default (the caller is the project director
-    of study A unless the test says otherwise)."""
+    """App over the fake database, in dev mode by default (the caller is a partner of study A
+    unless the test says otherwise).
+
+    The app is cached by its settings and its dependency overrides are reinstalled on every call,
+    so the returned client always works over `db`.
+    """
     configured = Settings(
         _env_file=None,
         **{
+            "database_url": UNREACHABLE_DATABASE_URL,
             "dev_study_id": STUDY_A,
             "dev_role": "partner",
             "dev_user_id": "sample-user",
             **settings_overrides,
         },
     )
-    app = create_app(configured)
+    key = configured.model_dump_json()
+    app = _apps.get(key)
+    if app is None:
+        app = _apps[key] = create_app(configured)
+    app.dependency_overrides.clear()
     _FakeComposer(db, configured).install(app)
     return TestClient(app)
 
@@ -93,17 +100,6 @@ class _FakeComposer:
     def __init__(self, db: FakeDatabase, settings: Settings) -> None:
         self.db = db
         self.settings = settings
-
-    def _unit(self, context: RequestContext, build: Any) -> Any:
-        @contextmanager
-        def open_unit():
-            with self.db.transaction() as tx:
-                yield build(tx, context)
-
-        return open_unit()
-
-    def _audit(self, tx: FakeDatabase, context: RequestContext) -> AuditLog:
-        return FakeAuditLog(tx, context.study_id)
 
     def _promotion(
         self, tx: FakeDatabase, settings: Settings, context: RequestContext, audit_log: AuditLog
