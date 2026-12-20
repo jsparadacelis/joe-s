@@ -24,6 +24,7 @@ from backend.app.changes.infrastructure.postgres_change_requests import (
 )
 from backend.app.deliverables.infrastructure.postgres_deliverables import PostgresDeliverables
 from backend.app.lifecycle.infrastructure.postgres_lifecycle import PostgresLifecycle
+from backend.app.municipal.infrastructure.postgres_municipal import PostgresMunicipal
 from backend.app.opportunity.infrastructure.postgres_plan_settings import PostgresPlanSettings
 from backend.app.opportunity.infrastructure.postgres_project_plans import PostgresProjectPlans
 from backend.app.opportunity.infrastructure.postgres_scoring import (
@@ -41,11 +42,13 @@ from backend.app.study.domain.context import RequestContext, Role
 from backend.app.technical_data.infrastructure.postgres_technical_data import (
     PostgresTechnicalData,
 )
+from backend.app.timing.infrastructure.postgres_pauses import PostgresPauses
 from backend.tests.support.fake_documents import (
     FakeChangeRequests,
     FakeDeliverableDirectory,
     FakeDeliverables,
 )
+from backend.tests.support.fake_municipal import FakeMunicipal, FakePauses
 from backend.tests.support.fake_opportunity import (
     FakePlanSettings,
     FakeProjectPlans,
@@ -90,6 +93,8 @@ ADAPTERS: dict[str, tuple[Any, Any]] = {
     "risks": (FakeRisks, PostgresRisks),
     "decisions": (FakeDecisions, PostgresDecisions),
     "alerts": (FakeTechnicalDataAlerts, TechnicalDataAlerts),
+    "municipal": (FakeMunicipal, PostgresMunicipal),
+    "pauses": (FakePauses, PostgresPauses),
 }
 
 

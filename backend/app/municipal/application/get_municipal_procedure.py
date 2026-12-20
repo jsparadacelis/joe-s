@@ -1,9 +1,12 @@
-"""Read the municipal procedure of a project (RGB-37). Any member of the study may read."""
+"""Read the municipal procedure of a project (RGB-37). Any member of the study may read.
+
+Without a procedure yet, `can_present` tells the screen whether the person may present it.
+"""
 
 from __future__ import annotations
 
 from backend.app.access.domain.ports import ProjectRoleReader
-from backend.app.municipal.application.authority import edition
+from backend.app.municipal.application.authority import MUNICIPAL_PHASE, edition
 from backend.app.municipal.application.view import MunicipalView, view_for
 from backend.app.municipal.domain.errors import ProjectNotFound
 from backend.app.municipal.domain.ports import MunicipalRepository
@@ -25,3 +28,15 @@ class GetMunicipalProcedure:
         roles = self._roles.roles_of(project.id, context.user_id)
         editor = edition(context, project, roles).allowed
         return view_for(procedure, can_edit_project=editor)
+
+    def can_present(self, context: RequestContext, code: str) -> bool:
+        """Only the team that edits the project, in phase 4, while nothing is presented."""
+        project = self._repository.get_project(code)
+        if project is None:
+            raise ProjectNotFound(code)
+        if project.current_phase != MUNICIPAL_PHASE:
+            return False
+        if self._repository.get(project.id) is not None:
+            return False
+        roles = self._roles.roles_of(project.id, context.user_id)
+        return edition(context, project, roles).allowed

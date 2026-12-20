@@ -23,6 +23,7 @@ from backend.app.api.decision_routes import router as decision_routes
 from backend.app.api.deliverable_routes import router as deliverable_routes
 from backend.app.api.me_routes import router as me_routes
 from backend.app.api.member_routes import router as member_routes
+from backend.app.api.municipal_routes import router as municipal_routes
 from backend.app.api.next_milestone_routes import router as next_milestone_routes
 from backend.app.api.notice_routes import router as notice_routes
 from backend.app.api.opportunity_routes import router as opportunity_routes
@@ -115,6 +116,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(change_request_routes)
     app.include_router(risk_routes)
     app.include_router(decision_routes)
+    app.include_router(municipal_routes)
     app.include_router(pause_routes)
     app.include_router(timing_routes)
     app.include_router(next_milestone_routes)

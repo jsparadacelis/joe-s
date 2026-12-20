@@ -154,6 +154,32 @@ class TestGet:
     def test_without_presented_procedure_returns_none(self, repo, roles):
         assert GetMunicipalProcedure(repo, roles).read(a_context(), CODE) is None
 
+    def test_an_editor_in_phase_four_can_present_when_there_is_no_procedure(self, repo, roles):
+        assert GetMunicipalProcedure(repo, roles).can_present(a_context(), CODE) is True
+        repo.get_project.assert_called_once_with(CODE)
+        roles.roles_of.assert_called_once_with("project-1", "demo-user")
+
+    def test_cannot_present_twice(self, repo, roles):
+        repo.get.return_value = a_procedure()
+
+        assert GetMunicipalProcedure(repo, roles).can_present(a_context(), CODE) is False
+
+    def test_cannot_present_without_edition(self, repo, roles):
+        roles.roles_of.return_value = frozenset()
+
+        assert GetMunicipalProcedure(repo, roles).can_present(a_context(), CODE) is False
+
+    def test_cannot_present_outside_phase_four(self, repo, roles):
+        repo.get_project.return_value = replace(PROJECT, current_phase=3)
+
+        assert GetMunicipalProcedure(repo, roles).can_present(a_context(), CODE) is False
+
+    def test_can_present_of_an_unknown_project_raises(self, repo, roles):
+        repo.get_project.return_value = None
+
+        with pytest.raises(ProjectNotFound):
+            GetMunicipalProcedure(repo, roles).can_present(a_context(), CODE)
+
 
 class TestPresent:
     def test_an_editor_presents_opens_the_authority_wait_and_audits(

@@ -277,6 +277,7 @@ POLICY_CLIENTS = (
     "deliverables",
     "changes",
     "risks",
+    "municipal",
 )
 
 
@@ -790,3 +791,74 @@ def test_ai_packages_never_reach_the_risk_register():
     ]
 
     assert violations == []
+
+
+def test_the_municipal_domain_is_pure_and_its_adapter_is_wired_by_the_composition_root_only():
+    """RGB-37: the municipal procedure rules import no driver, framework, other layer nor another
+    bounded context (only the shared text rules); the Postgres adapter is imported by
+    `api/dependencies` alone."""
+    domain = APP / "municipal" / "domain"
+    for module in ("procedure.py", "status.py", "errors.py", "ports.py"):
+        assert (domain / module).exists(), module
+    domain_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in domain.rglob("*.py")
+        for name in _imports(p)
+        if name.split(".")[0] in EXTERNAL
+        or name.startswith("backend.app.")
+        and not name.startswith("backend.app.municipal.domain")
+        and name != "backend.app.shared.text"
+    ]
+    wiring_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in APP.rglob("*.py")
+        for name in _imports(p)
+        if name.endswith("postgres_municipal")
+        and p.relative_to(APP).as_posix() not in COMPOSITION_ROOTS
+    ]
+
+    assert domain_violations == []
+    assert wiring_violations == []
+
+
+def test_no_ai_action_changes_the_municipal_procedure():
+    """RGB-37: no AI action presents, records a requirement, corrects or grants the license. The
+    AI and report packages import nothing from the municipal context, and nobody outside the
+    context, its route and the composition root reaches the write use cases."""
+    writers = (
+        "backend.app.municipal.application.present_procedure",
+        "backend.app.municipal.application.register_requirement",
+        "backend.app.municipal.application.toggle_requirement_task",
+        "backend.app.municipal.application.correct_requirement",
+        "backend.app.municipal.application.grant_license",
+        "backend.app.municipal.infrastructure",
+    )
+    allowed = {"api/dependencies.py", "api/municipal_routes.py"}
+    ai_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for pkg in ("ai", "report")
+        for p in APP.rglob("*.py")
+        if pkg in p.relative_to(APP).parts
+        for name in _imports(p)
+        if name.startswith("backend.app.municipal")
+    ]
+    writer_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in APP.rglob("*.py")
+        if p.relative_to(APP).parts[0] != "municipal"
+        and p.relative_to(APP).as_posix() not in allowed
+        for name in _imports(p)
+        if name.startswith(writers)
+    ]
+
+    assert (APP / "api" / "municipal_routes.py").exists()
+    assert ai_violations == []
+    assert writer_violations == []
+
+
+def test_the_municipal_routes_have_no_ai_path():
+    """RGB-37: the municipal routes never call or mention an AI actor or provider."""
+    source = (APP / "api" / "municipal_routes.py").read_text().lower()
+
+    for word in ("aiactor", "suggest", "generate", "claude", "anthropic"):
+        assert word not in source, word
