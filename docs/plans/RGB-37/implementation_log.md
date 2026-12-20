@@ -16,6 +16,10 @@ registro. Nada aplicado a Supabase, nada desplegado, sin PR.
 | `daac0dd` | Rutas, composición, fakes, contratos, tests de rutas y de arquitectura |
 | `18b7113` | Tests del front en rojo |
 | `167bdca` | Pestaña «Trámite municipal» y pantallazos |
+| `e5b8a9f` | Registro de implementación y estado |
+| merge | `origin/main` con el PR #145 (`873a1fa`), sin conflictos |
+| `378526c` | Back: «hoy» en Madrid (`studio_today`) y `expected_answer` en la vista |
+| `5d9273b` | Front: `todayIsoDate` y «Respuesta prevista», pantallazos regenerados |
 
 ## Back
 
@@ -57,9 +61,24 @@ registro. Nada aplicado a Supabase, nada desplegado, sin PR.
   `open_correction_deliverable`). Se respeta porque los casos de uso ya estaban escritos y probados contra él.
 - **Orden de los eventos de auditoría** en una misma transacción: comparten `now()`, así que el test Postgres ordena
   por `created_at, entity DESC` (el evento del trámite antes que el del entregable) en vez de por `id` aleatorio.
-- **«Hoy»**: el PR #145 (`shared/clock.py::studio_today`, `lib/today.ts::todayIsoDate`) **no** está en `origin/main`.
-  Se sigue el patrón del reloj UTC de `PauseService` (`fields.utc_today`) en el back y `localToday()` en el front, con
-  un TODO en `lib/municipal.ts`. Pendiente: cambiar a la fecha de Madrid cuando se mergee #145.
+- **«Hoy» es la fecha de Madrid**. Al principio el PR #145 no estaba en `origin/main` y se usó el reloj UTC con un
+  TODO. Mergeado #145, se fusionó `origin/main` y:
+  - back: `fields.studio_day(clock)` llama a `shared/clock.py::studio_today` en presentar (`presented_on`, validación
+    de `expected_resumption`, inicio de la pausa), registrar requerimiento (cierre de la pausa), subsanar
+    (`completed_on`, validación, pausa) y conceder (`granted_on`, cierre). TDD: `TestStudioToday`, con un reloj a
+    2026-03-29T23:30Z (ya 30 de marzo en Madrid), 5 tests en rojo con UTC (29 de marzo) y en verde después;
+  - los tests de rutas calculan su `TODAY` con `studio_today()`, no con la fecha UTC (fallarían cerca de medianoche);
+  - front: `localToday` desaparece y se usa `lib/today.ts::todayIsoDate`. El test de medianoche de Madrid
+    (`jest.useFakeTimers` a 2026-03-29T23:30Z, con la TZ de Jest fijada en `Europe/Madrid`) **pasó a la primera**:
+    `localToday` ya usaba la fecha local, no la UTC; el cambio es quitar el duplicado.
+- **Fecha prevista de respuesta** (resuelve la duda 3): `MunicipalView.expected_answer` es la
+  `expected_resumption` de la pausa `authority_wait` abierta, solo con el trámite presentado o subsanado.
+  `GetMunicipalProcedure` recibe ahora el puerto `PauseRepository` (`PostgresPauses` en `dependencies.py`, `FakePauses`
+  en `fake_app.py`); presentar y subsanar devuelven la fecha recién enviada; registrar y conceder, `null`. La API
+  añade `expected_answer` (ISO o `null`) al JSON del trámite; el front lo valida y «Estado del trámite» muestra
+  «Respuesta prevista: dd/mm/aaaa». Tests nuevos: 5 de aplicación (`TestGet`) y aserciones en presentar y subsanar,
+  4 rutas sobre fakes y 2 aserciones contra Postgres; en el front, 2 lecturas rechazadas sin el campo o con un tipo
+  incorrecto, la API simulada en todo el recorrido y 3 de pantalla.
 
 ### Tests corregidos (justificación)
 
@@ -128,13 +147,14 @@ Pantallazos en `screenshots/` (claro y oscuro): `01-present`, `02-present-error`
 
 ## Verificación
 
-`ruff check` y `ruff format --check backend` limpios; `pytest backend -n auto` con Postgres: **5942 passed**; `npm run lint` 0 errores (2 avisos previos en `auth.test.ts`); `tsc --noEmit` limpio; Jest completo **4015 passed** (174 suites); `next build --webpack` correcto. Sin regenerar `.test_durations` (pocos tests lentos nuevos).
+Primera ronda (antes del merge): `pytest` **5942 passed** y Jest **4015 passed**.
+
+Tras el merge de #145, la fecha de Madrid y `expected_answer`: `ruff check` y `ruff format --check backend` limpios; `pytest backend -n auto` con Postgres **5963 passed**; `npm run lint` 0 errores (2 avisos previos); `tsc --noEmit` limpio; Jest completo **4025 passed** (175 suites, incluida `today.test` de #145); `next build --webpack` correcto y 20 pantallazos regenerados.
 
 ## Dudas
 
-1. Fecha de «hoy» en UTC (back) y local (front) hasta que se mergee el PR #145.
+1. ~~Fecha de «hoy» en UTC~~: resuelta con el PR #145 (ver «Decisiones»).
 2. Las del plan: fase 4 obligatoria para escribir, `expected_resumption` obligatoria, licencia sin condiciones no
    admitida, elección del último emitido por defecto, otra pausa abierta bloquea presentar/subsanar.
-3. La espera del ayuntamiento no muestra la fecha prevista en la pantalla: la vista del trámite no incluye la pausa
-   (habría que leer `/pauses` o añadirla a la respuesta).
+3. ~~La espera del ayuntamiento no muestra la fecha prevista~~: resuelta con `expected_answer` («Respuesta prevista»).
 4. Notion no estaba accesible en el entorno original del plan; falta actualizar la tarea.
