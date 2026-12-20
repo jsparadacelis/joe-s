@@ -84,8 +84,5 @@ export function milestoneOverdueText(days: number): string {
   return `Vencido hace ${days} ${days === 1 ? "día" : "días"}`;
 }
 
-/** The local calendar date as yyyy-mm-dd (the browser's «today», not UTC). */
-export function todayIsoDate(now: Date = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
+/** Re-exported for existing callers; the shared helper lives in `@/lib/today`. */
+export { todayIsoDate } from "@/lib/today";

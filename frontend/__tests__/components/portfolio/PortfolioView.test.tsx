@@ -186,6 +186,22 @@ describe("PortfolioView loaded", () => {
     }
   });
 
+  it("without today and with an empty as_of uses the local Madrid date, not the UTC date", async () => {
+    const previousTz = process.env.TZ;
+    process.env.TZ = "Europe/Madrid";
+    jest.useFakeTimers({ advanceTimers: true, now: new Date("2026-03-29T22:30:00Z") });
+    try {
+      const rows = [makeRow({ code: "PRY-EJ-930", nextMilestone: { name: "M", date: "2026-04-06" } })];
+      render(<PortfolioView fetcher={jest.fn().mockResolvedValue(portfolioOf(rows, ""))} />);
+      await screen.findByRole("table");
+      expect(summaryValue("Hitos en 7 días")).toBe("1");
+    } finally {
+      jest.useRealTimers();
+      if (previousTz === undefined) delete process.env.TZ;
+      else process.env.TZ = previousTz;
+    }
+  });
+
   it("the owner select lists each owner once, sorted", async () => {
     await loaded();
     const names = within(owner()).getAllByRole("option").map((o) => o.textContent);

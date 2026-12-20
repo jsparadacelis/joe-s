@@ -19,10 +19,11 @@ import {
   type PortfolioFilter,
   type PortfolioRow,
 } from "@/lib/portfolio";
+import { todayIsoDate } from "@/lib/today";
 
 export interface PortfolioViewProps {
   fetcher?: () => Promise<Portfolio>;
-  /** ISO date (yyyy-mm-dd) used for the milestones summary; defaults to the API's `as_of`, then to today. */
+  /** ISO date (yyyy-mm-dd) used for the milestones summary; defaults to the API's `as_of`, then to the local today. */
   today?: string;
 }
 
@@ -30,7 +31,6 @@ const UNEXPECTED_MESSAGE = "Ocurrió un error inesperado. Inténtalo de nuevo.";
 const NO_FILTER: PortfolioFilter = { status: ALL_FILTER, owner: ALL_FILTER };
 
 const defaultFetcher = () => fetchPortfolio();
-const todayIso = () => new Date().toISOString().slice(0, 10);
 
 export function PortfolioView({ fetcher = defaultFetcher, today }: PortfolioViewProps) {
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
@@ -82,7 +82,7 @@ export function PortfolioView({ fetcher = defaultFetcher, today }: PortfolioView
   }
 
   const visible = filterPortfolio(rows, filter);
-  const asOf = today ?? (portfolio?.asOf || todayIso());
+  const asOf = today ?? (portfolio?.asOf || todayIsoDate());
   return (
     <div className="flex flex-col gap-5">
       <PortfolioSummary summary={summarizePortfolio(rows, asOf)} />
