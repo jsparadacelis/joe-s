@@ -157,6 +157,23 @@ describe("validatePause (same messages as the contract)", () => {
   it("exposes the four reasons", () => {
     expect([...PAUSE_REASONS]).toEqual(["client-wait", "authority-wait", "internal-decision", "other"]);
   });
+
+  it("uses the local calendar day by default (Madrid just after midnight, not UTC)", () => {
+    const previousTz = process.env.TZ;
+    process.env.TZ = "Europe/Madrid";
+    jest.useFakeTimers({ now: new Date("2026-03-29T22:30:00Z") });
+    try {
+      expect(validatePause(ok)).toEqual({});
+      expect(validatePause({ ...ok, expectedResumption: "2026-03-30" })).toEqual({});
+      expect(validatePause({ ...ok, expectedResumption: "2026-03-29" }).expectedResumption).toBe(
+        "El campo «Fecha prevista de reanudación» no es válido: no puede ser anterior a hoy.",
+      );
+    } finally {
+      jest.useRealTimers();
+      if (previousTz === undefined) delete process.env.TZ;
+      else process.env.TZ = previousTz;
+    }
+  });
 });
 
 describe("overdueText", () => {

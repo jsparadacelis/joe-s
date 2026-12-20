@@ -8,7 +8,7 @@ that edits the project records them. Every record and every rejection is audited
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from datetime import date, datetime, timezone
+from datetime import date
 from typing import Any
 
 from backend.app.access.domain.ports import ProjectRoleReader
@@ -26,11 +26,8 @@ from backend.app.risks.domain.errors import (
     RiskError,
 )
 from backend.app.risks.domain.ports import DecisionRepository, RiskProject
+from backend.app.shared.clock import studio_today
 from backend.app.study.domain.context import RequestContext
-
-
-def _utc_today() -> date:
-    return datetime.now(timezone.utc).date()
 
 
 class RecordDecision:
@@ -39,7 +36,7 @@ class RecordDecision:
         repository: DecisionRepository,
         roles: ProjectRoleReader,
         audit_log: AuditLog,
-        today: Callable[[], date] = _utc_today,
+        today: Callable[[], date] = studio_today,
     ) -> None:
         self._repository = repository
         self._roles = roles

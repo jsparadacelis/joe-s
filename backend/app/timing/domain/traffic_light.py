@@ -7,11 +7,12 @@ phase (the clock of `time_tracking`) with the weeks the baseline plan gives that
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
 from fractions import Fraction
 
+from backend.app.shared.clock import studio_today
 from backend.app.timing.domain.time_tracking import (
     DAYS_PER_WEEK,
     FIRST_PLANNED_PHASE,
@@ -43,8 +44,8 @@ def consumption_traffic_light(
 
 
 def clock_day(moment: datetime) -> date:
-    """The single place that turns an instant into a clock day: the UTC calendar day."""
-    return moment.astimezone(timezone.utc).date()
+    """The single place that turns an instant into a clock day: the Madrid calendar day."""
+    return studio_today(moment)
 
 
 @dataclass(frozen=True)

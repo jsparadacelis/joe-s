@@ -13,6 +13,7 @@ from backend.app.audit.application.record import audit
 from backend.app.audit.domain.ports import AuditLog
 from backend.app.opportunity.domain.opportunity import Opportunity
 from backend.app.opportunity.domain.ports import OpportunityRepository
+from backend.app.shared.clock import studio_today
 from backend.app.study.domain.context import RequestContext
 
 INITIAL_PHASE = 0
@@ -43,7 +44,7 @@ class CreateOpportunity:
     def execute(self, context: RequestContext, data: Mapping[str, Any]) -> CreatedOpportunity:
         require(context, Action.CREATE_OPPORTUNITY)
         opportunity = Opportunity.from_input(data)
-        code = self._repo.next_code(self._clock().astimezone(timezone.utc).year)
+        code = self._repo.next_code(studio_today(self._clock()).year)
         self._repo.add(code, opportunity)
         audit(
             self._audit_log,

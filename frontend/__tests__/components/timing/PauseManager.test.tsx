@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { PauseManager } from "@/components/timing/PauseManager";
@@ -105,6 +105,29 @@ describe("PauseManager · without an active pause", () => {
       "El campo «Fecha prevista de reanudación» no es válido: no puede ser anterior a hoy.",
     );
     expect(dateField()).toHaveFocus();
+  });
+
+  it("without the today prop uses the local Madrid date, not the UTC date", () => {
+    const previousTz = process.env.TZ;
+    process.env.TZ = "Europe/Madrid";
+    jest.useFakeTimers({ now: new Date("2026-03-29T22:30:00Z") });
+    try {
+      render(<PauseManager code="PRY-2026-001" initial={NONE} pauseAction={jest.fn()} resumeAction={jest.fn()} />);
+      fireEvent.click(openButton());
+      expect(dateField()).toHaveAttribute("min", "2026-03-30");
+
+      fireEvent.change(reasonField(), { target: { value: "client-wait" } });
+      fireEvent.change(dateField(), { target: { value: "2026-03-29" } });
+      fireEvent.submit(saveButton().closest("form") as HTMLFormElement);
+
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "El campo «Fecha prevista de reanudación» no es válido: no puede ser anterior a hoy.",
+      );
+    } finally {
+      jest.useRealTimers();
+      if (previousTz === undefined) delete process.env.TZ;
+      else process.env.TZ = previousTz;
+    }
   });
 
   it("a valid submit sends the draft, shows the active pause and closes the form", async () => {

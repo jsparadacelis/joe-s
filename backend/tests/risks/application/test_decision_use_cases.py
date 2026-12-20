@@ -11,7 +11,7 @@ Port in `backend.app.risks.domain.ports`: `DecisionRepository`.
 """
 
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime, timezone
 from unittest.mock import create_autospec
 
 import pytest
@@ -174,6 +174,28 @@ class TestRecord:
 
         with pytest.raises(ProjectNotFound):
             record.execute(a_context(), CODE, DECISION_DATA)
+
+    def test_the_default_today_is_the_madrid_calendar_day(
+        self, monkeypatch, repo, roles, audit_log
+    ):
+        class FrozenDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                instant = datetime(2026, 3, 29, 23, 30, tzinfo=timezone.utc)
+                return instant if tz is None else instant.astimezone(tz)
+
+        monkeypatch.setattr("backend.app.shared.clock.datetime", FrozenDatetime)
+        monkeypatch.setattr(
+            "backend.app.risks.application.record_decision.datetime",
+            FrozenDatetime,
+            raising=False,
+        )
+        record = RecordDecision(repo, roles, audit_log)
+
+        result = record.execute(a_context(), CODE, {**DECISION_DATA, "decided_on": "2026-03-30"})
+
+        assert result.error is None
+        assert result.decision.decision.decided_on == date(2026, 3, 30)
 
 
 class TestList:

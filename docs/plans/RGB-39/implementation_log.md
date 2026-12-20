@@ -320,3 +320,80 @@ Observaciones sin arreglar (no son criterios):
   Tester, y el aviso se anuncia.
 - `today` se calcula en el cliente cuando la página no lo pasa; cerca de la medianoche puede variar un día y el
   servidor decide.
+
+## Arreglo: fechas en hora de Madrid (UTC → Europe/Madrid)
+
+Cierra la duda 1 de la sección «Decisiones» del backend (la fecha de una decisión se calculaba en UTC y entre las
+00:00 y las 01:00/02:00 de Madrid rechazaba como futura una decisión de «hoy»). El «hoy» civil de toda la aplicación
+pasa a ser el día del calendario en `Europe/Madrid`; los instantes de reloj, la auditoría y las marcas de tiempo
+siguen en UTC.
+
+### Backend
+
+- `backend/app/shared/clock.py` (nuevo): `STUDIO_TIMEZONE = ZoneInfo("Europe/Madrid")` y
+  `studio_today(moment: datetime | None = None) -> date`, que convierte el instante a Madrid y devuelve su fecha. Sin
+  argumento usa `datetime.now(timezone.utc)`; un `datetime` naive se interpreta como UTC.
+- `backend/requirements.txt`: se fija `tzdata==2026.6`, porque la imagen `python:3.11-slim` no trae la base de zonas
+  horarias del sistema.
+- Usos civiles de «hoy» conectados a `studio_today`:
+  - `risks/application/record_decision.py`: el reloj por defecto de `RecordDecision` es `studio_today` (antes
+    `datetime.now(timezone.utc).date()`).
+  - `timing/application/pause_service.py`: `_today()` es `studio_today(self._clock())`.
+  - `timing/domain/traffic_light.py`: `clock_day(moment)` devuelve el día de Madrid (antes UTC). Es la fuente única
+    de `as_of` del portfolio, del consumo semanal/tiempos, de las alertas de vencimiento y de la cola de promoción.
+  - `to_promote/application/queue.py`: la cola juzga las pausas con `studio_today(self._clock())`.
+  - `opportunity/application/create_opportunity.py`: el año del código `PRY-AAAA-NNN` sale del año de Madrid.
+  - `portfolio/domain/project.py`: `days_since` cuenta días civiles de Madrid.
+  - `shared/seed_demo.py`: las fechas civiles de la semilla salen de `studio_today(now)`.
+- Revisado con grep el resto de `datetime.now(timezone.utc)`: son instantes de reloj, auditoría, `queried_at` o
+  TTL, y se quedan en UTC.
+
+### Frontend
+
+- `frontend/lib/today.ts` (nuevo): `todayIsoDate(now: Date = new Date())` formatea la fecha local del navegador como
+  `yyyy-mm-dd` con `getFullYear/getMonth/getDate` (no `toISOString()`). Se reexporta desde `lib/next-milestone.ts`
+  para no romper a sus consumidores.
+- `frontend/lib/pauses.ts`: `validatePause(draft, today = todayIsoDate())` valida contra el día local; se elimina
+  `todayUtc()`.
+- `frontend/components/timing/PauseManager.tsx`: el mínimo del campo de fecha y la validación por defecto usan
+  `todayIsoDate()` (antes `todayUtc()`).
+- `frontend/components/portfolio/PortfolioView.tsx`: si no recibe `today` ni `asOf`, el respaldo es
+  `todayIsoDate()` (antes `new Date().toISOString().slice(0, 10)`).
+
+### Tests (rojo → verde)
+
+- Backend nuevos:
+  - `backend/tests/shared/test_clock.py`: reloj fijo `2026-03-29T23:30Z` → `2026-03-30` (horario de verano), caso de
+    invierno `2026-01-15T23:30Z` → `2026-01-16`, antes de medianoche y `datetime` naive.
+  - `test_pause_service.py`: el día esperado se juzga con el día de Madrid del reloj inyectado (D/L).
+  - `test_decision_use_cases.py`: el `today` por defecto de `RecordDecision` es el día de Madrid (reloj congelado).
+- Backend existentes corregidos (antes fijaban el comportamiento UTC; no se debilitan, se les da el valor correcto):
+  - `test_traffic_light.py`: `clock_day` y el día de entrada de fase pasan a esperar el día de Madrid; se añaden casos
+    explícitos de 23:30 UTC (ya es el día siguiente) y de otra zona convertida a Madrid.
+  - `test_queries.py`: `as_of` y el reloj cerca de medianoche esperan el día de Madrid.
+  - `test_project.py`: `days_since` cuenta días civiles de Madrid.
+  - `test_to_promote/application/test_queue.py`: pausa vencida a las 23:30 UTC del día anterior.
+  - `test_create_opportunity.py`: el año del código cambia en Nochevieja a las 23:30 UTC (Madrid ya es el año nuevo).
+  - `test_overdue_notices.py`: `TODAY` es el día de Madrid del reloj fijo; se quita el `.astimezone()` dependiente
+    de la zona de la máquina y se fija el instante explícito en UTC.
+  - `test_get_project_timing.py`: solo se actualiza la nomenclatura del test/comentario (el instante ya caía en el
+    mismo día en Madrid).
+  - `test_architecture.py`: se permite `backend.app.shared.clock` en la regla pura de `traffic_light.py`.
+- Frontend nuevos:
+  - `frontend/__tests__/lib/today.test.ts`: formato local y caso Madrid `2026-03-29T22:30Z` → `2026-03-30` con
+    `TZ=Europe/Madrid`.
+  - `__tests__/lib/pauses.test.ts`: `validatePause` sin `today` usa el día local de Madrid.
+  - `__tests__/components/timing/PauseManager.test.tsx`: sin `today`, `min` y el rechazo de ayer usan la fecha de
+    Madrid.
+  - `__tests__/components/portfolio/PortfolioView.test.tsx`: sin `today` ni `asOf`, el resumen de hitos usa la fecha
+    local de Madrid.
+- Los tests se escribieron antes de implementar (en backend se observó el rojo antes de crear `clock.py` y conectar
+  los usos).
+
+### Verificación
+
+- `ruff check backend` y `ruff format --check backend`: sin avisos.
+- `pytest backend -n auto -q` con `DATABASE_URL` al Postgres local (54329): **5712 passed**, 11 warnings.
+- Frontend: `npm run lint` sin errores (quedan los 2 avisos previos de `__tests__/lib/auth.test.ts`),
+  `npx tsc --noEmit` limpio y `npm test -- --runInBand`: **172 suites, 3950 tests en verde** (incluidos los 5
+  archivos afectados: 126 tests).

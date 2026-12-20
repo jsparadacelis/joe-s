@@ -1,6 +1,6 @@
 """Pause use cases with simulated ports."""
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import create_autospec
 
 import pytest
@@ -196,6 +196,40 @@ class TestPause:
         )
 
         assert isinstance(result.error, InvalidField)
+
+    @pytest.mark.parametrize(
+        ("moment", "today"),
+        [
+            pytest.param(
+                datetime(2026, 3, 29, 23, 30, tzinfo=timezone.utc),
+                date(2026, 3, 30),
+                id="madrid summer time after DST starts",
+            ),
+            pytest.param(
+                datetime(2026, 1, 15, 23, 30, tzinfo=timezone.utc),
+                date(2026, 1, 16),
+                id="madrid winter time past midnight",
+            ),
+        ],
+    )
+    def test_today_is_the_madrid_calendar_day_of_the_clock(
+        self, repo, audit_log, project_roles, moment, today
+    ):
+        service = PauseService(repo, audit_log, project_roles, clock=lambda: moment)
+
+        result = service.pause(
+            a_context(), CODE, {"reason": "client_wait", "expected_resumption": today.isoformat()}
+        )
+
+        assert result.error is None
+        assert repo.add.call_args.args[0].started_on == today
+
+        yesterday = (today - timedelta(days=1)).isoformat()
+        rejected = service.pause(
+            a_context(), CODE, {"reason": "client_wait", "expected_resumption": yesterday}
+        )
+
+        assert isinstance(rejected.error, InvalidField)
 
     def test_a_second_open_pause_is_rejected_without_writes(self, service, repo, audit_log):
         repo.get_open_pause.return_value = a_pause()

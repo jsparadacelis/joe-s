@@ -14,6 +14,7 @@ from backend.app.access.domain.ports import ProjectRoleReader
 from backend.app.audit.application.record import audit
 from backend.app.audit.domain.event import Outcome
 from backend.app.audit.domain.ports import AuditLog
+from backend.app.shared.clock import studio_today
 from backend.app.study.domain.context import RequestContext
 from backend.app.timing.domain.errors import (
     AlreadyPaused,
@@ -161,7 +162,7 @@ class PauseService:
         return project
 
     def _today(self) -> date:
-        return self._clock().astimezone(timezone.utc).date()
+        return studio_today(self._clock())
 
     def _reject(
         self, context: RequestContext, project: PausableProject, action: str, error: PauseError
