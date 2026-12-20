@@ -116,6 +116,7 @@ describe("MunicipalScreen with a presented procedure", () => {
     expect(status).toHaveTextContent("Presentado el 01/12/2026");
     expect(status).toHaveTextContent("Versión 1");
     expect(status).toHaveTextContent(/espera de la respuesta del ayuntamiento/);
+    expect(status).toHaveTextContent("Respuesta prevista: 15/01/2027");
     expect(form("Registrar requerimiento")).toBeInTheDocument();
     expect(form("Conceder licencia")).toBeInTheDocument();
     expect(screen.getByText("Aún no hay requerimientos.")).toBeInTheDocument();
@@ -241,6 +242,7 @@ describe("MunicipalScreen with an open requirement", () => {
     expect(within(open).getByRole("checkbox", { name: "Corregir el plano de la planta baja (ejemplo)" })).not.toBeChecked();
     expect(screen.queryByRole("form", { name: "Registrar requerimiento" })).not.toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Conceder licencia" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Estado del trámite" })).not.toHaveTextContent("Respuesta prevista");
   });
 
   it("keeps «Subsanar» disabled with the reason while tasks are pending", () => {
@@ -310,6 +312,24 @@ describe("MunicipalScreen with an open requirement", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Subsanación presentada");
     expect(screen.queryByRole("region", { name: "Requerimiento abierto" })).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Estado del trámite" })).toHaveTextContent("Subsanado");
+  });
+});
+
+describe("MunicipalScreen expected answer", () => {
+  it("is not shown when the server does not know it", () => {
+    renderScreen({ procedure: { ...API_CORRECTED, expected_answer: null }, can_present: false });
+    expect(screen.getByRole("region", { name: "Estado del trámite" })).not.toHaveTextContent("Respuesta prevista");
+  });
+
+  it("is shown again after presenting the correction", async () => {
+    const allDone = { ...API_REQUIREMENT, requirements: [requirement({ tasks: requirement().tasks.map((t) => ({ ...t, done: true })) })] };
+    const api = fakeApi({ correct: jest.fn().mockResolvedValue({ ...API_CORRECTED, expected_answer: "2027-02-01" }) });
+    const { user } = renderScreen({ procedure: allDone, can_present: false }, api);
+
+    await user.click(within(form("Presentar subsanación")).getByRole("button", { name: "Subsanar" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Subsanación presentada");
+    expect(screen.getByRole("region", { name: "Estado del trámite" })).toHaveTextContent("Respuesta prevista: 01/02/2027");
   });
 });
 

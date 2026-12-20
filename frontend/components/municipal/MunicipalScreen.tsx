@@ -10,12 +10,12 @@ import { Notice } from "@/components/ui/Notice";
 import { Panel } from "@/components/ui/Panel";
 import { StatusChip, type StatusTone } from "@/components/ui/StatusChip";
 import type { Deliverable } from "@/lib/deliverables";
+import { todayIsoDate } from "@/lib/today";
 import {
   EDIT_REASON,
   PRESENT_UNAVAILABLE,
   STATUS_LABELS,
   formatDate,
-  localToday,
   municipalApiFor,
   openRequirement,
   type MunicipalApi,
@@ -53,7 +53,7 @@ export function MunicipalScreen({ code, reading, deliverables: initialDeliverabl
   // One API per screen: the simulated one keeps its state while the screen lives.
   const [fallbackApi] = useState(() => given ?? municipalApiFor(code));
   const api = given ?? fallbackApi;
-  const [day] = useState(() => today ?? localToday());
+  const [day] = useState(() => today ?? todayIsoDate());
   const [procedure, setProcedure] = useState<MunicipalProcedure | null>(reading.procedure);
   const [deliverables, setDeliverables] = useState(initialDeliverables);
   const [notice, setNotice] = useState<{ text: string; key: number } | null>(null);
@@ -96,6 +96,9 @@ export function MunicipalScreen({ code, reading, deliverables: initialDeliverabl
               </p>
             </div>
             <p className="text-m">{STATUS_TEXTS[procedure.status]}</p>
+            {procedure.expected_answer ? (
+              <p className="text-s text-muted">Respuesta prevista: {formatDate(procedure.expected_answer)}</p>
+            ) : null}
             {readOnly ? (
               <p id={READ_ONLY_REASON_ID} className="text-s text-muted">
                 {EDIT_REASON}

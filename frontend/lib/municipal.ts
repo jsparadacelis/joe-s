@@ -7,6 +7,7 @@
  */
 import { ApiError, request as defaultRequest, type ApiRequest } from "@/lib/api";
 import { isSampleProject } from "@/lib/projects";
+import { todayIsoDate } from "@/lib/today";
 
 export type MunicipalStatus = "presented" | "requirement" | "corrected" | "granted";
 export type RequirementStatus = "open" | "corrected";
@@ -53,6 +54,8 @@ export interface MunicipalProcedure {
   version: number;
   /** In chronological order. */
   requirements: Requirement[];
+  /** While presented or corrected: the expected date of the authority's answer (its open wait pause). */
+  expected_answer: string | null;
   permissions: MunicipalPermissions;
 }
 
@@ -158,6 +161,7 @@ function isProcedure(value: unknown): value is MunicipalProcedure {
   if (!isObject(value) || typeof value.id !== "string" || typeof value.presented_on !== "string") return false;
   if (!isOneOf(MUNICIPAL_STATUSES, value.status) || !isNullableString(value.granted_on) || typeof value.version !== "number") return false;
   if (!Array.isArray(value.license_conditions) || !value.license_conditions.every((c) => typeof c === "string")) return false;
+  if (!isNullableString(value.expected_answer)) return false;
   if (!Array.isArray(value.requirements) || !value.requirements.every(isRequirement)) return false;
   const { permissions } = value;
   return (
@@ -339,6 +343,7 @@ const SAMPLE_PROCEDURES: Record<string, StoredProcedure> = {
       "Comunicar el nombramiento de la dirección facultativa (ejemplo).",
     ],
     version: 6,
+    expected_answer: null,
     requirements: [
       {
         id: "REQ-EJ-005-1",
@@ -416,7 +421,7 @@ function textList(field: string, value: unknown, limit: number): string[] {
  * In-memory API for the fictitious `PRY-EJ-*` samples: same rules and answers as the server, never the network. Each
  * call gives a fresh state. PRY-EJ-006 (phase 4) starts without procedure; PRY-EJ-005 has a granted license.
  */
-export function createSampleMunicipalApi({ today = localToday() }: { today?: string } = {}): MunicipalApi {
+export function createSampleMunicipalApi({ today = todayIsoDate() }: { today?: string } = {}): MunicipalApi {
   const procedures = new Map<string, StoredProcedure | null>();
   const documents = new Map<string, SampleDocument[]>();
   let sequence = 0;
@@ -478,7 +483,6 @@ export function createSampleMunicipalApi({ today = localToday() }: { today?: str
       const stored = known(code);
       checkPhase(code);
       if (stored) throw new ApiError(409, "already_presented", "El trámite municipal de este proyecto ya está presentado.");
-      expected(expectedResumption);
       const created: StoredProcedure = {
         id: nextId("MUN"),
         status: "presented",
@@ -487,6 +491,7 @@ export function createSampleMunicipalApi({ today = localToday() }: { today?: str
         license_conditions: [],
         version: 1,
         requirements: [],
+        expected_answer: expected(expectedResumption),
       };
       procedures.set(code, created);
       return view(code, created);
@@ -523,7 +528,7 @@ export function createSampleMunicipalApi({ today = localToday() }: { today?: str
         correction_version: issuedVersion + 1,
         tasks: tasks.map((text) => ({ id: nextId("TSK"), description: text, done: false })),
       });
-      Object.assign(stored, { status: "requirement", version: stored.version + 1 });
+      Object.assign(stored, { status: "requirement", version: stored.version + 1, expected_answer: null });
       return view(code, stored);
     },
 
@@ -547,9 +552,9 @@ export function createSampleMunicipalApi({ today = localToday() }: { today?: str
       if (pending > 0) {
         throw new ApiError(409, "pending_tasks", "Faltan tareas por hacer: márcalas todas antes de presentar la subsanación.");
       }
-      expected(expectedResumption);
+      const answer = expected(expectedResumption);
       Object.assign(requirement, { status: "corrected", completed_on: today });
-      Object.assign(stored, { status: "corrected", version: stored.version + 1 });
+      Object.assign(stored, { status: "corrected", version: stored.version + 1, expected_answer: answer });
       return view(code, stored);
     },
 
@@ -557,7 +562,7 @@ export function createSampleMunicipalApi({ today = localToday() }: { today?: str
       const stored = existing(code);
       checkAction(stored, "grant");
       const texts = textList("conditions", conditions, CONDITION_LIMIT);
-      Object.assign(stored, { status: "granted", granted_on: today, license_conditions: texts, version: stored.version + 1 });
+      Object.assign(stored, { status: "granted", granted_on: today, license_conditions: texts, version: stored.version + 1, expected_answer: null });
       return view(code, stored);
     },
   };
@@ -566,13 +571,4 @@ export function createSampleMunicipalApi({ today = localToday() }: { today?: str
 /** The simulated API for a `PRY-EJ-*` sample, the HTTP one otherwise. */
 export function municipalApiFor(code: string): MunicipalApi {
   return isSampleProject(code) ? createSampleMunicipalApi() : createMunicipalApi();
-}
-
-/**
- * Today's local date as AAAA-MM-DD.
- * TODO(RGB-37): use `todayIsoDate` from `lib/today.ts` (Madrid calendar date) once pull request 145 is merged.
- */
-export function localToday(now: Date = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }

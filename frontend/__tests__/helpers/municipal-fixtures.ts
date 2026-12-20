@@ -44,6 +44,8 @@ export function procedure(overrides: Partial<MunicipalProcedure> = {}): Municipa
     license_conditions: [],
     version: 1,
     requirements: [],
+    // The server sends the authority wait's expected date only while presented or corrected.
+    expected_answer: status === "presented" || status === "corrected" ? "2027-01-15" : null,
     permissions: { can_edit_project: true, actions: actionsOf(status), ...overrides.permissions },
     ...overrides,
   };

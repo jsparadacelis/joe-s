@@ -175,6 +175,8 @@ describe("municipal procedure over HTTP", () => {
     ["a bad status", { procedure: { ...API_PRESENTED, status: "archived" }, can_present: false }],
     ["a bad task", { procedure: { ...API_REQUIREMENT, requirements: [requirement({ tasks: [{ id: "x" }] as never })] }, can_present: false }],
     ["bad permissions", { procedure: { ...API_PRESENTED, permissions: { can_edit_project: true, actions: ["fly"] } }, can_present: false }],
+    ["a bad expected answer", { procedure: { ...API_PRESENTED, expected_answer: 15 }, can_present: false }],
+    ["no expected answer", { procedure: { ...API_PRESENTED, expected_answer: undefined }, can_present: false }],
   ])("rejects a reading with %s", async (_, body) => {
     const { request } = clientWith(json(200, body));
     await expect(fetchMunicipalProcedure("PRY-2026-001", request)).rejects.toEqual(new ApiError(200, "invalid_municipal_response", INVALID));
@@ -263,7 +265,7 @@ describe("simulated API of the PRY-EJ samples", () => {
     const api = createSampleMunicipalApi({ today: TODAY });
 
     const presented = await api.present(SAMPLE, "2027-01-15");
-    expect(presented).toMatchObject({ status: "presented", presented_on: TODAY, version: 1, requirements: [] });
+    expect(presented).toMatchObject({ status: "presented", presented_on: TODAY, version: 1, requirements: [], expected_answer: "2027-01-15" });
     expect(presented.permissions).toEqual({ can_edit_project: true, actions: ["require", "grant"] });
     expect(await api.get(SAMPLE)).toEqual({ procedure: presented, can_present: false });
 
@@ -274,6 +276,7 @@ describe("simulated API of the PRY-EJ samples", () => {
       tasks: [" Memoria ", "Plano"],
     });
     expect(required.status).toBe("requirement");
+    expect(required.expected_answer).toBeNull();
     expect(required.permissions.actions).toEqual(["correct", "toggle_task"]);
     const [open] = required.requirements;
     expect(open).toMatchObject({
@@ -291,7 +294,7 @@ describe("simulated API of the PRY-EJ samples", () => {
     await expect(api.correct(SAMPLE, open.id, "2027-02-01")).rejects.toMatchObject({ status: 409, code: "pending_tasks" });
     for (const task of open.tasks) await api.toggleTask(SAMPLE, open.id, task.id, true);
     const corrected = await api.correct(SAMPLE, open.id, "2027-02-01");
-    expect(corrected).toMatchObject({ status: "corrected", version: 5 });
+    expect(corrected).toMatchObject({ status: "corrected", version: 5, expected_answer: "2027-02-01" });
     expect(corrected.requirements[0]).toMatchObject({ status: "corrected", completed_on: TODAY });
 
     // The first issued deliverable is now being corrected: the next requirement takes the other one.
@@ -305,7 +308,7 @@ describe("simulated API of the PRY-EJ samples", () => {
     const api = createSampleMunicipalApi({ today: TODAY });
     await api.present(SAMPLE, TODAY);
     const granted = await api.grant(SAMPLE, [" Fianza ", "Plazo"]);
-    expect(granted).toMatchObject({ status: "granted", granted_on: TODAY, license_conditions: ["Fianza", "Plazo"] });
+    expect(granted).toMatchObject({ status: "granted", granted_on: TODAY, license_conditions: ["Fianza", "Plazo"], expected_answer: null });
     expect(granted.permissions.actions).toEqual([]);
   });
 
@@ -354,5 +357,18 @@ describe("simulated API of the PRY-EJ samples", () => {
 
   it("a requirement fixture with the editor permissions has the server's actions", () => {
     expect(procedure({ status: "requirement" }).permissions.actions).toEqual(["correct", "toggle_task"]);
+  });
+});
+
+describe("today is the studio's calendar day (Europe/Madrid)", () => {
+  afterEach(() => jest.useRealTimers());
+
+  it("just after Madrid midnight the sample API already uses the next day", async () => {
+    jest.useFakeTimers({ now: new Date("2026-03-29T23:30:00Z") });
+    const api = createSampleMunicipalApi();
+
+    await expect(api.present("PRY-EJ-006", "2026-03-29")).rejects.toMatchObject({ status: 422, field: "expected_resumption" });
+    const presented = await api.present("PRY-EJ-006", "2026-03-30");
+    expect(presented.presented_on).toBe("2026-03-30");
   });
 });
