@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "test:staging": "playwright test e2e/staging-smoke.spec.ts",
-    "test:e2e": "playwright test e2e/portfolio.spec.ts"
+    "test:e2e": "playwright test e2e/portfolio.spec.ts",
+    "demos": "playwright test -c playwright.demos.config.ts"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",

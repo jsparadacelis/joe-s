@@ -14,3 +14,7 @@ blob-report
 __pycache__
 .pytest_cache
 .ruff_cache
+
+# Demo recordings (scripts/demo-gifs.sh)
+/demo-gifs/
+frontend/demo-results/
