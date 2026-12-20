@@ -1,6 +1,6 @@
 """The list use case with simulated ports: ordering, counter, labels and can_promote."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import create_autospec
 
 from backend.app.access.domain.project_roles import ProjectRole
@@ -19,12 +19,12 @@ PARTNER = RequestContext("study-1", "user-1", Role.PARTNER)
 ARCHITECT = RequestContext("study-1", "user-2", Role.ARCHITECT)
 
 
-def build(candidates, roles=None):
+def build(candidates, roles=None, clock=lambda: NOW):
     reader = create_autospec(CandidateReader, spec_set=True, instance=True)
     reader.list_candidates.return_value = candidates
     directory = create_autospec(RoleDirectory, spec_set=True, instance=True)
     directory.roles_by_project.return_value = roles or {}
-    return ToPromoteQueue(reader, directory, clock=lambda: NOW), reader, directory
+    return ToPromoteQueue(reader, directory, clock=clock), reader, directory
 
 
 def ready_in_phase_3(code, since=NOW - timedelta(days=10)):
@@ -125,6 +125,28 @@ def test_a_blocked_item_says_when_the_pause_is_expected_to_end():
     (item,) = queue.execute(PARTNER).items
 
     assert item.reason == "En pausa; reanudación prevista el 06/11/2026."
+
+
+def test_the_pause_is_judged_against_the_madrid_calendar_day():
+    """23:30 UTC on the 29th is already the 30th in Madrid: the 29th is overdue."""
+    queue, _, _ = build(
+        [
+            a_candidate(
+                3,
+                id="id-PRY-1",
+                code="PRY-1",
+                in_phase_since=NOW - timedelta(days=10),
+                paused=True,
+                expected_resumption=date(2026, 3, 29),
+                deliverable=a_deliverable(3),
+            )
+        ],
+        clock=lambda: datetime(2026, 3, 29, 23, 30, tzinfo=timezone.utc),
+    )
+
+    (item,) = queue.execute(PARTNER).items
+
+    assert item.reason == "En pausa; reanudación prevista el 29/03/2026 (vencida)."
 
 
 def test_a_phase_brief_is_judged_with_its_technical_data():

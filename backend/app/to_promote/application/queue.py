@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from backend.app.access.application.actors import decide
 from backend.app.access.domain.actions import Action as Permission
 from backend.app.lifecycle.domain.phases import phase_definition
+from backend.app.shared.clock import studio_today
 from backend.app.study.domain.context import RequestContext
 from backend.app.to_promote.application.missing import missing_for
 from backend.app.to_promote.domain.candidate import Candidate
@@ -64,7 +65,7 @@ class ToPromoteQueue:
         self._clock = clock
 
     def execute(self, context: RequestContext) -> ToPromoteList:
-        today = self._clock().astimezone(timezone.utc).date()
+        today = studio_today(self._clock())
         candidates = [c for c in self._reader.list_candidates() if is_listed(c.phase)]
         roles = self._roles.roles_by_project(context, [c.id for c in candidates])
         judged = []

@@ -51,6 +51,7 @@ from backend.app.opportunity.infrastructure.postgres_scoring import (
     PostgresScorings,
     PostgresScoringSettings,
 )
+from backend.app.shared.clock import studio_today
 from backend.app.shared.db import study_transaction
 from backend.app.shared.demo_data import (
     DEMO_STUDY_ID,
@@ -410,7 +411,7 @@ def _advance_project(
     services: _Services, spec: ProjectSpec, member_ids: dict[str, str], now: datetime
 ) -> None:
     """Create one project and walk it to its target phase through the real use cases."""
-    context, today = services.context, now.date()
+    context, today = services.context, studio_today(now)
     created = services.create.execute(
         context,
         {
@@ -513,7 +514,7 @@ def _pause(services: _Services, spec: ProjectSpec, code: str, now: datetime) -> 
         code,
         {
             "reason": reason,
-            "expected_resumption": _iso(now.date() + timedelta(days=due_in_days)),
+            "expected_resumption": _iso(studio_today(now) + timedelta(days=due_in_days)),
         },
     )
     if result.error is not None:

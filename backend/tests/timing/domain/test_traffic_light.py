@@ -162,18 +162,37 @@ class TestPhaseConsumption:
     @pytest.mark.parametrize(
         "entered_at",
         [
-            pytest.param(datetime(2026, 10, 1, 23, 30, tzinfo=timezone.utc), id="late night utc"),
-            # 2026-10-02 00:30 +02:00 is 2026-10-01 22:30 UTC.
             pytest.param(
-                datetime(2026, 10, 2, 0, 30, tzinfo=timezone(timedelta(hours=2))),
-                id="another zone counts in utc",
+                datetime(2026, 10, 1, 21, 30, tzinfo=timezone.utc), id="late night madrid"
+            ),
+            # 2026-10-01 00:30 +02:00 is 2026-10-01 22:30 UTC, still the 2nd in Madrid.
+            pytest.param(
+                datetime(2026, 10, 1, 0, 30, tzinfo=timezone(timedelta(hours=2))),
+                id="another zone counts in madrid",
             ),
         ],
     )
-    def test_the_entry_day_is_the_utc_day_of_the_instant(self, entered_at):
+    def test_the_entry_day_is_the_madrid_day_of_the_instant(self, entered_at):
         consumption = phase_consumption(a_clock(entered_at=entered_at), date(2026, 10, 2))
 
         assert consumption.active_days == 1
+
+    @pytest.mark.parametrize(
+        "entered_at",
+        [
+            pytest.param(
+                datetime(2026, 10, 1, 23, 30, tzinfo=timezone.utc), id="past madrid midnight"
+            ),
+            pytest.param(
+                datetime(2026, 10, 2, 0, 30, tzinfo=timezone(timedelta(hours=2))),
+                id="same madrid day as another zone",
+            ),
+        ],
+    )
+    def test_a_late_entry_in_utc_is_already_the_next_madrid_day(self, entered_at):
+        consumption = phase_consumption(a_clock(entered_at=entered_at), date(2026, 10, 2))
+
+        assert consumption.active_days == 0
 
 
 class TestPauses:
@@ -255,22 +274,22 @@ class TestClockDay:
         ("moment", "expected"),
         [
             pytest.param(
-                datetime(2026, 10, 24, 23, 59, tzinfo=timezone.utc), date(2026, 10, 24), id="23:59"
+                datetime(2026, 10, 24, 21, 59, tzinfo=timezone.utc), date(2026, 10, 24), id="23:59"
             ),
             pytest.param(
-                datetime(2026, 10, 25, 0, 0, tzinfo=timezone.utc), date(2026, 10, 25), id="00:00"
+                datetime(2026, 10, 24, 22, 0, tzinfo=timezone.utc), date(2026, 10, 25), id="00:00"
             ),
             pytest.param(
                 datetime(2026, 10, 24, 12, 0, tzinfo=timezone.utc), date(2026, 10, 24), id="noon"
             ),
             pytest.param(
                 datetime(2026, 10, 25, 1, 0, tzinfo=timezone(timedelta(hours=2))),
-                date(2026, 10, 24),
-                id="other zones are converted to utc",
+                date(2026, 10, 25),
+                id="other zones are converted to madrid",
             ),
         ],
     )
-    def test_is_the_utc_calendar_day_as_a_date_not_a_datetime(self, moment, expected):
+    def test_is_the_madrid_calendar_day_as_a_date_not_a_datetime(self, moment, expected):
         result = clock_day(moment)
 
         assert result == expected
