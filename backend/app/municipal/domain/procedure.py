@@ -39,9 +39,11 @@ __all__ = [
     "MunicipalProcedure",
     "MunicipalStatus",
     "Requirement",
+    "RequirementFields",
     "RequirementStatus",
     "RequirementTask",
     "allowed_actions",
+    "parse_requirement_fields",
     "permissions_for",
 ]
 
@@ -58,8 +60,10 @@ def required_text(field: str, value: Any, limit: int) -> str:
 
 
 def parse_date(field: str, value: Any) -> date:
-    if isinstance(value, date):
+    if isinstance(value, date) and not isinstance(value, bool):
         return value
+    if value is None or (isinstance(value, str) and not value.strip()):
+        raise InvalidField(field, "es obligatorio")
     if not isinstance(value, str) or not _ISO_DATE.fullmatch(value.strip()):
         raise InvalidField(field, "debe ser una fecha con formato aaaa-mm-dd")
     try:
@@ -74,6 +78,27 @@ def _text_list(field: str, value: Any, limit: int) -> tuple[str, ...]:
     if not value:
         raise InvalidField(field, "debe incluir al menos un elemento")
     return tuple(required_text(field, item, limit) for item in value)
+
+
+@dataclass(frozen=True)
+class RequirementFields:
+    description: str
+    received_on: date
+    due_on: date
+    tasks: tuple[str, ...]
+
+
+def parse_requirement_fields(
+    *, description: Any, received_on: Any, due_on: Any, tasks: Any
+) -> RequirementFields:
+    """Validate and normalise the requirement input; used before touching any deliverable."""
+    desc = required_text("description", description, TEXT_LIMIT)
+    received = parse_date("received_on", received_on)
+    due = parse_date("due_on", due_on)
+    if due < received:
+        raise InvalidField("due_on", "no puede ser anterior a la fecha de recepción")
+    texts = _text_list("tasks", tasks, TASK_LIMIT)
+    return RequirementFields(desc, received, due, texts)
 
 
 @dataclass(frozen=True)
@@ -147,24 +172,21 @@ class MunicipalProcedure:
     ) -> tuple[MunicipalProcedure, Requirement]:
         if self.status not in (MunicipalStatus.PRESENTED, MunicipalStatus.CORRECTED):
             raise InvalidTransition(self.status, MunicipalAction.REQUIRE.value)
-        desc = required_text("description", description, TEXT_LIMIT)
-        received = parse_date("received_on", received_on)
-        due = parse_date("due_on", due_on)
-        if due < received:
-            raise InvalidField("due_on", "no puede ser anterior a la fecha de recepción")
-        texts = _text_list("tasks", tasks, TASK_LIMIT)
+        fields = parse_requirement_fields(
+            description=description, received_on=received_on, due_on=due_on, tasks=tasks
+        )
         requirement = Requirement(
             id="",
-            description=desc,
-            received_on=received,
-            due_on=due,
+            description=fields.description,
+            received_on=fields.received_on,
+            due_on=fields.due_on,
             status=RequirementStatus.OPEN,
             completed_on=None,
             issued_deliverable_id=issued_deliverable_id,
             issued_version=issued_version,
             correction_deliverable_id=correction_deliverable_id,
             correction_version=correction_version,
-            tasks=tuple(RequirementTask(id="", description=text) for text in texts),
+            tasks=tuple(RequirementTask(id="", description=text) for text in fields.tasks),
             version=1,
         )
         updated = replace(
@@ -218,6 +240,8 @@ class MunicipalProcedure:
         if self.status is not MunicipalStatus.REQUIREMENT:
             raise InvalidTransition(self.status, MunicipalAction.CORRECT.value)
         index, requirement = self._requirement(requirement_id)
+        if requirement.status is not RequirementStatus.OPEN:
+            raise InvalidTransition(self.status, MunicipalAction.CORRECT.value)
         pending = sum(1 for task in requirement.tasks if not task.done)
         if pending:
             raise PendingTasks(pending)

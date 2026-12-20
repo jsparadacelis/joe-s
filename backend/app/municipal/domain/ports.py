@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 from backend.app.municipal.domain.procedure import (
@@ -35,7 +36,7 @@ class MunicipalRepository(Protocol):
         ...
 
     def get(self, project_id: str, *, lock: bool = False) -> MunicipalProcedure | None:
-        """The project's procedure with its requirements and tasks."""
+        """The project's procedure with its requirements and tasks, in creation order."""
         ...
 
     def add(self, project_id: str, procedure: MunicipalProcedure) -> MunicipalProcedure:
@@ -43,7 +44,7 @@ class MunicipalRepository(Protocol):
         ...
 
     def save(self, procedure: MunicipalProcedure) -> None:
-        """Update the procedure's live state (never its history)."""
+        """Update the procedure's status, license, dates and version."""
         ...
 
     def add_requirement(self, procedure_id: str, requirement: Requirement) -> Requirement:
@@ -51,7 +52,7 @@ class MunicipalRepository(Protocol):
         ...
 
     def save_requirement(self, requirement: Requirement) -> None:
-        """Update the requirement's status, completion and version."""
+        """Update the requirement's status, completion date and version."""
         ...
 
     def save_task(self, requirement_id: str, task: RequirementTask) -> None:
@@ -64,6 +65,8 @@ class MunicipalRepository(Protocol):
         """The given issued deliverable, or the latest issued one of the project if omitted."""
         ...
 
-    def open_correction(self, project_id: str, deliverable_id: str, actor: str) -> int:
-        """Move the issued deliverable to a corrected version n+1; return the new version."""
+    def open_correction(
+        self, project_id: str, deliverable_id: str, actor: str, at: datetime
+    ) -> int:
+        """Move the issued deliverable to a corrected version n+1 and return the new version."""
         ...
