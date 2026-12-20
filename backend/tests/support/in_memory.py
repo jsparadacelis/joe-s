@@ -104,6 +104,10 @@ class FakeDatabase:
         self.risks: dict[str, Any] = {}
         self.decisions: dict[str, Any] = {}
         self.study_members: dict[str, tuple[str, str]] = {}
+        # Municipal procedure (`fake_municipal`), keyed by procedure id, and the timing pauses,
+        # keyed by pause id in opening order.
+        self.municipal_procedures: dict[str, Any] = {}
+        self.pauses: dict[str, Any] = {}
         self._next_project = 1
 
     def add_study(self, study_id: str, name: str = "Study (sample)") -> None:

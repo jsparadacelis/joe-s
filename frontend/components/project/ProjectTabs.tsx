@@ -19,6 +19,7 @@ export function ProjectTabs({ code, currentPhase }: ProjectTabsProps) {
     { text: "Entregables", href: `${base}/deliverables`, active: path === `${base}/deliverables` },
     { text: "Cambios", href: `${base}/change-requests`, active: path === `${base}/change-requests` },
     { text: "Riesgos", href: `${base}/risks`, active: path === `${base}/risks` },
+    { text: "Trámite municipal", href: `${base}/municipal`, active: path === `${base}/municipal` },
   ];
   return (
     // With more tabs than fit in a narrow window the row scrolls sideways instead of widening the page.

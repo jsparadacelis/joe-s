@@ -30,6 +30,12 @@ from backend.app.deliverables.application.list_deliverables import ListDeliverab
 from backend.app.deliverables.application.transition_deliverable import TransitionDeliverable
 from backend.app.lifecycle.application.promotion_service import PromotionService
 from backend.app.lifecycle.application.validators import VALIDATORS_BY_PHASE
+from backend.app.municipal.application.correct_requirement import CorrectRequirement
+from backend.app.municipal.application.get_municipal_procedure import GetMunicipalProcedure
+from backend.app.municipal.application.grant_license import GrantLicense
+from backend.app.municipal.application.present_procedure import PresentProcedure
+from backend.app.municipal.application.register_requirement import RegisterRequirement
+from backend.app.municipal.application.toggle_requirement_task import ToggleRequirementTask
 from backend.app.opportunity.application.plan_settings import PlanSettingsService
 from backend.app.opportunity.application.scoring import (
     ScoringService,
@@ -53,6 +59,7 @@ from backend.tests.support.fake_documents import (
     FakeDeliverableDirectory,
     FakeDeliverables,
 )
+from backend.tests.support.fake_municipal import FakeMunicipal, FakePauses
 from backend.tests.support.fake_opportunity import (
     FakePlanSettings,
     FakeProjectPlans,
@@ -223,6 +230,24 @@ class _FakeComposer:
             deps.record_decision_unit_of_work,
             lambda p: RecordDecision(p.decisions, p.roles, p.audit),
         )
+        wire(
+            deps.municipal_procedure_unit_of_work,
+            lambda p: GetMunicipalProcedure(p.municipal, p.roles, p.pauses),
+        )
+        for dependency, use_case in (
+            (deps.present_procedure_unit_of_work, PresentProcedure),
+            (deps.register_requirement_unit_of_work, RegisterRequirement),
+            (deps.correct_requirement_unit_of_work, CorrectRequirement),
+            (deps.grant_license_unit_of_work, GrantLicense),
+        ):
+            wire(
+                dependency,
+                lambda p, use_case=use_case: use_case(p.municipal, p.pauses, p.roles, p.audit),
+            )
+        wire(
+            deps.toggle_requirement_task_unit_of_work,
+            lambda p: ToggleRequirementTask(p.municipal, p.roles, p.audit),
+        )
 
 
 class Ports:
@@ -246,6 +271,8 @@ class Ports:
         self.risks = FakeRisks(tx, study)
         self.alerts = FakeTechnicalDataAlerts(tx, study)
         self.decisions = FakeDecisions(tx, study)
+        self.municipal = FakeMunicipal(tx, study)
+        self.pauses = FakePauses(tx, study)
         self.promotion = PromotionService(
             FakeLifecycle(tx, study), self.audit, VALIDATORS_BY_PHASE, self.roles
         )

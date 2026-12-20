@@ -61,6 +61,13 @@ from backend.app.lifecycle.application.next_milestone_service import NextMilesto
 from backend.app.lifecycle.application.promotion_service import PromotionService
 from backend.app.lifecycle.application.validators import VALIDATORS_BY_PHASE
 from backend.app.lifecycle.infrastructure.postgres_lifecycle import PostgresLifecycle
+from backend.app.municipal.application.correct_requirement import CorrectRequirement
+from backend.app.municipal.application.get_municipal_procedure import GetMunicipalProcedure
+from backend.app.municipal.application.grant_license import GrantLicense
+from backend.app.municipal.application.present_procedure import PresentProcedure
+from backend.app.municipal.application.register_requirement import RegisterRequirement
+from backend.app.municipal.application.toggle_requirement_task import ToggleRequirementTask
+from backend.app.municipal.infrastructure.postgres_municipal import PostgresMunicipal
 from backend.app.opportunity.application.create_opportunity import CreateOpportunity
 from backend.app.opportunity.application.get_project_sheet import GetProjectSheet
 from backend.app.opportunity.application.plan_settings import PlanSettingsService
@@ -1318,3 +1325,96 @@ def record_decision_unit_of_work(
             )
 
     return open_unit
+
+
+MunicipalProcedureUnitOfWork = Callable[
+    [RequestContext], AbstractContextManager[GetMunicipalProcedure]
+]
+
+
+def municipal_procedure_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> MunicipalProcedureUnitOfWork:
+    """Composition root for reading the municipal procedure: one RLS-scoped transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[GetMunicipalProcedure]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield GetMunicipalProcedure(
+                PostgresMunicipal(conn),
+                project_roles(conn, settings, context),
+                PostgresPauses(conn),
+            )
+
+    return open_unit
+
+
+def _municipal_writer(
+    settings: Settings, build: Callable[..., T]
+) -> Callable[[RequestContext], AbstractContextManager[T]]:
+    """The procedure, its requirement, the correction deliverable, the authority wait pause and
+    the audit of a municipal write go in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[T]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield build(
+                repository=PostgresMunicipal(conn),
+                pauses=PostgresPauses(conn),
+                roles=project_roles(conn, settings, context),
+                audit_log=PostgresAuditLog(conn),
+            )
+
+    return open_unit
+
+
+PresentProcedureUnitOfWork = Callable[[RequestContext], AbstractContextManager[PresentProcedure]]
+RegisterRequirementUnitOfWork = Callable[
+    [RequestContext], AbstractContextManager[RegisterRequirement]
+]
+ToggleRequirementTaskUnitOfWork = Callable[
+    [RequestContext], AbstractContextManager[ToggleRequirementTask]
+]
+CorrectRequirementUnitOfWork = Callable[
+    [RequestContext], AbstractContextManager[CorrectRequirement]
+]
+GrantLicenseUnitOfWork = Callable[[RequestContext], AbstractContextManager[GrantLicense]]
+
+
+def present_procedure_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> PresentProcedureUnitOfWork:
+    """Composition root for presenting the municipal procedure (opens the authority wait)."""
+    return _municipal_writer(settings, PresentProcedure)
+
+
+def register_requirement_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> RegisterRequirementUnitOfWork:
+    """Composition root for a municipal requirement (closes the authority wait)."""
+    return _municipal_writer(settings, RegisterRequirement)
+
+
+def toggle_requirement_task_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ToggleRequirementTaskUnitOfWork:
+    """Composition root for marking a task of the open requirement (no pause involved)."""
+
+    def build(*, repository, pauses, roles, audit_log) -> ToggleRequirementTask:
+        return ToggleRequirementTask(repository, roles, audit_log)
+
+    return _municipal_writer(settings, build)
+
+
+def correct_requirement_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> CorrectRequirementUnitOfWork:
+    """Composition root for presenting a correction (reopens the authority wait)."""
+    return _municipal_writer(settings, CorrectRequirement)
+
+
+def grant_license_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> GrantLicenseUnitOfWork:
+    """Composition root for the granted license (closes the authority wait)."""
+    return _municipal_writer(settings, GrantLicense)

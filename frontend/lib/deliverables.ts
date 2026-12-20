@@ -456,6 +456,20 @@ const SAMPLE_DOCUMENTS: Record<string, readonly SampleDocument[]> = {
   ],
   "PRY-EJ-005": [
     {
+      // Corrected after the municipal requirement of RGB-37 (v1 issued, v2 issued again and final).
+      id: "DLV-EJ-005-0",
+      name: "Proyecto básico (ejemplo)",
+      phase: 4,
+      status: "final",
+      version: 2,
+      author: SAMPLE_USER,
+      reviewer: "lider-ejemplo",
+      approver: "lider-ejemplo",
+      signatory: "firmante-ejemplo",
+      issued_at: "2026-07-23T09:00:00+00:00",
+      folder_link: "https://ejemplo.example/proyectos/pry-ej-005/basico",
+    },
+    {
       id: "DLV-EJ-005-1",
       name: "Proyecto de ejecución (ejemplo)",
       phase: 5,
@@ -480,6 +494,35 @@ const SAMPLE_DOCUMENTS: Record<string, readonly SampleDocument[]> = {
       signatory: "firmante-ejemplo",
       issued_at: "2026-11-05T10:15:00+00:00",
       folder_link: "https://ejemplo.example/proyectos/pry-ej-005/estructura",
+    },
+  ],
+  // Phase 4: the issued documents the municipal procedure of RGB-37 links its corrections to.
+  "PRY-EJ-006": [
+    {
+      id: "DLV-EJ-006-1",
+      name: "Proyecto básico (ejemplo)",
+      phase: 4,
+      status: "issued",
+      version: 1,
+      author: SAMPLE_USER,
+      reviewer: "lider-ejemplo",
+      approver: "lider-ejemplo",
+      signatory: "firmante-ejemplo",
+      issued_at: "2026-11-25T10:00:00+00:00",
+      folder_link: "https://ejemplo.example/proyectos/pry-ej-006/basico",
+    },
+    {
+      id: "DLV-EJ-006-2",
+      name: "Estudio geotécnico (ejemplo)",
+      phase: 4,
+      status: "issued",
+      version: 2,
+      author: SAMPLE_USER,
+      reviewer: "lider-ejemplo",
+      approver: "lider-ejemplo",
+      signatory: "firmante-ejemplo",
+      issued_at: "2026-11-10T10:00:00+00:00",
+      folder_link: "https://ejemplo.example/proyectos/pry-ej-006/geotecnico",
     },
   ],
 };
