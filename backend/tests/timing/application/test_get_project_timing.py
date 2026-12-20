@@ -11,7 +11,7 @@ from backend.app.timing.domain.errors import ProjectNotFound, TimingNotAvailable
 from backend.app.timing.domain.ports import ProjectTimingReader
 from backend.app.timing.domain.project_timing import TimingRecord
 
-# 23:30 UTC-5 on the 8th is already the 9th in UTC: the clock day is the UTC one.
+# 23:30 UTC-5 on the 8th is already the 9th in UTC and in Madrid: the clock day is Madrid's.
 NOW = datetime(2026, 12, 8, 23, 30, tzinfo=timezone(timedelta(hours=-5)))
 CODE = "PRY-2026-005"
 PLAN = (2, 3, 6, 8, 9, 40, 5)
@@ -33,7 +33,7 @@ def reader():
     return create_autospec(ProjectTimingReader, spec_set=True, instance=True)
 
 
-def test_reads_the_project_by_code_and_counts_until_the_utc_clock_day(reader):
+def test_reads_the_project_by_code_and_counts_until_the_madrid_clock_day(reader):
     reader.find.return_value = a_record()
 
     timing = GetProjectTiming(reader, clock=lambda: NOW).execute(CODE)

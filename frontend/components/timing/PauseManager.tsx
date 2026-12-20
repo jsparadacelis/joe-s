@@ -16,7 +16,6 @@ import {
   overdueText,
   pauseProject,
   resumeProject,
-  todayUtc,
   validatePause,
   type PauseDraft,
   type PauseErrors,
@@ -25,6 +24,7 @@ import {
   type ProjectPauses,
 } from "@/lib/pauses";
 import { REASON_LABEL, formatDate, type PauseReason } from "@/lib/timing";
+import { todayIsoDate } from "@/lib/today";
 
 export interface PauseManagerProps {
   code: string;
@@ -33,7 +33,7 @@ export interface PauseManagerProps {
   pauseAction?: (reason: PauseReason, expectedResumption: string) => Promise<ProjectPause>;
   /** Closes the open pause; replaceable in tests. */
   resumeAction?: () => Promise<ProjectPause>;
-  /** Today (ISO, UTC); by default the real one at the moment of each submit. */
+  /** Today (ISO local date); by default the browser's local date at the moment of each submit. */
   today?: string;
   /** Its own table of closed pauses; off where the page already shows the timing history (RGB-23 B). */
   showHistory?: boolean;
@@ -138,7 +138,7 @@ export function PauseManager({
     event.preventDefault();
     if (submitting.current) return;
 
-    const found = validatePause(draft, today ?? todayUtc());
+    const found = validatePause(draft, today ?? todayIsoDate());
     const firstInvalid = PAUSE_FIELDS.find((field) => found[field] !== undefined);
     setErrors(found);
     setActionError(null);
@@ -321,7 +321,7 @@ export function PauseManager({
                 )}
                 {renderField(
                   "expectedResumption",
-                  <input ref={dateRef} type="date" min={today ?? todayUtc()} {...controlProps("expectedResumption")} />,
+                  <input ref={dateRef} type="date" min={today ?? todayIsoDate()} {...controlProps("expectedResumption")} />,
                 )}
               </div>
               {actionAlert}

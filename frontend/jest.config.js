@@ -4,6 +4,8 @@ const config = {
   // axe over screens with many controls (RGB-29) takes several seconds with a shared CPU.
   testTimeout: 20000,
   testEnvironment: 'jsdom',
+  // The app serves a Madrid studio: every run uses Europe/Madrid regardless of the machine TZ.
+  globalSetup: '<rootDir>/jest.global-setup.js',
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/$1',

@@ -13,9 +13,9 @@ from backend.app.timing.domain.pause import Pause
 from backend.app.timing.domain.ports import OverduePauseReader, RoleDirectory
 from backend.app.timing.domain.time_tracking import PauseReason
 
-# Late in the UTC day: "today" is the UTC calendar day, as in the portfolio.
+# Late in the UTC day: "today" is already the next Madrid calendar day, as in the portfolio.
 NOW = datetime(2026, 12, 10, 23, 30, tzinfo=timezone.utc)
-TODAY = date(2026, 12, 10)
+TODAY = date(2026, 12, 11)
 
 PARTNER = RequestContext("study-1", "user-1", Role.PARTNER)
 DIRECTOR = RequestContext("study-1", "user-1", Role.DIRECTOR)
@@ -50,9 +50,10 @@ def build(found, roles=None, clock=lambda: NOW):
     return OverdueNotices(reader, directory, clock=clock), reader, directory
 
 
-def test_it_asks_for_the_pauses_overdue_on_the_utc_day_of_the_clock():
-    madrid_midnight = datetime(2026, 12, 11, 0, 30, tzinfo=timezone.utc).astimezone()
-    notices, reader, _ = build([], clock=lambda: madrid_midnight)
+def test_it_asks_for_the_pauses_overdue_on_the_madrid_day_of_the_clock():
+    notices, reader, _ = build(
+        [], clock=lambda: datetime(2026, 12, 10, 23, 30, tzinfo=timezone.utc)
+    )
 
     notices.execute(PARTNER)
 
@@ -90,7 +91,7 @@ def test_each_notice_has_the_contract_data_and_the_days_late():
     assert notice.phase == 3
     assert notice.reason is PauseReason.AUTHORITY_WAIT
     assert notice.expected_resumption == date(2026, 12, 1)
-    assert notice.days_overdue == 9
+    assert notice.days_overdue == 10
 
 
 def test_a_project_director_sees_only_the_projects_they_direct():
@@ -134,7 +135,7 @@ def test_a_pause_the_reader_returns_that_is_not_yet_overdue_is_dropped():
 
     answer = notices.execute(PARTNER)
 
-    assert [(n.project_code, n.days_overdue) for n in answer.notices] == [("PRY-1", 1)]
+    assert [(n.project_code, n.days_overdue) for n in answer.notices] == [("PRY-1", 2)]
 
 
 def test_the_most_overdue_goes_first_and_ties_go_by_project_code():
@@ -149,7 +150,7 @@ def test_the_most_overdue_goes_first_and_ties_go_by_project_code():
     answer = notices.execute(PARTNER)
 
     assert [(n.project_code, n.days_overdue) for n in answer.notices] == [
-        ("PRY-C", 9),
-        ("PRY-A", 3),
-        ("PRY-B", 3),
+        ("PRY-C", 10),
+        ("PRY-A", 4),
+        ("PRY-B", 4),
     ]

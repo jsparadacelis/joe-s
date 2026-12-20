@@ -54,7 +54,7 @@ def queries(reader):
 
 
 class TestPortfolio:
-    def test_as_of_is_today_in_utc(self, queries, reader):
+    def test_as_of_is_today_in_madrid(self, queries, reader):
         reader.list_projects.return_value = []
 
         assert queries.portfolio().as_of == date(2026, 10, 24)
@@ -102,7 +102,7 @@ class TestPortfolio:
             pytest.param(
                 datetime(2026, 9, 1, 8, 0, tzinfo=timezone.utc),
                 datetime(2026, 10, 20, 23, 0, tzinfo=timezone.utc),
-                4,
+                3,
                 id="from the last audited event",
             ),
             pytest.param(
@@ -148,7 +148,7 @@ class TestPortfolio:
 
 
 class TestCalculatedTrafficLight:
-    """RGB-11 (slice C): weeks and light come from the clock, with `today` in UTC."""
+    """RGB-11 (slice C): weeks and light come from the clock, with `today` in Madrid."""
 
     def test_the_entry_carries_the_active_weeks_and_the_plan_of_the_phase(self, queries, reader):
         reader.list_projects.return_value = [a_record(current_phase=3, clock=a_clock(3, 10))]
@@ -221,16 +221,16 @@ class TestCalculatedTrafficLight:
         for entry in queries.portfolio().entries:
             assert (entry.phase_weeks is None) == (entry.traffic_light is None)
 
-    def test_today_for_the_clock_is_the_utc_day_like_as_of(self, reader):
-        """23:00 UTC on the 23rd is 01:00 on the 24th in Madrid: the clock still says the 23rd."""
+    def test_today_for_the_clock_is_the_madrid_day_like_as_of(self, reader):
+        """23:00 UTC on the 23rd is 01:00 on the 24th in Madrid: the clock says the 24th."""
         late = datetime(2026, 10, 23, 23, 0, tzinfo=timezone.utc)
         entered = PhaseClock(3, datetime(2026, 10, 23, 12, 0, tzinfo=timezone.utc), PLAN, ())
         reader.list_projects.return_value = [a_record(current_phase=3, clock=entered)]
 
         portfolio = PortfolioQueries(reader, clock=lambda: late).portfolio()
 
-        assert portfolio.as_of == date(2026, 10, 23)
-        assert portfolio.entries[0].phase_weeks.active == Decimal("0.0")
+        assert portfolio.as_of == date(2026, 10, 24)
+        assert portfolio.entries[0].phase_weeks.active == Decimal("0.1")
 
     def test_active_uses_the_calculated_light(self, queries, reader):
         reader.list_projects.return_value = [

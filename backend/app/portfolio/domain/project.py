@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 
 from backend.app.lifecycle.domain.project import activation_gaps
+from backend.app.shared.clock import studio_today
 from backend.app.timing.domain.traffic_light import PhaseClock, TrafficLight
 
 
@@ -58,8 +59,8 @@ def is_active(record: ProjectRecord, light: TrafficLight | None) -> bool:
 
 
 def days_since(updated_at: datetime, now: datetime) -> int:
-    """Whole UTC calendar days between the update and now, never negative."""
-    days = (now.astimezone(timezone.utc).date() - updated_at.astimezone(timezone.utc).date()).days
+    """Whole Madrid calendar days between the update and now, never negative."""
+    days = (studio_today(now) - studio_today(updated_at)).days
     return max(days, 0)
 
 

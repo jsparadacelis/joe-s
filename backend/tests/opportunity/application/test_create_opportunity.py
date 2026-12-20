@@ -49,7 +49,7 @@ def use_case(repo, audit_log):
     return CreateOpportunity(repo, audit_log, clock=lambda: NOW)
 
 
-def test_asks_for_the_code_of_the_current_utc_year_and_stores_the_opportunity(use_case, repo):
+def test_asks_for_the_code_of_the_current_madrid_year_and_stores_the_opportunity(use_case, repo):
     created = use_case.execute(CONTEXT, valid_input())
 
     repo.next_code.assert_called_once_with(2026)
@@ -60,6 +60,17 @@ def test_asks_for_the_code_of_the_current_utc_year_and_stores_the_opportunity(us
     assert created.code == "PRY-2026-001"
     assert created.opportunity == opportunity
     assert created.phase == 0
+
+
+def test_the_code_year_is_madrid_at_new_year(repo, audit_log):
+    """23:30 UTC on 31 December is already 1 January in Madrid."""
+    moment = datetime(2025, 12, 31, 23, 30, tzinfo=timezone.utc)
+    repo.next_code.return_value = "PRY-2026-001"
+    use_case = CreateOpportunity(repo, audit_log, clock=lambda: moment)
+
+    use_case.execute(CONTEXT, valid_input())
+
+    repo.next_code.assert_called_once_with(2026)
 
 
 def test_the_owner_is_stripped_before_storing(use_case, repo):

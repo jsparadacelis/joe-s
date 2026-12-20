@@ -506,12 +506,14 @@ def test_timing_owns_the_traffic_light_rule_and_its_sql_fragment():
 
 
 def test_the_traffic_light_rule_is_pure_python():
-    """RGB-11 (slice C): the rule imports only the standard library and the timing domain."""
+    """RGB-11 (slice C): the rule imports only the standard library, the shared kernel and timing."""
     stdlib = {"__future__", "dataclasses", "datetime", "decimal", "enum", "fractions", "typing"}
     violations = [
         name
         for name in _imports(APP / "timing/domain/traffic_light.py")
-        if name.split(".")[0] not in stdlib and not name.startswith("backend.app.timing.domain")
+        if name.split(".")[0] not in stdlib
+        and not name.startswith("backend.app.timing.domain")
+        and name != "backend.app.shared.clock"
     ]
 
     assert violations == []

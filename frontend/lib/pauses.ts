@@ -6,10 +6,11 @@
  */
 import { request as defaultRequest, type ApiRequest } from "@/lib/api";
 import type { PlannedPhase, PauseReason } from "@/lib/timing";
+import { todayIsoDate } from "@/lib/today";
 
 export const PAUSE_REASONS: readonly PauseReason[] = ["client-wait", "authority-wait", "internal-decision", "other"];
 
-/** A pause of a real project, open (`resumedOn` null) or closed. Dates are ISO yyyy-mm-dd (UTC). */
+/** A pause of a real project, open (`resumedOn` null) or closed. Dates are ISO yyyy-mm-dd calendar days. */
 export interface ProjectPause {
   id: string;
   /** Phase of the project when the pause was opened (1 to 7). */
@@ -134,8 +135,8 @@ function isIsoDate(text: string): boolean {
 const required = (field: PauseField) => `El campo «${PAUSE_FIELD_LABELS[field]}» es obligatorio.`;
 const invalid = (field: PauseField, why: string) => `El campo «${PAUSE_FIELD_LABELS[field]}» no es válido: ${why}.`;
 
-/** `today` is an ISO date (UTC); the expected date may be today but not earlier. */
-export function validatePause(draft: PauseDraft, today: string): PauseErrors {
+/** `today` is an ISO local date (defaults to the browser's); the expected date may be today but not earlier. */
+export function validatePause(draft: PauseDraft, today: string = todayIsoDate()): PauseErrors {
   const errors: PauseErrors = {};
   const reason = draft.reason.trim();
   if (reason === "") errors.reason = required("reason");
@@ -147,11 +148,6 @@ export function validatePause(draft: PauseDraft, today: string): PauseErrors {
   else if (!isIsoDate(date)) errors.expectedResumption = invalid("expectedResumption", "no es una fecha existente");
   else if (date < today) errors.expectedResumption = invalid("expectedResumption", "no puede ser anterior a hoy");
   return errors;
-}
-
-/** Today in UTC as yyyy-mm-dd (the API works in UTC). */
-export function todayUtc(): string {
-  return new Date().toISOString().slice(0, 10);
 }
 
 /** «Vencida hace N día(s)»: text, so the state does not depend on colour alone. */

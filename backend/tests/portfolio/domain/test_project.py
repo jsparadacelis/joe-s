@@ -145,18 +145,18 @@ class TestDaysSince:
         assert days_since(NOW, NOW) == 0
 
     def test_whole_days(self):
-        assert days_since(datetime(2026, 10, 20, 23, 59, tzinfo=timezone.utc), NOW) == 4
+        assert days_since(datetime(2026, 10, 20, 23, 59, tzinfo=timezone.utc), NOW) == 3
 
-    def test_counts_utc_calendar_days_not_elapsed_hours(self):
-        late = datetime(2026, 10, 23, 23, 59, tzinfo=timezone.utc)
-        early = datetime(2026, 10, 24, 0, 1, tzinfo=timezone.utc)
+    def test_counts_madrid_calendar_days_not_elapsed_hours(self):
+        late = datetime(2026, 10, 23, 21, 59, tzinfo=timezone.utc)
+        early = datetime(2026, 10, 23, 22, 1, tzinfo=timezone.utc)
 
         assert days_since(late, early) == 1
 
-    def test_other_time_zones_are_converted_to_utc(self):
-        updated = datetime(2026, 10, 24, 1, 0, tzinfo=timezone(timedelta(hours=2)))
+    def test_other_time_zones_are_converted_to_madrid(self):
+        updated = datetime(2026, 10, 23, 1, 0, tzinfo=timezone(timedelta(hours=2)))
 
-        assert days_since(updated, NOW) == 1  # 2026-10-23 23:00 UTC
+        assert days_since(updated, NOW) == 1  # 2026-10-22 23:00 UTC = 2026-10-23 01:00 Madrid
 
     def test_never_negative(self):
         assert days_since(datetime(2026, 10, 25, tzinfo=timezone.utc), NOW) == 0
