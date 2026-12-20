@@ -19,7 +19,7 @@ from backend.app.municipal.application.fields import (
     expected_resumption,
     open_authority_pause,
     pause_snapshot,
-    utc_today,
+    studio_day,
 )
 from backend.app.municipal.application.trail import ENTITY, audit_rejection
 from backend.app.municipal.application.view import MunicipalResult, view_for
@@ -74,7 +74,7 @@ class CorrectRequirement:
             return self._reject(context, procedure, requirement_id, Forbidden(list(decision.who)))
         if project.current_phase != MUNICIPAL_PHASE:
             return self._reject(context, procedure, requirement_id, NotInPhaseFour())
-        today = utc_today(self._clock)
+        today = studio_day(self._clock)
         try:
             corrected = procedure.correct(requirement_id, today)
         except RequirementNotFound:
@@ -117,7 +117,9 @@ class CorrectRequirement:
             },
             version=corrected.version,
         )
-        return MunicipalResult(view_for(corrected, can_edit_project=True), None)
+        return MunicipalResult(
+            view_for(corrected, can_edit_project=True, expected_answer=expected), None
+        )
 
     def _reject(
         self,

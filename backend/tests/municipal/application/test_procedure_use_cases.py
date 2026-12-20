@@ -6,6 +6,7 @@ Verifies permissions, phases, pauses, transitions, audits and rejections of ever
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import date, datetime, timezone
 from unittest.mock import create_autospec
 
 import pytest
@@ -121,13 +122,13 @@ def rejected(audit_log):
 
 
 class TestGet:
-    def test_reads_the_procedure_with_the_permissions_of_an_editor(self, repo, roles):
+    def test_reads_the_procedure_with_the_permissions_of_an_editor(self, repo, roles, pauses):
         procedure = a_procedure(
             MunicipalStatus.CORRECTED, 3, requirements=[a_requirement(RequirementStatus.CORRECTED)]
         )
         repo.get.return_value = procedure
 
-        view = GetMunicipalProcedure(repo, roles).read(a_context(), CODE)
+        view = GetMunicipalProcedure(repo, roles, pauses).read(a_context(), CODE)
 
         assert view.procedure == procedure
         assert view.permissions.can_edit_project is True
@@ -135,50 +136,86 @@ class TestGet:
         repo.get_project.assert_called_once_with(CODE)
         roles.roles_of.assert_called_once_with("project-1", "demo-user")
 
-    def test_without_edition_actions_are_empty(self, repo, roles):
+    def test_without_edition_actions_are_empty(self, repo, roles, pauses):
         repo.get.return_value = a_procedure()
         roles.roles_of.return_value = frozenset()
 
-        view = GetMunicipalProcedure(repo, roles).read(a_context(), CODE)
+        view = GetMunicipalProcedure(repo, roles, pauses).read(a_context(), CODE)
 
         assert view.procedure.status is MunicipalStatus.PRESENTED
         assert view.permissions.can_edit_project is False
         assert view.permissions.actions == ()
 
-    def test_an_unknown_project_raises(self, repo, roles):
+    def test_an_unknown_project_raises(self, repo, roles, pauses):
         repo.get_project.return_value = None
 
         with pytest.raises(ProjectNotFound):
-            GetMunicipalProcedure(repo, roles).read(a_context(), CODE)
+            GetMunicipalProcedure(repo, roles, pauses).read(a_context(), CODE)
 
-    def test_without_presented_procedure_returns_none(self, repo, roles):
-        assert GetMunicipalProcedure(repo, roles).read(a_context(), CODE) is None
+    def test_without_presented_procedure_returns_none(self, repo, roles, pauses):
+        assert GetMunicipalProcedure(repo, roles, pauses).read(a_context(), CODE) is None
 
-    def test_an_editor_in_phase_four_can_present_when_there_is_no_procedure(self, repo, roles):
-        assert GetMunicipalProcedure(repo, roles).can_present(a_context(), CODE) is True
+    def test_an_editor_in_phase_four_can_present_when_there_is_no_procedure(
+        self, repo, roles, pauses
+    ):
+        assert GetMunicipalProcedure(repo, roles, pauses).can_present(a_context(), CODE) is True
         repo.get_project.assert_called_once_with(CODE)
         roles.roles_of.assert_called_once_with("project-1", "demo-user")
 
-    def test_cannot_present_twice(self, repo, roles):
+    def test_cannot_present_twice(self, repo, roles, pauses):
         repo.get.return_value = a_procedure()
 
-        assert GetMunicipalProcedure(repo, roles).can_present(a_context(), CODE) is False
+        assert GetMunicipalProcedure(repo, roles, pauses).can_present(a_context(), CODE) is False
 
-    def test_cannot_present_without_edition(self, repo, roles):
+    def test_cannot_present_without_edition(self, repo, roles, pauses):
         roles.roles_of.return_value = frozenset()
 
-        assert GetMunicipalProcedure(repo, roles).can_present(a_context(), CODE) is False
+        assert GetMunicipalProcedure(repo, roles, pauses).can_present(a_context(), CODE) is False
 
-    def test_cannot_present_outside_phase_four(self, repo, roles):
+    def test_cannot_present_outside_phase_four(self, repo, roles, pauses):
         repo.get_project.return_value = replace(PROJECT, current_phase=3)
 
-        assert GetMunicipalProcedure(repo, roles).can_present(a_context(), CODE) is False
+        assert GetMunicipalProcedure(repo, roles, pauses).can_present(a_context(), CODE) is False
 
-    def test_can_present_of_an_unknown_project_raises(self, repo, roles):
+    def test_can_present_of_an_unknown_project_raises(self, repo, roles, pauses):
         repo.get_project.return_value = None
 
         with pytest.raises(ProjectNotFound):
-            GetMunicipalProcedure(repo, roles).can_present(a_context(), CODE)
+            GetMunicipalProcedure(repo, roles, pauses).can_present(a_context(), CODE)
+
+    def test_while_waiting_the_view_carries_the_expected_answer(self, repo, roles, pauses):
+        repo.get.return_value = a_procedure(MunicipalStatus.PRESENTED, 1)
+        pauses.get_open_pause.return_value = a_pause()
+
+        view = GetMunicipalProcedure(repo, roles, pauses).read(a_context(), CODE)
+
+        assert view.expected_answer == EXPECTED
+        pauses.get_open_pause.assert_called_once_with("project-1")
+
+    @pytest.mark.parametrize(
+        ("status", "reason"),
+        [
+            (MunicipalStatus.PRESENTED, PauseReason.CLIENT_WAIT),
+            (MunicipalStatus.REQUIREMENT, PauseReason.AUTHORITY_WAIT),
+            (MunicipalStatus.GRANTED, PauseReason.AUTHORITY_WAIT),
+        ],
+    )
+    def test_without_an_authority_wait_there_is_no_expected_answer(
+        self, repo, roles, pauses, status, reason
+    ):
+        repo.get.return_value = a_procedure(status, 2)
+        pauses.get_open_pause.return_value = a_pause(reason)
+
+        view = GetMunicipalProcedure(repo, roles, pauses).read(a_context(), CODE)
+
+        assert view.expected_answer is None
+
+    def test_without_an_open_pause_there_is_no_expected_answer(self, repo, roles, pauses):
+        repo.get.return_value = a_procedure(MunicipalStatus.CORRECTED, 3)
+
+        view = GetMunicipalProcedure(repo, roles, pauses).read(a_context(), CODE)
+
+        assert view.expected_answer is None
 
 
 class TestPresent:
@@ -642,6 +679,7 @@ class TestCorrectRequirement:
         assert corrected.requirements[0].status is RequirementStatus.CORRECTED
         assert corrected.requirements[0].completed_on == TODAY
         assert corrected.requirements[0].version == 2
+        assert result.procedure.expected_answer == EXPECTED
         saved_requirement = repo.save_requirement.call_args.args[0]
         assert saved_requirement.status is RequirementStatus.CORRECTED
         repo.save.assert_called_once_with(corrected)
@@ -842,3 +880,66 @@ class TestGrantLicense:
 
         assert isinstance(result.error, Forbidden)
         repo.save.assert_not_called()
+
+
+MADRID_AFTER_MIDNIGHT = datetime(2026, 3, 29, 23, 30, tzinfo=timezone.utc)
+MADRID_TODAY = date(2026, 3, 30)
+
+
+class TestStudioToday:
+    """«Today» is the Madrid calendar day: 23:30 UTC on 29 March is already 30 March."""
+
+    def test_presenting_uses_the_madrid_date(self, repo, pauses, roles, audit_log):
+        result = PresentProcedure(
+            repo, pauses, roles, audit_log, clock=lambda: MADRID_AFTER_MIDNIGHT
+        ).execute(a_context(), CODE, {"expected_resumption": "2026-04-30"})
+
+        assert result.error is None
+        assert result.procedure.procedure.presented_on == MADRID_TODAY
+        assert pauses.add.call_args.args[0].started_on == MADRID_TODAY
+
+    def test_an_expected_answer_on_the_utc_date_is_already_in_the_past(
+        self, repo, pauses, roles, audit_log
+    ):
+        result = PresentProcedure(
+            repo, pauses, roles, audit_log, clock=lambda: MADRID_AFTER_MIDNIGHT
+        ).execute(a_context(), CODE, {"expected_resumption": "2026-03-29"})
+
+        assert isinstance(result.error, InvalidField)
+        assert result.error.field == "expected_resumption"
+
+    def test_registering_closes_the_wait_on_the_madrid_date(self, repo, pauses, roles, audit_log):
+        repo.get.return_value = a_procedure(MunicipalStatus.PRESENTED, 1)
+        pauses.get_open_pause.return_value = a_pause()
+
+        result = RegisterRequirement(
+            repo, pauses, roles, audit_log, clock=lambda: MADRID_AFTER_MIDNIGHT
+        ).execute(a_context(), CODE, REQUIREMENT_DATA)
+
+        assert result.error is None
+        pauses.close.assert_called_once_with("pause-1", MADRID_TODAY, "demo-user")
+
+    def test_correcting_uses_the_madrid_date(self, repo, pauses, roles, audit_log):
+        requirement = a_requirement(done=True)
+        repo.get.return_value = a_procedure(
+            MunicipalStatus.REQUIREMENT, 2, requirements=[requirement]
+        )
+
+        result = CorrectRequirement(
+            repo, pauses, roles, audit_log, clock=lambda: MADRID_AFTER_MIDNIGHT
+        ).execute(a_context(), CODE, "requirement-1", {"expected_resumption": "2026-04-30"})
+
+        assert result.error is None
+        assert result.procedure.procedure.requirements[0].completed_on == MADRID_TODAY
+
+    def test_granting_uses_the_madrid_date(self, repo, pauses, roles, audit_log):
+        repo.get.return_value = a_procedure(MunicipalStatus.PRESENTED, 2)
+        pauses.get_open_pause.return_value = a_pause()
+
+        result = GrantLicense(
+            repo, pauses, roles, audit_log, clock=lambda: MADRID_AFTER_MIDNIGHT
+        ).execute(a_context(), CODE, GRANT_DATA)
+
+        assert result.error is None
+        assert result.procedure.procedure.granted_on == MADRID_TODAY
+        pauses.close.assert_called_once_with("pause-1", MADRID_TODAY, "demo-user")

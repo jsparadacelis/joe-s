@@ -232,7 +232,7 @@ class _FakeComposer:
         )
         wire(
             deps.municipal_procedure_unit_of_work,
-            lambda p: GetMunicipalProcedure(p.municipal, p.roles),
+            lambda p: GetMunicipalProcedure(p.municipal, p.roles, p.pauses),
         )
         for dependency, use_case in (
             (deps.present_procedure_unit_of_work, PresentProcedure),

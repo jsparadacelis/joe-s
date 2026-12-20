@@ -21,7 +21,7 @@ from backend.app.municipal.application.fields import (
     close_authority_pause,
     pause_snapshot,
     requirement_input,
-    utc_today,
+    studio_day,
 )
 from backend.app.municipal.application.trail import (
     DELIVERABLE_ENTITY,
@@ -80,7 +80,7 @@ class RegisterRequirement:
         if ACTION not in allowed_actions(procedure.status):
             return self._reject(context, procedure, InvalidTransition(procedure.status, ACTION))
         now = self._clock()
-        today = utc_today(self._clock)
+        today = studio_day(self._clock)
         try:
             fields, deliverable_id = requirement_input(data)
             issued = self._repository.get_issued_deliverable(project.id, deliverable_id)

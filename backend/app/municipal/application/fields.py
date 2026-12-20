@@ -13,6 +13,7 @@ from backend.app.municipal.domain.procedure import (
     parse_date,
     parse_requirement_fields,
 )
+from backend.app.shared.clock import studio_today
 from backend.app.study.domain.context import RequestContext
 from backend.app.timing.domain.pause import NewPause, Pause
 from backend.app.timing.domain.ports import PauseRepository
@@ -23,8 +24,9 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def utc_today(clock: Callable[[], datetime]) -> date:
-    return clock().astimezone(timezone.utc).date()
+def studio_day(clock: Callable[[], datetime]) -> date:
+    """The studio's «today» (Europe/Madrid) at the clock's instant."""
+    return studio_today(clock())
 
 
 def expected_resumption(data: Any, today: date) -> date:

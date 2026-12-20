@@ -19,7 +19,7 @@ from backend.app.municipal.application.fields import (
     close_authority_pause,
     data_mapping,
     pause_snapshot,
-    utc_today,
+    studio_day,
 )
 from backend.app.municipal.application.trail import ENTITY, audit_rejection
 from backend.app.municipal.application.view import MunicipalResult, view_for
@@ -71,7 +71,7 @@ class GrantLicense:
             return self._reject(context, procedure, NotInPhaseFour())
         if ACTION not in allowed_actions(procedure.status):
             return self._reject(context, procedure, InvalidTransition(procedure.status, ACTION))
-        today = utc_today(self._clock)
+        today = studio_day(self._clock)
         try:
             payload = data_mapping(data, "debe ser un objeto con las condiciones de la licencia")
             updated = procedure.grant(payload.get("conditions"), granted_on=today)

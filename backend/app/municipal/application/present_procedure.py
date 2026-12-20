@@ -19,7 +19,7 @@ from backend.app.municipal.application.fields import (
     expected_resumption,
     open_authority_pause,
     pause_snapshot,
-    utc_today,
+    studio_day,
 )
 from backend.app.municipal.application.trail import ENTITY, audit_rejection
 from backend.app.municipal.application.view import MunicipalResult, view_for
@@ -67,7 +67,7 @@ class PresentProcedure:
         existing = self._repository.get(project.id, lock=True)
         if existing is not None:
             return self._reject(context, project, existing, AlreadyPresented())
-        today = utc_today(self._clock)
+        today = studio_day(self._clock)
         try:
             expected = expected_resumption(data, today)
         except MunicipalError as error:
@@ -93,7 +93,9 @@ class PresentProcedure:
             },
             version=saved.version,
         )
-        return MunicipalResult(view_for(saved, can_edit_project=True), None)
+        return MunicipalResult(
+            view_for(saved, can_edit_project=True, expected_answer=expected), None
+        )
 
     def _reject(
         self,

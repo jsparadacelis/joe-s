@@ -99,6 +99,7 @@ def _procedure_json(view: MunicipalView) -> dict[str, Any]:
         "license_conditions": list(procedure.license_conditions),
         "version": procedure.version,
         "requirements": [_requirement_json(r) for r in procedure.requirements],
+        "expected_answer": _iso(view.expected_answer),
         "permissions": {
             "can_edit_project": view.permissions.can_edit_project,
             "actions": list(view.permissions.actions),

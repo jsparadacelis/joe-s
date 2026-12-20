@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from backend.app.deliverables.domain.deliverable import Deliverable, DocumentStatus, Transition
+from backend.app.shared.clock import studio_today
 from backend.app.timing.domain.pause import NewPause
 from backend.app.timing.domain.time_tracking import PauseReason
 from backend.tests.support.fake_app import STUDY_A, STUDY_B, USER, fake_client
@@ -23,7 +24,7 @@ MUNICIPAL = f"/api/projects/{CODE}/municipal"
 REQUIREMENTS = f"{MUNICIPAL}/requirements"
 LINK = "https://drive.example.test/folders/sample"
 ISSUED_AT = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc)
-TODAY = datetime.now(timezone.utc).date()
+TODAY = studio_today()
 EXPECTED = (TODAY + timedelta(days=30)).isoformat()
 TASKS = ["Completar la memoria (sample)", "Corregir el plano 3 (sample)"]
 EDITORS = [
@@ -173,6 +174,7 @@ class TestPresent:
             "license_conditions": [],
             "version": 1,
             "requirements": [],
+            "expected_answer": EXPECTED,
             "permissions": {"can_edit_project": True, "actions": ["require", "grant"]},
         }
         assert pauses_of(db) == [("authority_wait", True)]
@@ -257,6 +259,7 @@ class TestRequirement:
         assert response.status_code == 201
         body = response.json()
         assert (body["status"], body["version"]) == ("requirement", 2)
+        assert body["expected_answer"] is None
         assert body["permissions"]["actions"] == ["correct", "toggle_task"]
         (requirement,) = body["requirements"]
         assert requirement == {
@@ -417,6 +420,8 @@ class TestTasksAndCorrection:
         assert body["permissions"]["actions"] == ["require", "grant"]
         assert body["requirements"][0]["status"] == "corrected"
         assert body["requirements"][0]["completed_on"] == TODAY.isoformat()
+        assert body["expected_answer"] == EXPECTED
+        assert client_for().get(MUNICIPAL).json()["procedure"]["expected_answer"] == EXPECTED
         assert pauses_of(db) == [("authority_wait", False), ("authority_wait", True)]
         assert audit_trail(db)[-1] == ("correct", "ok")
 
@@ -458,6 +463,7 @@ class TestLicense:
             "Fianza (sample)",
         ]
         assert body["permissions"] == {"can_edit_project": True, "actions": []}
+        assert body["expected_answer"] is None
         assert pauses_of(db) == [("authority_wait", False)]
         assert audit_trail(db)[-1] == ("grant", "ok")
 

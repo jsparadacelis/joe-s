@@ -1341,7 +1341,9 @@ def municipal_procedure_unit_of_work(
     def open_unit(context: RequestContext) -> Iterator[GetMunicipalProcedure]:
         with study_transaction(settings.database_url, context) as conn:
             yield GetMunicipalProcedure(
-                PostgresMunicipal(conn), project_roles(conn, settings, context)
+                PostgresMunicipal(conn),
+                project_roles(conn, settings, context),
+                PostgresPauses(conn),
             )
 
     return open_unit

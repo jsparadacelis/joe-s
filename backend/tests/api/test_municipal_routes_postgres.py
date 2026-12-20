@@ -6,7 +6,7 @@ Permissions by role, validation errors and every rejection over the in-memory re
 in `test_municipal_routes_fakes.py`.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 import psycopg
 import pytest
@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.api.dependencies import get_settings
 from backend.app.api.main import create_app
+from backend.app.shared.clock import studio_today
 from backend.app.shared.config import Settings
 
 pytestmark = pytest.mark.integration
@@ -24,7 +25,7 @@ CODE = "PRY-2026-001"
 MUNICIPAL = f"/api/projects/{CODE}/municipal"
 USER = "demo-user"
 LINK = "https://drive.example.test/folders/sample"
-TODAY = datetime.now(timezone.utc).date()
+TODAY = studio_today()
 EXPECTED = (TODAY + timedelta(days=30)).isoformat()
 
 
@@ -113,6 +114,7 @@ def test_a_whole_procedure_over_http(url, client_for, issued):
     presented = editor.post(MUNICIPAL, json={"expected_resumption": EXPECTED})
     assert presented.status_code == 201
     assert pauses(url) == [("authority_wait", True)]
+    assert editor.get(MUNICIPAL).json()["procedure"]["expected_answer"] == EXPECTED
 
     required = editor.post(
         f"{MUNICIPAL}/requirements",
@@ -129,6 +131,7 @@ def test_a_whole_procedure_over_http(url, client_for, issued):
     assert rows(url, "SELECT status, version FROM deliverables") == [("corrected", 2)]
     assert rows(url, "SELECT status, version FROM deliverable_versions") == [("issued", 1)]
     assert pauses(url) == [("authority_wait", False)]
+    assert editor.get(MUNICIPAL).json()["procedure"]["expected_answer"] is None
 
     early = editor.post(
         f"{MUNICIPAL}/requirements/{requirement['id']}/correct",
