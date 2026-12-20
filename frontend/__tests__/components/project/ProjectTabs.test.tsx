@@ -1,6 +1,7 @@
 /**
  * ProjectTabs (`@/components/project/ProjectTabs`): after «Entregables» (RGB-36) come «Cambios» (RGB-38,
- * `/projects/{code}/change-requests`) and «Riesgos» (RGB-39, `/projects/{code}/risks`), each active
+ * `/projects/{code}/change-requests`), «Riesgos» (RGB-39, `/projects/{code}/risks`) and «Trámite municipal» (RGB-37,
+ * `/projects/{code}/municipal`, after «Riesgos»), each active
  * (aria-current="page") only on its route; the <nav> gets `overflow-x-auto` so the tabs never widen the page.
  */
 import { render, screen, within } from "@testing-library/react";
@@ -20,14 +21,38 @@ const TEAM = "Equipo";
 const DELIVERABLES = "Entregables";
 const CHANGES = "Cambios";
 const RISKS = "Riesgos";
+const MUNICIPAL = "Trámite municipal";
 
 describe("ProjectTabs", () => {
   beforeEach(() => mockPathname.mockReturnValue("/projects/PRY-EJ-001/phase/3"));
 
-  it("is a «Secciones del proyecto» navigation whose links have the exact text, «Cambios» then «Riesgos» last", () => {
+  it("is a «Secciones del proyecto» navigation whose links have the exact text, «Riesgos» then «Trámite municipal» last", () => {
     render(<ProjectTabs code="PRY-EJ-001" currentPhase={3} />);
     const links = within(nav()).getAllByRole("link");
-    expect(links.map((l) => l.textContent?.trim())).toEqual([PHASE, PLAN, TEAM, DELIVERABLES, CHANGES, RISKS]);
+    expect(links.map((l) => l.textContent?.trim())).toEqual([PHASE, PLAN, TEAM, DELIVERABLES, CHANGES, RISKS, MUNICIPAL]);
+  });
+
+  it("«Trámite municipal» (RGB-37) leads to the municipal procedure of the project", () => {
+    render(<ProjectTabs code="PRY-EJ-006" currentPhase={4} />);
+    expect(screen.getByRole("link", { name: MUNICIPAL })).toHaveAttribute("href", "/projects/PRY-EJ-006/municipal");
+  });
+
+  it("in the municipal route only «Trámite municipal» has aria-current=page", () => {
+    mockPathname.mockReturnValue("/projects/PRY-EJ-006/municipal");
+    render(<ProjectTabs code="PRY-EJ-006" currentPhase={4} />);
+    for (const link of within(nav()).getAllByRole("link")) {
+      if (link.textContent?.trim() === MUNICIPAL) expect(link).toHaveAttribute("aria-current", "page");
+      else expect(link).not.toHaveAttribute("aria-current");
+    }
+  });
+
+  it("«Trámite municipal» is not active in the other routes", () => {
+    for (const path of ["/projects/PRY-EJ-006/risks", "/projects/PRY-EJ-006/deliverables", "/projects/PRY-EJ-006/municipal-old"]) {
+      mockPathname.mockReturnValue(path);
+      const { unmount } = render(<ProjectTabs code="PRY-EJ-006" currentPhase={4} />);
+      expect(screen.getByRole("link", { name: MUNICIPAL })).not.toHaveAttribute("aria-current");
+      unmount();
+    }
   });
 
   it("«Riesgos» (RGB-39) leads to the risks tab of the project", () => {
@@ -168,6 +193,8 @@ describe("ProjectTabs", () => {
     expect(screen.getByRole("link", { name: CHANGES })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("link", { name: RISKS })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("link", { name: MUNICIPAL })).toHaveFocus();
   });
 
   it("Enter on a focused tab activates its link", async () => {
@@ -190,6 +217,7 @@ describe("ProjectTabs", () => {
     "/projects/PRY-EJ-001/deliverables",
     "/projects/PRY-EJ-001/change-requests",
     "/projects/PRY-EJ-001/risks",
+    "/projects/PRY-EJ-001/municipal",
   ])(
     "no accessibility violations in %s",
     async (path) => {
