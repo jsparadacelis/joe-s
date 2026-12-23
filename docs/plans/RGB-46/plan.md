@@ -17,7 +17,7 @@ El test crea su **propia oportunidad desde la interfaz** (no reutiliza los proye
 - `backend/tests/e2e/test_app.py`: tests del entrypoint (guardas de producción/Cloud Run, identidad y simulación sin red).
 - `frontend/e2e/opportunity-to-preliminary.spec.ts`: especificación Playwright del flujo completo.
 - `frontend/package.json`: `test:e2e` ejecuta `portfolio.spec.ts` y el nuevo spec.
-- `.github/workflows/ci.yml`: el job `e2e` arranca la API con la app de tests, la web con build apuntando a esa API y ejecuta ambos specs.
+- `.github/workflows/ci.yml`: el job `e2e` arranca la API con la app de tests (`uvicorn backend.tests.e2e.app:create_e2e_app --factory`), la web con build apuntando a esa API y ejecuta ambos specs.
 - `scripts/e2e-local.sh` (o comando documentado en el log): ejecución local en los puertos **8146** (API) y **3146** (front).
 - `docs/plans/RGB-46/implementation_log.md`: decisiones, dudas, tiempos de las ejecuciones y resultado.
 
@@ -29,8 +29,8 @@ La matriz de autoridad está en `backend/app/access/domain/policy.py`:
 | --- | --- | --- | --- | --- |
 | 0 → 1 Inicio | 0 | socio o director | `partner` | `architect` |
 | 1 → 2 Briefing y concepto | 1 | socio o director | `partner` | `architect` |
-| 2 → 3 Anteproyecto | 2 | director de proyecto | `technical_lead` (rol de estudio que se mapea a `project_director` en `DevProjectRoles`) | `architect` |
-| 3 → 4 Proyecto básico | 3 | director de proyecto | `technical_lead` | `architect` |
+| 2 → 3 Anteproyecto | 2 | director de proyecto | `project_director` (en `DevProjectRoles` el rol de estudio `project_director` da la función de director de proyecto; `technical_lead` daría solo la de líder técnico) | `architect` |
+| 3 → 4 Proyecto básico | 3 | director de proyecto | `project_director` | `architect` |
 
 Cada primer intento se hace con la identidad sin autoridad:
 
@@ -47,9 +47,9 @@ Cada primer intento se hace con la identidad sin autoridad:
 3. **Ficha de fase 1**: rellenar los bloques manuales, intentar 1 → 2 denegado y permitido; verificar «La ficha v1 quedó congelada», «Ficha v1 congelada · solo lectura» y auditoría.
 4. **Datos técnicos (fase 2)**: pulsar «Obtener datos técnicos» (servicios simulados), editar un dato y ver «Editado», restaurarlo o verificarlo; comprobar marcas de verificación.
 5. **Brief (fase 2)**: rellenar campos obligatorios, aprobación del cliente y guardar; intentar 2 → 3 denegado y permitido; verificar «Brief v1 congelado · solo lectura» y auditoría.
-6. **Paquete de anteproyecto (fase 3)**: rellenar sus cuatro puntos y guardar; intentar 3 → 4 denegado y permitido; verificar «Paquete de anteproyecto v1 congelado · solo lectura» y auditoría.
-7. **Pausa y reanudación** en `/plan-and-timing`: pausar con motivo y fecha prevista, ver «Reloj parado», reanudar y ver el historial.
-8. **Relieve 3D** en fase 3: fijar «Lado máximo de la vista» en `300 m`, pulsar «Ver relieve» y comprobar lecturas o, si Chromium sin GPU no tiene WebGL, el aviso exacto «Este navegador no puede mostrar el modelo 3D (WebGL no disponible).» (nunca un error).
+6. **Relieve 3D** en fase 3, antes de promover a 4: fijar «Lado máximo de la vista» en `300 m`, pulsar «Ver relieve» y comprobar lecturas o, si Chromium sin GPU no tiene WebGL, el aviso exacto «Este navegador no puede mostrar el modelo 3D (WebGL no disponible).» (nunca un error).
+7. **Pausa y reanudación** en fase 3 (antes de promover a 4), en `/plan-and-timing`: pausar con motivo y fecha prevista, ver «Reloj parado», reanudar y ver el historial.
+8. **Paquete de anteproyecto (fase 3)**: rellenar sus cuatro puntos y guardar; intentar 3 → 4 denegado y permitido; verificar «Paquete de anteproyecto v1 congelado · solo lectura» y auditoría.
 
 Los localizadores usan rol y nombre accesible; no se usa `waitForTimeout` ni los helpers de `frontend/e2e/demos/`.
 
