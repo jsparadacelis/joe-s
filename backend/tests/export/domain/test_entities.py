@@ -47,3 +47,12 @@ def test_the_supabase_user_id_of_a_member_is_never_exported():
 
 def test_person_columns_and_omitted_columns_do_not_overlap():
     assert all(not (e.person_columns & e.omitted_columns) for e in EXPORTED_ENTITIES)
+
+
+def test_unclassified_tables_are_those_with_a_study_id_that_nobody_decided():
+    from backend.app.export.domain.entities import unclassified_tables
+
+    decided = ["projects", "risks", "plot_cache"]
+
+    assert unclassified_tables(decided) == set()
+    assert unclassified_tables([*decided, "future_table"]) == {"future_table"}

@@ -7,7 +7,7 @@ someone decides which list it belongs to.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 
@@ -92,3 +92,8 @@ EXCLUDED_TABLES: Mapping[str, str] = {
 
 def exported_names() -> tuple[str, ...]:
     return tuple(entity.name for entity in EXPORTED_ENTITIES)
+
+
+def unclassified_tables(tables_with_study_id: Iterable[str]) -> set[str]:
+    """The tables with a `study_id` that are neither exported nor excluded with a reason."""
+    return set(tables_with_study_id) - set(exported_names()) - set(EXCLUDED_TABLES)
