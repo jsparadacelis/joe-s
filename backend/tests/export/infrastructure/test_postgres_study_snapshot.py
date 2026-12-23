@@ -269,3 +269,22 @@ class TestEveryTableIsDecided:
                 conn.rollback()
 
         assert unclassified_tables(with_study_id) == {"future_thing"}
+
+
+class TestWithTheConnectionPool:
+    """The API reuses pooled connections: the isolation level must not leak to the next use."""
+
+    def test_a_pooled_connection_is_read_only_for_the_export_and_normal_afterwards(self, url):
+        from backend.app.shared.db import close_pools, open_pool
+
+        open_pool(url, min_size=1, max_size=1)
+        try:
+            for _ in range(3):
+                assert read(url).counts()["projects"] == 8
+                with study_transaction(url, a_context()) as conn:
+                    assert conn.execute("SHOW transaction_isolation").fetchone()[0] == (
+                        "read committed"
+                    )
+                    assert conn.execute("SHOW transaction_read_only").fetchone()[0] == "off"
+        finally:
+            close_pools()

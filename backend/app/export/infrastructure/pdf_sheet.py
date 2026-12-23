@@ -39,7 +39,7 @@ class _SheetPdf(FPDF):
 
 def _line(pdf: _SheetPdf, text: str, *, size: int, bold: bool = False, gap: float = 0) -> None:
     pdf.set_font(FAMILY, "B" if bold else "", size)
-    pdf.multi_cell(0, size * 0.55 + 2, text, new_x="LMARGIN", new_y="NEXT")
+    pdf.multi_cell(0, size * 0.55 + 2, text, align="L", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(gap)
 
 
