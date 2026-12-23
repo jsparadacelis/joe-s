@@ -42,6 +42,9 @@ Botones (solo si el rol es socio o director; el front ya conoce el rol por `/api
 - PDF: texto extraído con pypdf (tildes, ñ, ¿, €, m²), párrafos largos en 9 páginas sin perder ninguna frase, palabra de 400 caracteres sin salir de la página, «Página n de N», fuente incrustada, mismo contenido → mismos bytes. Renderizado a PNG con `pdftoppm` y revisado a ojo.
 - Durante el trabajo la base `rgb` compartida tuvo los permisos por defecto alterados por otra rama («permission denied for function app_study_id»); los tests de esta tarea se desarrollaron en una base propia `rgb_rgb44` (borrada al terminar) y la ejecución completa final se hizo en `rgb` ya restaurada.
 
+## Fusión con main (SEC-2)
+Se fusionó `origin/main` (migración 027) en la rama antes de dar el PR por listo. Tras la fusión: `ruff check` y `ruff format --check` limpios y 592 tests passed (export, rutas de export, access, arquitectura y `test_function_grants.py`) en una base propia con la 027 aplicada. La suite completa de 6148 tests se ejecutó **antes** de la fusión; no se repitió después.
+
 ## Sin verificar
 - Construcción de la imagen Docker (no hay Docker aquí): `fpdf2`, Pillow, defusedxml y fonttools tienen ruedas para `python:3.11-slim`, pero no se construyó la imagen. El entorno local usa Python 3.10.
 - Consumo real de memoria y tiempo en Cloud Run, y exportación de un estudio real grande.
