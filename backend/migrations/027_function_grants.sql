@@ -8,6 +8,13 @@
 -- `SET LOCAL ROLE` inside the block does that for the current transaction and `RESET ROLE`
 -- restores the migrator afterwards.
 
+-- Global ALTER DEFAULT PRIVILEGES updates one shared pg_default_acl tuple for the migrator role.
+-- Serialize the whole migration transaction with any other run of 027 (and with tests that
+-- reset roles/default privileges) so concurrent applies wait instead of hitting "tuple
+-- concurrently updated" or a duplicate key. The transaction-scoped lock is released at commit.
+-- Keep this key in sync with backend/tests/support/privileges.py.
+SELECT pg_advisory_xact_lock(hashtext('rgb_function_grants_027'));
+
 DO $$
 DECLARE
     fn regprocedure := format('%I.resolve_member(text, text)', current_schema())::regprocedure;

@@ -9,6 +9,7 @@ The roles are cluster-wide, so every fixture holds the same advisory lock as the
 drops the simulated Supabase roles when it finishes.
 """
 
+import threading
 import uuid
 from pathlib import Path
 
@@ -24,11 +25,19 @@ from backend.app.study.infrastructure.postgres_members import (
     PostgresMemberResolver,
     PostgresMembers,
 )
+from backend.tests.support.privileges import (
+    API_ROLES,
+    create_api_roles,
+    current_role,
+    drop_api_roles,
+    global_privileges_transaction,
+    lock_api_roles,
+    reset_global_function_defaults,
+    unlock_api_roles,
+)
 
 pytestmark = pytest.mark.integration
 
-API_ROLES = ("anon", "authenticated", "service_role")
-API_ROLE_LOCK = "rgb_test_api_roles"
 MIGRATION_027 = "027_function_grants.sql"
 
 STUDY_A = "11111111-1111-1111-1111-111111111111"
@@ -55,38 +64,19 @@ def migration_subset(directory: Path, predicate) -> Path:
     return directory
 
 
-def create_api_roles(conn: psycopg.Connection) -> None:
-    for role in API_ROLES:
-        conn.execute(
-            f"DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{role}') "
-            f"THEN CREATE ROLE {role} NOLOGIN; END IF; END $$"
-        )
-
-
-def drop_api_roles(conn: psycopg.Connection) -> None:
-    existing = [
-        role
-        for role in API_ROLES
-        if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone()
-    ]
-    if existing:
-        conn.execute(f"DROP OWNED BY {', '.join(existing)}")
-        for role in existing:
-            conn.execute(f"DROP ROLE {role}")
-
-
 def migrate_as_supabase_defaults(url: str, schema: str, tmp_path: Path) -> None:
     pre = migration_subset(tmp_path / "before_027", lambda name: name < MIGRATION_027)
     apply_migrations(url, pre)
 
     with psycopg.connect(url, autocommit=True) as owner:
-        role = owner.execute("SELECT current_user").fetchone()[0]
-        for api_role in API_ROLES:
-            owner.execute(f"GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA {schema} TO {api_role}")
-            owner.execute(
-                f"ALTER DEFAULT PRIVILEGES FOR ROLE {role} IN SCHEMA {schema} "
-                f"GRANT EXECUTE ON FUNCTIONS TO {api_role}"
-            )
+        role = current_role(owner)
+        with global_privileges_transaction(owner):
+            for api_role in API_ROLES:
+                owner.execute(f"GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA {schema} TO {api_role}")
+                owner.execute(
+                    f"ALTER DEFAULT PRIVILEGES FOR ROLE {role} IN SCHEMA {schema} "
+                    f"GRANT EXECUTE ON FUNCTIONS TO {api_role}"
+                )
 
     post = migration_subset(tmp_path / "only_027", lambda name: name == MIGRATION_027)
     apply_migrations(url, post)
@@ -126,38 +116,28 @@ def resolve_member_grantees(url: str) -> set[str]:
     return {row[0] for row in rows}
 
 
-def reset_global_function_defaults(conn: psycopg.Connection, role: str) -> None:
-    """Start from PostgreSQL's built-in default (PUBLIC may execute) so the test does not
-    depend on the global default privileges a previous run of migration 027 left behind."""
-    for api_role in API_ROLES:
-        if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (api_role,)).fetchone():
-            conn.execute(
-                f"ALTER DEFAULT PRIVILEGES FOR ROLE {role} "
-                f"REVOKE EXECUTE ON FUNCTIONS FROM {api_role}"
-            )
-    conn.execute(f"ALTER DEFAULT PRIVILEGES FOR ROLE {role} GRANT EXECUTE ON FUNCTIONS TO PUBLIC")
-
-
 @pytest.fixture
 def supabase_defaults(fresh_schema_url, tmp_path):
     url, schema = fresh_schema_url
     admin = psycopg.connect(url, autocommit=True)
-    admin.execute("SELECT pg_advisory_lock(hashtext(%s))", (API_ROLE_LOCK,)).fetchone()
+    lock_api_roles(admin)
     role = None
     try:
-        create_api_roles(admin)
-        role = admin.execute("SELECT current_user").fetchone()[0]
-        reset_global_function_defaults(admin, role)
-        admin.execute(f"GRANT USAGE ON SCHEMA {schema} TO {', '.join(API_ROLES)}")
+        with global_privileges_transaction(admin):
+            create_api_roles(admin)
+            role = current_role(admin)
+            reset_global_function_defaults(admin, role)
+            admin.execute(f"GRANT USAGE ON SCHEMA {schema} TO {', '.join(API_ROLES)}")
         migrate_as_supabase_defaults(url, schema, tmp_path)
         yield url, schema
     finally:
         try:
             if role is not None:
-                reset_global_function_defaults(admin, role)
-            drop_api_roles(admin)
+                with global_privileges_transaction(admin):
+                    reset_global_function_defaults(admin, role)
+                    drop_api_roles(admin)
         finally:
-            admin.execute("SELECT pg_advisory_unlock(hashtext(%s))", (API_ROLE_LOCK,))
+            unlock_api_roles(admin)
             admin.close()
 
 
@@ -325,17 +305,21 @@ def non_superuser_owner(_worker_schema, database_url, tmp_path):
     schema = f"t_sec2_{uuid.uuid4().hex[:8]}"
     owner = f"rgb_sec2_owner_{uuid.uuid4().hex[:8]}"
     admin = psycopg.connect(database_url, autocommit=True)
-    admin.execute("SELECT pg_advisory_lock(hashtext(%s))", (API_ROLE_LOCK,)).fetchone()
+    lock_api_roles(admin)
+    role = None
     try:
-        create_api_roles(admin)
-        admin.execute(
-            f"CREATE ROLE {owner} LOGIN PASSWORD 'sec2-owner' "
-            "NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS"
-        )
-        admin.execute(f"GRANT rgb_app TO {owner} WITH ADMIN OPTION")
-        admin.execute(f"GRANT rgb_member_resolver TO {owner} WITH ADMIN OPTION")
-        admin.execute(f"CREATE SCHEMA {schema} AUTHORIZATION {owner}")
-        admin.execute(f"GRANT USAGE ON SCHEMA {schema} TO {', '.join(API_ROLES)}")
+        with global_privileges_transaction(admin):
+            create_api_roles(admin)
+            role = current_role(admin)
+            reset_global_function_defaults(admin, role)
+            admin.execute(
+                f"CREATE ROLE {owner} LOGIN PASSWORD 'sec2-owner' "
+                "NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS"
+            )
+            admin.execute(f"GRANT rgb_app TO {owner} WITH ADMIN OPTION")
+            admin.execute(f"GRANT rgb_member_resolver TO {owner} WITH ADMIN OPTION")
+            admin.execute(f"CREATE SCHEMA {schema} AUTHORIZATION {owner}")
+            admin.execute(f"GRANT USAGE ON SCHEMA {schema} TO {', '.join(API_ROLES)}")
 
         admin_params = conninfo_to_dict(database_url)
         admin_params["options"] = f"-csearch_path={schema}"
@@ -347,15 +331,16 @@ def non_superuser_owner(_worker_schema, database_url, tmp_path):
 
         pre = migration_subset(tmp_path / "before_027", lambda name: name < MIGRATION_027)
         apply_migrations(owner_url, pre)
-        for role in API_ROLES:
-            admin.execute(f"GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA {schema} TO {role}")
-            admin.execute(
-                f"ALTER DEFAULT PRIVILEGES FOR ROLE {owner} IN SCHEMA {schema} "
-                f"GRANT EXECUTE ON FUNCTIONS TO {role}"
-            )
-        # Like Supabase's `postgres`, the migrator is not a superuser and does not inherit the
-        # resolver role: it must switch to the function owner to revoke its grants.
-        admin.execute(f"REVOKE INHERIT OPTION FOR rgb_member_resolver FROM {owner}")
+        with global_privileges_transaction(admin):
+            for api_role in API_ROLES:
+                admin.execute(f"GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA {schema} TO {api_role}")
+                admin.execute(
+                    f"ALTER DEFAULT PRIVILEGES FOR ROLE {owner} IN SCHEMA {schema} "
+                    f"GRANT EXECUTE ON FUNCTIONS TO {api_role}"
+                )
+            # Like Supabase's `postgres`, the migrator is not a superuser and does not inherit
+            # the resolver role: it must switch to the function owner to revoke its grants.
+            admin.execute(f"REVOKE INHERIT OPTION FOR rgb_member_resolver FROM {owner}")
 
         post = migration_subset(tmp_path / "only_027", lambda name: name == MIGRATION_027)
         apply_migrations(owner_url, post)
@@ -363,13 +348,108 @@ def non_superuser_owner(_worker_schema, database_url, tmp_path):
     finally:
         try:
             admin.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
-            drop_api_roles(admin)
-            admin.execute(f"DROP OWNED BY {owner}")
-            admin.execute(f"REVOKE rgb_app FROM {owner}")
-            admin.execute(f"REVOKE rgb_member_resolver FROM {owner}")
-            admin.execute(f"DROP ROLE IF EXISTS {owner}")
+            with global_privileges_transaction(admin):
+                if role is not None:
+                    reset_global_function_defaults(admin, role)
+                    drop_api_roles(admin)
+                owner_exists = admin.execute(
+                    "SELECT 1 FROM pg_roles WHERE rolname = %s", (owner,)
+                ).fetchone()
+                if owner_exists:
+                    admin.execute(f"DROP OWNED BY {owner}")
+                    admin.execute(f"REVOKE rgb_app FROM {owner}")
+                    admin.execute(f"REVOKE rgb_member_resolver FROM {owner}")
+                    admin.execute(f"DROP ROLE {owner}")
         finally:
-            admin.execute("SELECT pg_advisory_unlock(hashtext(%s))", (API_ROLE_LOCK,))
+            unlock_api_roles(admin)
+            admin.close()
+
+
+def test_a_second_migration_waits_for_the_global_default_privileges_lock(database_url, tmp_path):
+    schema_a = f"t_sec2_lock_a_{uuid.uuid4().hex[:8]}"
+    schema_b = f"t_sec2_lock_b_{uuid.uuid4().hex[:8]}"
+    admin = psycopg.connect(database_url, autocommit=True)
+    lock_api_roles(admin)
+    role = None
+    holder_started = threading.Event()
+    release_holder = threading.Event()
+    holder_error = []
+    second_result = {}
+    second_done = threading.Event()
+    holder = None
+    second = None
+    try:
+        for schema in (schema_a, schema_b):
+            admin.execute(f"CREATE SCHEMA {schema}")
+        with global_privileges_transaction(admin):
+            create_api_roles(admin)
+            role = current_role(admin)
+            reset_global_function_defaults(admin, role)
+            for schema in (schema_a, schema_b):
+                admin.execute(f"GRANT USAGE ON SCHEMA {schema} TO {', '.join(API_ROLES)}")
+
+        base = conninfo_to_dict(database_url)
+        url_a = make_conninfo(**{**base, "options": f"-csearch_path={schema_a}"})
+        url_b = make_conninfo(**{**base, "options": f"-csearch_path={schema_b}"})
+        pre = migration_subset(tmp_path / "before_027", lambda name: name < MIGRATION_027)
+        apply_migrations(url_a, pre)
+        apply_migrations(url_b, pre)
+        post = migration_subset(tmp_path / "only_027", lambda name: name == MIGRATION_027)
+        migration_sql = (MIGRATIONS_DIR / MIGRATION_027).read_text()
+
+        def apply_in_open_transaction():
+            try:
+                with psycopg.connect(url_a) as conn:
+                    with conn.transaction():
+                        conn.execute(migration_sql)
+                        holder_started.set()
+                        release_holder.wait(timeout=15)
+            except Exception as exc:  # noqa: BLE001 - reported by the test thread
+                holder_error.append(exc)
+            finally:
+                holder_started.set()
+
+        def apply_in_second_schema():
+            try:
+                second_result["applied"] = apply_migrations(url_b, post)
+            except Exception as exc:  # noqa: BLE001 - reported by the test thread
+                second_result["error"] = exc
+            finally:
+                second_done.set()
+
+        holder = threading.Thread(target=apply_in_open_transaction)
+        holder.start()
+        assert holder_started.wait(timeout=15)
+        assert not holder_error, repr(holder_error[0])
+
+        second = threading.Thread(target=apply_in_second_schema)
+        second.start()
+        assert not second_done.wait(timeout=1), (
+            f"second migration did not wait for the first transaction: {second_result}"
+        )
+
+        release_holder.set()
+        holder.join(timeout=15)
+        second.join(timeout=15)
+        assert not holder.is_alive()
+        assert not second.is_alive()
+        assert not holder_error, repr(holder_error[0])
+        assert "error" not in second_result, repr(second_result["error"])
+        assert second_result["applied"] == [MIGRATION_027]
+    finally:
+        release_holder.set()
+        for thread in (holder, second):
+            if thread is not None:
+                thread.join(timeout=15)
+        try:
+            for schema in (schema_a, schema_b):
+                admin.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+            if role is not None:
+                with global_privileges_transaction(admin):
+                    reset_global_function_defaults(admin, role)
+                    drop_api_roles(admin)
+        finally:
+            unlock_api_roles(admin)
             admin.close()
 
 
