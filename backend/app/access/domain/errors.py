@@ -83,6 +83,7 @@ _NOT_PERMITTED = {
     "create_opportunity": (
         "Solo un socio, un director o un director de proyecto puede dar de alta una oportunidad."
     ),
+    "export_study": "Solo un socio o un director puede exportar los datos del estudio.",
 }
 
 
