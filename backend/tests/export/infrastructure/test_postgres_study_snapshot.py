@@ -194,10 +194,7 @@ class TestOneCoherentSnapshot:
                     "VALUES (%s, 'PRY-LATE-001', 'Late (sample)', 0)",
                     (STUDY_A,),
                 )
-            try:
-                after = reader.read().counts()["projects"]
-            finally:
-                pass
+            after = reader.read().counts()["projects"]
         with psycopg.connect(url, autocommit=True) as cleanup:
             cleanup.execute("DELETE FROM projects WHERE code = 'PRY-LATE-001'")
 
