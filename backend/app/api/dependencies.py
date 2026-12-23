@@ -33,6 +33,10 @@ from backend.app.deliverables.application.edit_deliverable import EditDeliverabl
 from backend.app.deliverables.application.list_deliverables import ListDeliverables
 from backend.app.deliverables.application.transition_deliverable import TransitionDeliverable
 from backend.app.deliverables.infrastructure.postgres_deliverables import PostgresDeliverables
+from backend.app.export.application.export_project_sheet import ExportProjectSheet
+from backend.app.export.application.export_study import ExportStudy
+from backend.app.export.infrastructure.pdf_sheet import FpdfSheetRenderer
+from backend.app.export.infrastructure.postgres_study_snapshot import PostgresStudySnapshot
 from backend.app.external_data.application.get_cadastral_property import GetCadastralProperty
 from backend.app.external_data.application.get_plot_geometry import GetPlotGeometry
 from backend.app.external_data.application.get_pv_yield import GetPvYield
@@ -102,7 +106,12 @@ from backend.app.risks.infrastructure.postgres_decisions import PostgresDecision
 from backend.app.risks.infrastructure.postgres_risks import PostgresRisks
 from backend.app.risks.infrastructure.technical_data_alerts import TechnicalDataAlerts
 from backend.app.shared.config import Settings
-from backend.app.shared.db import enter_study, identity_transaction, study_transaction
+from backend.app.shared.db import (
+    enter_study,
+    identity_transaction,
+    study_snapshot_transaction,
+    study_transaction,
+)
 from backend.app.study.application.authenticate import Authenticate, check_token
 from backend.app.study.application.manage_members import ManageMembers
 from backend.app.study.domain.context import Qualification, RequestContext, Role
@@ -1418,3 +1427,50 @@ def grant_license_unit_of_work(
 ) -> GrantLicenseUnitOfWork:
     """Composition root for the granted license (closes the authority wait)."""
     return _municipal_writer(settings, GrantLicense)
+
+
+ExportStudyBuilder = Callable[[RequestContext], ExportStudy]
+ExportProjectSheetBuilder = Callable[[RequestContext], ExportProjectSheet]
+
+
+@contextmanager
+def _audit_unit(settings: Settings, context: RequestContext) -> Iterator[PostgresAuditLog]:
+    """The export audits in a transaction of its own, after (or instead of) reading."""
+    with study_transaction(settings.database_url, context) as conn:
+        yield PostgresAuditLog(conn)
+
+
+def export_study_builder(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ExportStudyBuilder:
+    """Composition root for the study export (RGB-44): one read-only snapshot under RLS, then
+    the audit in its own transaction."""
+
+    def build(context: RequestContext) -> ExportStudy:
+        @contextmanager
+        def open_reader() -> Iterator[PostgresStudySnapshot]:
+            with study_snapshot_transaction(settings.database_url, context) as conn:
+                yield PostgresStudySnapshot(conn, context.study_id)
+
+        return ExportStudy(open_reader, lambda: _audit_unit(settings, context))
+
+    return build
+
+
+def export_project_sheet_builder(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ExportProjectSheetBuilder:
+    """Composition root for the project sheet PDF (RGB-44): the sheet as the screen reads it,
+    then the audit in its own transaction."""
+
+    def build(context: RequestContext) -> ExportProjectSheet:
+        @contextmanager
+        def open_reader() -> Iterator[GetProjectSheet]:
+            with study_transaction(settings.database_url, context) as conn:
+                yield GetProjectSheet(PostgresProjectSheets(conn), PostgresProjectPlans(conn))
+
+        return ExportProjectSheet(
+            open_reader, FpdfSheetRenderer(), lambda: _audit_unit(settings, context)
+        )
+
+    return build

@@ -28,6 +28,9 @@ from backend.app.deliverables.application.create_deliverable import CreateDelive
 from backend.app.deliverables.application.edit_deliverable import EditDeliverable
 from backend.app.deliverables.application.list_deliverables import ListDeliverables
 from backend.app.deliverables.application.transition_deliverable import TransitionDeliverable
+from backend.app.export.application.export_project_sheet import ExportProjectSheet
+from backend.app.export.application.export_study import ExportStudy
+from backend.app.export.infrastructure.pdf_sheet import FpdfSheetRenderer
 from backend.app.lifecycle.application.promotion_service import PromotionService
 from backend.app.lifecycle.application.validators import VALIDATORS_BY_PHASE
 from backend.app.municipal.application.correct_requirement import CorrectRequirement
@@ -59,6 +62,7 @@ from backend.tests.support.fake_documents import (
     FakeDeliverableDirectory,
     FakeDeliverables,
 )
+from backend.tests.support.fake_export import FakeSheetReader, FakeStudySnapshot
 from backend.tests.support.fake_municipal import FakeMunicipal, FakePauses
 from backend.tests.support.fake_opportunity import (
     FakePlanSettings,
@@ -244,10 +248,50 @@ class _FakeComposer:
                 dependency,
                 lambda p, use_case=use_case: use_case(p.municipal, p.pauses, p.roles, p.audit),
             )
+        self._wire_export(app)
         wire(
             deps.toggle_requirement_task_unit_of_work,
             lambda p: ToggleRequirementTask(p.municipal, p.roles, p.audit),
         )
+
+    def _wire_export(self, app: Any) -> None:
+        """The export opens its own units (a read, then the audit), each a fake transaction."""
+        db = self.db
+
+        def study_builder() -> Callable[[RequestContext], ExportStudy]:
+            def build(context: RequestContext) -> ExportStudy:
+                @contextmanager
+                def open_reader() -> Iterator[Any]:
+                    with db.transaction() as tx:
+                        yield FakeStudySnapshot(tx, context.study_id)
+
+                @contextmanager
+                def open_audit() -> Iterator[Any]:
+                    with db.transaction() as tx:
+                        yield FakeAuditLog(tx, context.study_id)
+
+                return ExportStudy(open_reader, open_audit)
+
+            return build
+
+        def sheet_builder() -> Callable[[RequestContext], ExportProjectSheet]:
+            def build(context: RequestContext) -> ExportProjectSheet:
+                @contextmanager
+                def open_reader() -> Iterator[Any]:
+                    with db.transaction() as tx:
+                        yield FakeSheetReader(tx, context.study_id)
+
+                @contextmanager
+                def open_audit() -> Iterator[Any]:
+                    with db.transaction() as tx:
+                        yield FakeAuditLog(tx, context.study_id)
+
+                return ExportProjectSheet(open_reader, FpdfSheetRenderer(), open_audit)
+
+            return build
+
+        app.dependency_overrides[deps.export_study_builder] = study_builder
+        app.dependency_overrides[deps.export_project_sheet_builder] = sheet_builder
 
 
 class Ports:

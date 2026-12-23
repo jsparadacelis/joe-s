@@ -21,6 +21,7 @@ from backend.app.api.capacity_routes import router as capacity_routes
 from backend.app.api.change_request_routes import router as change_request_routes
 from backend.app.api.decision_routes import router as decision_routes
 from backend.app.api.deliverable_routes import router as deliverable_routes
+from backend.app.api.export_routes import router as export_routes
 from backend.app.api.me_routes import router as me_routes
 from backend.app.api.member_routes import router as member_routes
 from backend.app.api.municipal_routes import router as municipal_routes
@@ -87,6 +88,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
+        # RGB-44: the front reads the file name of an export from this header.
+        expose_headers=["Content-Disposition"],
     )
 
     @app.exception_handler(RequestValidationError)
@@ -108,6 +111,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return await http_exception_handler(request, error)
 
     app.include_router(promotion_routes)
+    app.include_router(export_routes)
     app.include_router(plan_routes)
     app.include_router(opportunity_routes)
     app.include_router(brief_routes)
