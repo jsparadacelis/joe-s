@@ -1,7 +1,7 @@
 """GET /api/projects/{code}/timing on real Postgres (RGB-23 B): RLS, errors and the invariant
 that the current phase shows the same weeks as the portfolio on the same day."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta
 
 import psycopg
 import pytest
@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.api.dependencies import get_settings
 from backend.app.api.main import create_app
+from backend.app.shared.clock import STUDIO_TIMEZONE
 from backend.app.shared.config import Settings
 from backend.app.shared.demo_data import DEMO_STUDY_ID
 from backend.app.shared.seed_demo import seed_demo
@@ -21,11 +22,16 @@ WEEKS = [2, 3, 5, 6, 8, 36, 4]
 
 
 def days_ago(days):
-    return datetime.now(timezone.utc) - timedelta(days=days)
+    """Noon in Madrid `days` calendar days ago.
+
+    Subtracting 24-hour days from the current UTC instant lands on another Madrid date close to
+    midnight when the range crosses a daylight saving change.
+    """
+    return datetime.combine(day(-days), time(12), STUDIO_TIMEZONE)
 
 
 def day(days_from_today):
-    return datetime.now(timezone.utc).date() + timedelta(days=days_from_today)
+    return datetime.now(STUDIO_TIMEZONE).date() + timedelta(days=days_from_today)
 
 
 def add_project(admin, code, phase, entered_days_ago, *, study=STUDY_A, plan=True, paused=False):
