@@ -86,7 +86,7 @@ EXCLUDED_TABLES: Mapping[str, str] = {
     "pv_cache": _CACHE.format("photovoltaic yield"),
     "relief_cache": _CACHE.format("relief"),
     "schema_migrations": "Migration bookkeeping of the platform: not a study datum.",
-    "phase_config": "Phase configuration from the PRD, the same for every study: not a study datum.",
+    "phase_config": "Phase configuration from the PRD, shared by every study: not a study datum.",
 }
 
 
