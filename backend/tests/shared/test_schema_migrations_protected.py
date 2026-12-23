@@ -11,15 +11,6 @@ import pytest
 from psycopg import errors
 
 from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
-from backend.tests.support.privileges import (
-    create_api_roles,
-    current_role,
-    drop_api_roles,
-    global_privileges_transaction,
-    lock_api_roles,
-    reset_global_function_defaults,
-    unlock_api_roles,
-)
 
 pytestmark = pytest.mark.integration
 
@@ -30,31 +21,24 @@ API_ROLES = ("anon", "authenticated")
 def supabase_like(fresh_schema_url):
     """A schema where the control table carries Supabase's default grants, then migrated."""
     url, schema = fresh_schema_url
-    conn = psycopg.connect(url, autocommit=True)
-    lock_api_roles(conn)
-    role = None
-    try:
-        with global_privileges_transaction(conn):
-            create_api_roles(conn, API_ROLES)
-            role = current_role(conn)
-            reset_global_function_defaults(conn, role)
-            conn.execute(f"GRANT USAGE ON SCHEMA {schema} TO {', '.join(API_ROLES)}")
-        conn.execute(
-            "CREATE TABLE schema_migrations ("
-            "name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
-        )
-        conn.execute(f"GRANT ALL ON schema_migrations TO {', '.join(API_ROLES)}")
-        apply_migrations(url, MIGRATIONS_DIR)
-        yield url
-    finally:
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute("SELECT pg_advisory_lock(hashtext(%s))", ("rgb_test_api_roles",)).fetchone()
         try:
-            if role is not None:
-                with global_privileges_transaction(conn):
-                    reset_global_function_defaults(conn, role)
-                    drop_api_roles(conn, API_ROLES)
+            for role in API_ROLES:
+                conn.execute(
+                    f"DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{role}') "
+                    f"THEN CREATE ROLE {role} NOLOGIN; END IF; END $$"
+                )
+                conn.execute(f"GRANT USAGE ON SCHEMA {schema} TO {role}")
+            conn.execute(
+                "CREATE TABLE schema_migrations ("
+                "name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
+            )
+            conn.execute(f"GRANT ALL ON schema_migrations TO {', '.join(API_ROLES)}")
         finally:
-            unlock_api_roles(conn)
-            conn.close()
+            conn.execute("SELECT pg_advisory_unlock(hashtext(%s))", ("rgb_test_api_roles",))
+    apply_migrations(url, MIGRATIONS_DIR)
+    return url
 
 
 @pytest.mark.parametrize("role", API_ROLES)

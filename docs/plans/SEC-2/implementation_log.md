@@ -25,11 +25,23 @@
 ## Sin verificar
 
 - La migración 027 no se ha aplicado en Supabase. No se ha reconstruido ni ejecutado el Job `rgb-migrar`, ni se ha consultado el asesor de seguridad tras migrar.
-- El salto a producción se ha simulado en local con roles y privilegios por defecto equivalentes; los privilegios por defecto reales del rol `postgres` de Supabase no se han inspeccionado desde esta tarea.
+- El salto a producción se ha simulado en local con roles y privilegios por defecto equivalentes; en la revisión se comprobó en producción, solo leyendo, que `postgres` puede asumir `rgb_member_resolver`, que los permisos por defecto son los simulados y que solo existen las siete funciones conocidas.
 - No se ha actualizado Notion ni `docs/estado.md`.
 
 ## Dudas
 
 - `app_study_id()` mantiene `EXECUTE` para `rgb_api` porque antes lo tenía a través de `PUBLIC` y puede ser necesario al consultar políticas RLS; si no se usa, se puede retirar en una tarea posterior.
-- La revocación global de privilegios por defecto de funciones para el rol que migra afecta también a funciones futuras que ese rol cree en otros esquemas. Es la única forma de quitar `EXECUTE` a `PUBLIC` por defecto en el esquema actual; conviene revisar el estado del asesor de seguridad y el resto de esquemas al desplegar.
 - La comprobación final recorre todas las funciones de `current_schema()`: si en producción existiera alguna función ajena a las migraciones ejecutable por los roles públicos, la 027 fallaría a propósito. Antes de ejecutar el Job conviene confirmar que el asesor solo lista las funciones conocidas.
+
+## Revisión de Claude (2026-12-23) y cambio de enfoque
+
+La primera versión (deepseek) quitaba también el `EXECUTE` de `PUBLIC` con un `ALTER DEFAULT PRIVILEGES` de toda la base. Lo anterior de este log describe esa versión. Se retiró por dos motivos medidos:
+
+- Migraciones simultáneas: 7 de 60 fallaban con «tuple concurrently updated» (0 de 60 en `main`).
+- El cambio queda en la base, fuera del esquema: en la base local compartida, las ramas sin la 027 fallaban con «permission denied for function app_study_id».
+
+Ahora la 027 solo cambia los permisos por defecto de su esquema y un test vigila las funciones de cualquier migración desde la 027. Ya no hace falta ningún bloqueo en la migración, y el test de SEC-1 vuelve a ser el de `main`. deepseek se quedó sin créditos durante la corrección; la terminó Claude.
+
+Quien aplicara en local la primera versión debe ejecutar una vez `ALTER DEFAULT PRIVILEGES FOR ROLE rgb GRANT EXECUTE ON FUNCTIONS TO PUBLIC`.
+
+Verificación: 60 de 60 migraciones simultáneas correctas; `pytest backend/tests/shared` 302 passed; `ruff check` y `ruff format` limpios. La suite completa la pasa la CI del PR. La versión anterior dio 5976 passed y 1 failed, `test_the_last_phase_counts_like_any_other`, que también falla en `main` entre las 23:00 y las 24:00 y se arregla en otro PR.

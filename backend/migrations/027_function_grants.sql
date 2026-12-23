@@ -1,19 +1,12 @@
 -- SEC-2: Supabase grants EXECUTE on every new function in `public` to `anon`, `authenticated`
 -- and `service_role`. `resolve_member` is SECURITY DEFINER and activates pending invitations,
 -- so those direct grants exposed it through /rest/v1/rpc. Remove the grants from the functions
--- that do not need them and stop future functions of this migrator from getting them.
+-- that do not need them and from the ones this migrator creates later.
 --
 -- The migrator (`postgres` in Supabase) is not a superuser and `resolve_member` belongs to
 -- `rgb_member_resolver`, not to the migrator. A REVOKE must run with the owner's privileges;
 -- `SET LOCAL ROLE` inside the block does that for the current transaction and `RESET ROLE`
 -- restores the migrator afterwards.
-
--- Global ALTER DEFAULT PRIVILEGES updates one shared pg_default_acl tuple for the migrator role.
--- Serialize the whole migration transaction with any other run of 027 (and with tests that
--- reset roles/default privileges) so concurrent applies wait instead of hitting "tuple
--- concurrently updated" or a duplicate key. The transaction-scoped lock is released at commit.
--- Keep this key in sync with backend/tests/support/privileges.py.
-SELECT pg_advisory_xact_lock(hashtext('rgb_function_grants_027'));
 
 DO $$
 DECLARE
@@ -91,36 +84,20 @@ BEGIN
 END
 $$;
 
--- Future functions created by the migrator in this schema must not receive EXECUTE either.
+-- Stop Supabase's direct grants on the functions the migrator creates later in this schema.
+-- PostgreSQL's own default (EXECUTE for PUBLIC) can only be removed for the whole database, which
+-- would leak into other schemas, so it stays: a migration that creates a function must revoke it
+-- from PUBLIC, and test_function_grants.py fails when one does not.
 DO $$
 DECLARE
-    owner_role text := current_user;
-    schema_name text := current_schema();
     api_role text;
 BEGIN
-    -- PUBLIC EXECUTE on functions is part of PostgreSQL's built-in global default and a
-    -- schema-scoped REVOKE of it is a no-op; revoke it at the global default level too.
-    EXECUTE format(
-        'ALTER DEFAULT PRIVILEGES FOR ROLE %I '
-        'REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC',
-        owner_role
-    );
-    EXECUTE format(
-        'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA %I '
-        'REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC',
-        owner_role, schema_name
-    );
     FOREACH api_role IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api_role) THEN
             EXECUTE format(
-                'ALTER DEFAULT PRIVILEGES FOR ROLE %I '
-                'REVOKE EXECUTE ON FUNCTIONS FROM %I',
-                owner_role, api_role
-            );
-            EXECUTE format(
                 'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA %I '
                 'REVOKE EXECUTE ON FUNCTIONS FROM %I',
-                owner_role, schema_name, api_role
+                current_user, current_schema(), api_role
             );
         END IF;
     END LOOP;
