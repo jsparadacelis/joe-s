@@ -92,7 +92,9 @@ class RecordMissCause:
             new_value=commitment_snapshot(recorded),
             version=recorded.version,
         )
-        return CommitmentResult(commitment_view(recorded, task), None)
+        return CommitmentResult(
+            commitment_view(recorded, task, can_edit_project=True, today=today), None
+        )
 
     def _reject(
         self,

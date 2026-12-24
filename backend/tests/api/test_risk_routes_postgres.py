@@ -5,6 +5,8 @@ Issues, proposals from alerts, permissions by role and validation errors over th
 repositories live in `test_risk_routes_fakes.py`.
 """
 
+import json
+
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
@@ -226,3 +228,23 @@ class TestIsolation:
         )
         assert rows(url, "SELECT count(*) FROM risks") == [(1,)]
         assert rows(url, "SELECT count(*) FROM decisions") == [(0,)]
+
+
+@pytest.mark.parametrize("action", ["", " ", "a\x00b", "\ud800", None, 123, "x" * 100_000])
+def test_malformed_transition_actions_are_rejected_safely_and_audited(
+    url, client_for, owner, action
+):
+    editor = client_for(url)
+    risk_id = editor.post(RISKS, json=a_risk(owner)).json()["id"]
+
+    response = editor.post(
+        f"{RISKS}/{risk_id}/transitions",
+        content=json.dumps({"action": action}),
+        headers={"content-type": "application/json"},
+    )
+
+    assert 400 <= response.status_code < 500
+    assert len(response.content) < 2000
+    assert response.json()["detail"]["code"] == "invalid_transition"
+    assert response.json()["detail"]["transition"] == "unknown"
+    assert audit_trail(url, "risk") == [("create", "ok"), ("unknown", "rejected")]

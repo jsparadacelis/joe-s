@@ -11,6 +11,7 @@ from datetime import date, datetime, timezone
 
 import pytest
 
+from backend.app.tasks.domain.commitment import Commitment
 from backend.app.tasks.domain.task import Task, TaskStatus
 from backend.tests.support.fake_app import STUDY_A, STUDY_B, USER, fake_client
 from backend.tests.support.fake_tasks import FakeTasks
@@ -93,6 +94,24 @@ def transition(client, task_id, action, reason=None):
     return client.post(f"{TASKS}/{task_id}/transitions", json=body)
 
 
+def seed_commitment(db, task, *, week_start=date(2026, 12, 14), **changes):
+    commitment = Commitment(
+        id="",
+        project_id=task.project_id,
+        task_id=task.id,
+        week_start=week_start,
+        committed_by=USER,
+        committed_at=NOW,
+        withdrawn_at=None,
+        miss_cause=None,
+        cause_recorded_by=None,
+        cause_recorded_at=None,
+        version=1,
+    )
+    saved = FakeTasks(db, STUDY_A).add_commitment(task.project_id, replace(commitment, **changes))
+    return db.task_commitments[saved.id]
+
+
 def audit_trail(db, entity=None):
     return [
         (event.entity, event.action, event.outcome.value, event.version)
@@ -127,6 +146,7 @@ class TestBoard:
         assert board["columns"]["todo"][0]["permissions"] == {
             "can_edit": False,
             "actions": [],
+            "can_commit_weeks": [],
         }
 
     def test_a_previous_phase_is_shown_read_only_and_a_future_phase_empty(self, db):
@@ -142,6 +162,7 @@ class TestBoard:
         assert previous["columns"]["todo"][0]["permissions"] == {
             "can_edit": False,
             "actions": [],
+            "can_commit_weeks": [],
         }
         assert (future["phase"], future["columns"]) == (
             5,
@@ -196,6 +217,79 @@ class TestBoard:
         assert response.status_code == 404
         assert response.json()["detail"]["code"] == "project_not_found"
 
+    def test_tasks_expose_current_and_next_week_commitments_and_committable_weeks(self, db):
+        editor = client_for(db)
+        task = create(editor).json()
+        assert task["permissions"]["can_commit_weeks"] == [WEEK, NEXT_WEEK]
+
+        assert editor.put(f"{TASKS}/{task['id']}/commitments/{WEEK}").status_code == 200
+        next_week = editor.put(f"{TASKS}/{task['id']}/commitments/{NEXT_WEEK}")
+        assert next_week.status_code == 200
+
+        board = editor.get(TASKS).json()
+        listed = board["columns"]["todo"][0]
+        assert listed["permissions"]["can_commit_weeks"] == []
+        assert listed["commitments"] == [
+            {
+                "week_start": WEEK,
+                "fulfilled": False,
+                "miss_cause": None,
+                "permissions": {"can_withdraw": True, "can_record_cause": False},
+            },
+            {
+                "week_start": NEXT_WEEK,
+                "fulfilled": False,
+                "miss_cause": None,
+                "permissions": {"can_withdraw": True, "can_record_cause": False},
+            },
+        ]
+
+        assert editor.delete(f"{TASKS}/{task['id']}/commitments/{WEEK}").status_code == 200
+        board = editor.get(TASKS).json()
+        listed = board["columns"]["todo"][0]
+        assert listed["permissions"]["can_commit_weeks"] == [WEEK]
+        assert [item["week_start"] for item in listed["commitments"]] == [NEXT_WEEK]
+
+        friday = client_for(db, clock=lambda: FRIDAY_NOW)
+        friday_board = friday.get(TASKS).json()
+        assert friday_board["columns"]["todo"][0]["commitments"] == [
+            {
+                "week_start": NEXT_WEEK,
+                "fulfilled": False,
+                "miss_cause": None,
+                "permissions": {"can_withdraw": True, "can_record_cause": False},
+            }
+        ]
+
+    def test_commitments_mark_withdrawal_closed_and_cause_open_from_friday(self, db):
+        wednesday = client_for(db)
+        task = create(wednesday).json()
+        wednesday.put(f"{TASKS}/{task['id']}/commitments/{WEEK}")
+
+        friday = client_for(db, clock=lambda: FRIDAY_NOW)
+        friday.put(f"{TASKS}/{task['id']}/commitments/{WEEK}/miss-cause", json={"cause": CAUSE})
+        listed = friday.get(TASKS).json()["columns"]["todo"][0]
+
+        assert listed["permissions"]["can_commit_weeks"] == [NEXT_WEEK]
+        assert listed["commitments"][0]["miss_cause"] == CAUSE
+        assert listed["commitments"][0]["permissions"] == {
+            "can_withdraw": False,
+            "can_record_cause": True,
+        }
+
+    def test_over_limit_is_false_when_a_previous_phase_is_requested(self, db):
+        editor = client_for(db)
+        seed_task(db, phase=3)
+        for index in range(5):
+            task = create(editor, title=f"Tarea {index} (sample)").json()
+            transition(editor, task["id"], "start")
+
+        current = editor.get(TASKS).json()
+        previous = editor.get(f"{TASKS}?phase=3").json()
+
+        assert current["over_limit"] is True
+        assert previous["over_limit"] is False
+
 
 class TestTasks:
     def test_an_editor_creates_a_todo_task_in_the_current_phase(self, db, owner):
@@ -211,7 +305,12 @@ class TestTasks:
             task["version"],
             task["created_by"],
         ) == (4, TITLE, owner, "todo", 1, USER)
-        assert task["permissions"] == {"can_edit": True, "actions": ["start", "discard"]}
+        assert task["permissions"] == {
+            "can_edit": True,
+            "actions": ["start", "discard"],
+            "can_commit_weeks": [WEEK, NEXT_WEEK],
+        }
+        assert task["commitments"] == []
         assert audit_trail(db, "task") == [("task", "create", "ok", 1)]
 
     @pytest.mark.parametrize("field", ["title", "assignee_id"])
@@ -309,7 +408,11 @@ class TestTasks:
             finished.json()["status"],
             finished.json()["completed_on"],
             finished.json()["permissions"],
-        ) == ("done", "2026-12-16", {"can_edit": False, "actions": ["reopen"]})
+        ) == (
+            "done",
+            "2026-12-16",
+            {"can_edit": False, "actions": ["reopen"], "can_commit_weeks": []},
+        )
 
         reopened = transition(editor, task["id"], "reopen")
         assert reopened.status_code == 200
@@ -488,6 +591,36 @@ class TestCommitments:
             ("task_commitment", "recommit", "ok", 3),
         ]
 
+    def test_a_next_week_commitment_of_a_previous_phase_task_can_be_withdrawn(self, db):
+        editor = client_for(db)
+        task = seed_task(db, phase=3)
+        seed_commitment(db, task, week_start=date(2026, 12, 21))
+
+        board = editor.get(f"{TASKS}?phase=3").json()
+        listed = board["columns"]["todo"][0]
+        assert listed["permissions"]["can_commit_weeks"] == []
+        assert listed["commitments"] == [
+            {
+                "week_start": NEXT_WEEK,
+                "fulfilled": False,
+                "miss_cause": None,
+                "permissions": {"can_withdraw": True, "can_record_cause": False},
+            }
+        ]
+
+        withdrawn = editor.delete(f"{TASKS}/{task.id}/commitments/{NEXT_WEEK}")
+
+        assert withdrawn.status_code == 200
+        assert withdrawn.json()["active"] is False
+        after = editor.get(f"{TASKS}?phase=3").json()["columns"]["todo"][0]
+        assert after["commitments"] == []
+        assert audit_trail(db, "task_commitment")[-1] == (
+            "task_commitment",
+            "withdraw",
+            "ok",
+            2,
+        )
+
     def test_withdrawal_is_closed_from_friday(self, db):
         wednesday = client_for(db)
         task = create(wednesday).json()
@@ -597,7 +730,19 @@ class TestCommitments:
         board = friday.get(TASKS).json()
 
         assert [c["task_id"] for c in board["pending_causes"]] == [task["id"]]
+        pending = board["pending_causes"][0]
+        assert (
+            pending["task_title"],
+            pending["task_phase"],
+            pending["task_status"],
+            pending["can_record_cause"],
+        ) == (TITLE, 4, "todo", True)
         assert board["commitment"] == {"total": 2, "fulfilled": 1}
+
+        reader = client_for(db, role="administration", clock=lambda: FRIDAY_NOW)
+        reader_pending = reader.get(TASKS).json()["pending_causes"][0]
+        assert reader_pending["task_id"] == task["id"]
+        assert reader_pending["can_record_cause"] is False
 
     def test_an_invalid_miss_cause_is_422_and_audited(self, db):
         friday = client_for(db, clock=lambda: FRIDAY_NOW)

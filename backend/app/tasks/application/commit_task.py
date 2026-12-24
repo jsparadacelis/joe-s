@@ -107,9 +107,13 @@ class CommitTask:
                 new_value=commitment_snapshot(saved),
                 version=saved.version,
             )
-            return CommitmentResult(commitment_view(saved, task), None)
+            return CommitmentResult(
+                commitment_view(saved, task, can_edit_project=True, today=today), None
+            )
         if existing.active:
-            return CommitmentResult(commitment_view(existing, task), None)
+            return CommitmentResult(
+                commitment_view(existing, task, can_edit_project=True, today=today), None
+            )
         recommitted = existing.recommit(context.user_id, now)
         self._repository.save_commitment(recommitted)
         audit(
@@ -122,7 +126,9 @@ class CommitTask:
             new_value=commitment_snapshot(recommitted),
             version=recommitted.version,
         )
-        return CommitmentResult(commitment_view(recommitted, task), None)
+        return CommitmentResult(
+            commitment_view(recommitted, task, can_edit_project=True, today=today), None
+        )
 
     def _reject(
         self,

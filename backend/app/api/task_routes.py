@@ -90,6 +90,20 @@ def _task_json(view: TaskView) -> dict[str, Any]:
         "permissions": {
             "can_edit": view.permissions.can_edit,
             "actions": list(view.permissions.actions),
+            "can_commit_weeks": [week.isoformat() for week in view.permissions.can_commit_weeks],
+        },
+        "commitments": [_task_commitment_json(item) for item in view.commitments],
+    }
+
+
+def _task_commitment_json(view: CommitmentView) -> dict[str, Any]:
+    return {
+        "week_start": view.commitment.week_start.isoformat(),
+        "fulfilled": view.fulfilled,
+        "miss_cause": view.commitment.miss_cause,
+        "permissions": {
+            "can_withdraw": view.can_withdraw,
+            "can_record_cause": view.can_record_cause,
         },
     }
 
@@ -116,6 +130,10 @@ def _commitment_json(view: CommitmentView) -> dict[str, Any]:
         "version": commitment.version,
         "active": commitment.active,
         "fulfilled": view.fulfilled,
+        "task_title": view.task_title,
+        "task_phase": view.task_phase,
+        "task_status": view.task_status.value,
+        "can_record_cause": view.can_record_cause,
     }
 
 

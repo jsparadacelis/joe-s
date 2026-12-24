@@ -268,15 +268,19 @@ class TestWithdrawCommitment:
         assert isinstance(result.error, CommitmentNotActive)
         assert rejected(audit_log)
 
-    def test_a_previous_phase_task_is_read_only(self, repo, roles, audit_log):
+    def test_a_previous_phase_task_commitment_can_still_be_withdrawn(self, repo, roles, audit_log):
         repo.get_task.return_value = a_task(phase=3)
+        repo.list_commitments.return_value = [a_commitment()]
+        repo.get_commitment.return_value = a_commitment()
 
         result = WithdrawCommitment(repo, roles, audit_log, fixed_clock()).execute(
             a_context(), CODE, "task-1", "2026-12-14"
         )
 
-        assert isinstance(result.error, TaskReadOnly)
-        assert rejected(audit_log)
+        assert result.error is None
+        assert result.commitment.commitment.active is False
+        repo.save_commitment.assert_called_once()
+        assert events(audit_log)[0].action == "withdraw"
 
     def test_a_non_monday_is_422_and_not_a_crash(self, repo, roles, audit_log):
         result = WithdrawCommitment(repo, roles, audit_log, fixed_clock()).execute(

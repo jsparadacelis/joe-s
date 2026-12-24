@@ -13,6 +13,7 @@ from typing import Any
 from backend.app.access.application.actors import decide
 from backend.app.access.domain.actions import Action as Permission
 from backend.app.access.domain.ports import ProjectRoleReader
+from backend.app.audit.application.action_label import safe_action
 from backend.app.audit.application.record import audit
 from backend.app.audit.domain.event import Outcome
 from backend.app.audit.domain.ports import AuditLog
@@ -70,11 +71,10 @@ class TransitionChangeRequest:
         change = self._repository.get(project.id, change_request_id, lock=True)
         if change is None:
             raise ChangeRequestNotFound(change_request_id)
-        transition = _transition(action)
+        label = safe_action(action, _ACTIONS)
+        transition = _transition(label)
         if transition is None or transition not in allowed_transitions(change.status):
-            return self._reject(
-                context, change, str(action), InvalidTransition(change.status, str(action))
-            )
+            return self._reject(context, change, label, InvalidTransition(change.status, label))
         roles = self._roles.roles_of(project.id, context.user_id)
         permission = Permission(required_permission(transition).value)
         decision = decide(context, permission, project.id, project.current_phase, roles)
@@ -139,9 +139,10 @@ def _new_state(change: ChangeRequest, transition: Transition) -> dict[str, Any]:
     return state
 
 
-def _transition(action: Any) -> Transition | None:
-    if not isinstance(action, str):
-        return None
+_ACTIONS = tuple(transition.value for transition in Transition)
+
+
+def _transition(action: str) -> Transition | None:
     try:
         return Transition(action)
     except ValueError:

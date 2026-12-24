@@ -500,9 +500,10 @@ class TestTransition:
         repo.save.assert_not_called()
         repo.add.assert_not_called()
         (event,) = rejected(audit_log)
+        expected = action if action in ("accept", "dismiss", "close", "occur") else "unknown"
         assert (event.entity_id, event.action, event.version, event.new_value) == (
             "risk-1",
-            str(action),
+            expected,
             1,
             {"error": "invalid_transition"},
         )

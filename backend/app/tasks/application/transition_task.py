@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Any
 
 from backend.app.access.domain.ports import ProjectRoleReader
+from backend.app.audit.application.action_label import safe_action
 from backend.app.audit.application.record import audit
 from backend.app.audit.domain.ports import AuditLog
 from backend.app.shared.clock import studio_today
@@ -63,18 +64,19 @@ class TransitionTask:
         if task is None:
             raise TaskNotFound(task_id)
         today = studio_today(current_moment(self._clock))
-        transition = _transition(action)
+        label = safe_action(action, _ACTIONS)
+        roles = self._roles.roles_of(project.id, context.user_id)
+        decision = edition(context, project, roles)
+        if not decision.allowed:
+            return self._reject(context, task, label, Forbidden(list(decision.who)))
+        transition = _transition(label)
         if transition is None or transition not in allowed_transitions(task, today):
             return self._reject(
                 context,
                 task,
-                str(action),
-                InvalidTransition(task.status, str(action)),
+                label,
+                InvalidTransition(task.status, label),
             )
-        roles = self._roles.roles_of(project.id, context.user_id)
-        decision = edition(context, project, roles)
-        if not decision.allowed:
-            return self._reject(context, task, transition.value, Forbidden(list(decision.who)))
         if task.phase != project.current_phase:
             return self._reject(
                 context,
@@ -150,9 +152,10 @@ def _apply(task: Task, transition: TaskTransition, reason: Any, today: Any) -> T
     return task.discard(reason)
 
 
-def _transition(action: Any) -> TaskTransition | None:
-    if not isinstance(action, str):
-        return None
+_ACTIONS = tuple(transition.value for transition in TaskTransition)
+
+
+def _transition(action: str) -> TaskTransition | None:
     try:
         return TaskTransition(action)
     except ValueError:

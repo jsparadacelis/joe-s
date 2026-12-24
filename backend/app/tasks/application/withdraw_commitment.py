@@ -26,7 +26,6 @@ from backend.app.tasks.domain.errors import (
     ProjectNotFound,
     TaskError,
     TaskNotFound,
-    TaskReadOnly,
 )
 from backend.app.tasks.domain.ports import TaskRepository
 from backend.app.tasks.domain.task import Task
@@ -62,13 +61,6 @@ class WithdrawCommitment:
             week = parse_week_start("week_start", week_start)
         except TaskError as error:
             return self._reject(context, task, error, existing=None)
-        if task.phase != project.current_phase:
-            return self._reject(
-                context,
-                task,
-                TaskReadOnly(task.phase, project.current_phase),
-                existing=None,
-            )
         existing = self._repository.get_commitment(project.id, task.id, week, lock=True)
         if existing is None:
             raise CommitmentNotFound(task.id, week.isoformat())
@@ -89,7 +81,9 @@ class WithdrawCommitment:
             new_value=commitment_snapshot(withdrawn),
             version=withdrawn.version,
         )
-        return CommitmentResult(commitment_view(withdrawn, task), None)
+        return CommitmentResult(
+            commitment_view(withdrawn, task, can_edit_project=True, today=today), None
+        )
 
     def _reject(
         self,

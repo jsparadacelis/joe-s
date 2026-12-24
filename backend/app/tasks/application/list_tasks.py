@@ -7,7 +7,7 @@ phases are shown read-only; future phases have no tasks. `over_limit` is only a 
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from backend.app.access.domain.ports import ProjectRoleReader
@@ -70,12 +70,34 @@ class ListTasks:
             else [task for task in tasks if task.phase == target_phase]
         )
 
+        commitments = self._repository.list_commitments(project.id)
+        active = [commitment for commitment in commitments if commitment.active]
+        commitment_weeks = (current_week, current_week + timedelta(days=7))
+        per_task: dict[str, list[CommitmentView]] = {}
+        for commitment in active:
+            if commitment.week_start not in commitment_weeks:
+                continue
+            task = tasks_by_id.get(commitment.task_id)
+            if task is None:
+                continue
+            per_task.setdefault(task.id, []).append(
+                commitment_view(
+                    commitment,
+                    task,
+                    can_edit_project=editor,
+                    today=today,
+                )
+            )
+        for items in per_task.values():
+            items.sort(key=lambda item: (item.commitment.week_start, item.commitment.id))
+
         def view(task: Task) -> TaskView:
             return task_view(
                 task,
                 can_edit_project=editor,
                 current_phase=project.current_phase,
                 today=today,
+                commitments=tuple(per_task.get(task.id, ())),
             )
 
         todo = [view(task) for task in visible if task.status is TaskStatus.TODO]
@@ -88,8 +110,6 @@ class ListTasks:
             and current_week <= task.completed_on <= current_end
         ]
 
-        commitments = self._repository.list_commitments(project.id)
-        active = [commitment for commitment in commitments if commitment.active]
         visible_ids = {task.id for task in visible}
         week_commitments = [
             commitment
@@ -111,7 +131,14 @@ class ListTasks:
             task = tasks_by_id.get(commitment.task_id)
             if task is None or commitment.fulfilled_by(task):
                 continue
-            pending.append(commitment_view(commitment, task))
+            pending.append(
+                commitment_view(
+                    commitment,
+                    task,
+                    can_edit_project=editor,
+                    today=today,
+                )
+            )
         pending.sort(
             key=lambda item: (
                 item.commitment.week_start,
@@ -131,7 +158,9 @@ class ListTasks:
             current_phase=project.current_phase,
             week_start=current_week,
             wip_limit=project.wip_limit,
-            over_limit=current_in_progress > project.wip_limit,
+            over_limit=(
+                target_phase == project.current_phase and current_in_progress > project.wip_limit
+            ),
             todo=todo,
             in_progress=in_progress,
             done_this_week=done_this_week,

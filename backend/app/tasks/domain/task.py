@@ -9,7 +9,7 @@ changes the phase of its project.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
 from enum import Enum
@@ -94,6 +94,7 @@ class TaskPermissions:
 
     can_edit: bool
     actions: tuple[str, ...]
+    can_commit_weeks: tuple[date, ...] = ()
 
 
 def allowed_transitions(task: Task, today: date | None = None) -> frozenset[TaskTransition]:
@@ -117,14 +118,25 @@ def permissions_for(
     can_edit_project: bool,
     current_phase: int,
     today: date,
+    committed_weeks: Collection[date] = (),
 ) -> TaskPermissions:
     """Only the team that edits the project and only on tasks of its current phase."""
+    from backend.app.tasks.domain.commitment import committable_weeks
+
+    weeks = committable_weeks(
+        task,
+        can_edit_project=can_edit_project,
+        current_phase=current_phase,
+        today=today,
+        committed_weeks=committed_weeks,
+    )
     if not can_edit_project or task.phase != current_phase:
-        return TaskPermissions(can_edit=False, actions=())
+        return TaskPermissions(can_edit=False, actions=(), can_commit_weeks=weeks)
     allowed = allowed_transitions(task, today)
     return TaskPermissions(
         can_edit=task.status in (TaskStatus.TODO, TaskStatus.IN_PROGRESS),
         actions=tuple(transition.value for transition in TaskTransition if transition in allowed),
+        can_commit_weeks=weeks,
     )
 
 

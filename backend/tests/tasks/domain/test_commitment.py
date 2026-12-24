@@ -15,6 +15,7 @@ from backend.app.tasks.domain.commitment import (
     allowed_commitment_week,
     can_record_cause,
     can_withdraw,
+    committable_weeks,
     parse_week_start,
     week_end,
     week_start_of,
@@ -244,3 +245,53 @@ class TestCommitment:
                 today=friday.date(),
                 task=a_task(status=TaskStatus.DONE, completed_on=date(2026, 12, 16)),
             )
+
+
+class TestCommittableWeeks:
+    def test_the_editor_sees_the_current_and_next_week_for_a_committable_task(self):
+        today = date(2026, 12, 16)
+
+        assert committable_weeks(a_task(), can_edit_project=True, current_phase=4, today=today) == (
+            WEEK,
+            date(2026, 12, 21),
+        )
+
+    def test_weeks_already_committed_are_excluded(self):
+        assert committable_weeks(
+            a_task(),
+            can_edit_project=True,
+            current_phase=4,
+            today=date(2026, 12, 16),
+            committed_weeks={WEEK},
+        ) == (date(2026, 12, 21),)
+
+    @pytest.mark.parametrize("status", [TaskStatus.DONE, TaskStatus.DISCARDED])
+    def test_done_and_discarded_tasks_have_no_committable_weeks(self, status):
+        assert (
+            committable_weeks(
+                a_task(status=status),
+                can_edit_project=True,
+                current_phase=4,
+                today=date(2026, 12, 16),
+            )
+            == ()
+        )
+
+    def test_an_editor_only_commits_tasks_of_the_current_phase(self):
+        assert (
+            committable_weeks(
+                a_task(phase=3),
+                can_edit_project=True,
+                current_phase=4,
+                today=date(2026, 12, 16),
+            )
+            == ()
+        )
+
+    def test_without_edition_permission_there_are_no_committable_weeks(self):
+        assert (
+            committable_weeks(
+                a_task(), can_edit_project=False, current_phase=4, today=date(2026, 12, 16)
+            )
+            == ()
+        )

@@ -10,6 +10,7 @@ finished in that week or before it (even if a reason was already recorded).
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -22,7 +23,7 @@ from backend.app.tasks.domain.errors import (
     MissCauseTooEarly,
     WithdrawalClosed,
 )
-from backend.app.tasks.domain.task import Task
+from backend.app.tasks.domain.task import Task, TaskStatus
 
 __all__ = [
     "CAUSE_LIMIT",
@@ -30,6 +31,7 @@ __all__ = [
     "allowed_commitment_week",
     "can_record_cause",
     "can_withdraw",
+    "committable_weeks",
     "parse_week_start",
     "week_end",
     "week_start_of",
@@ -71,6 +73,24 @@ def allowed_commitment_week(today: date, week_start: date) -> bool:
     """Only the current week or the next one can be committed."""
     current = week_start_of(today)
     return week_start in (current, current + timedelta(days=7))
+
+
+def committable_weeks(
+    task: Task,
+    *,
+    can_edit_project: bool,
+    current_phase: int,
+    today: date,
+    committed_weeks: Collection[date] = (),
+) -> tuple[date, ...]:
+    """Current and next week still open to commit on this task, by the same rules as CommitTask."""
+    if not can_edit_project or task.phase != current_phase:
+        return ()
+    if task.status not in (TaskStatus.TODO, TaskStatus.IN_PROGRESS):
+        return ()
+    current = week_start_of(today)
+    already = set(committed_weeks)
+    return tuple(week for week in (current, current + timedelta(days=7)) if week not in already)
 
 
 def can_withdraw(week_start: date, today: date) -> bool:

@@ -40,6 +40,7 @@ from backend.tests.tasks.application.support import (
     ASSIGNEE,
     CODE,
     EDITOR,
+    NOW,
     PROJECT,
     REASON,
     TITLE,
@@ -157,6 +158,109 @@ class TestListTasks:
             ("c3", WEEK),
             ("c5", WEEK),
         ]
+
+    def test_each_task_carries_its_active_current_and_next_week_commitments(self, repo, roles):
+        repo.list_tasks.return_value = [a_task(id="task-1")]
+        repo.list_commitments.return_value = [
+            a_commitment(id="c-current", task_id="task-1"),
+            a_commitment(id="c-next", task_id="task-1", week_start=date(2026, 12, 21)),
+            a_commitment(id="c-old", task_id="task-1", week_start=date(2026, 12, 7)),
+            a_commitment(id="c-withdrawn", task_id="task-1", withdrawn_at=NOW),
+        ]
+
+        view = ListTasks(repo, roles, fixed_clock()).read(a_context(), CODE).todo[0]
+
+        assert [
+            (
+                item.commitment.id,
+                item.commitment.week_start,
+                item.fulfilled,
+                item.can_withdraw,
+                item.can_record_cause,
+            )
+            for item in view.commitments
+        ] == [
+            ("c-current", WEEK, False, True, False),
+            ("c-next", date(2026, 12, 21), False, True, False),
+        ]
+
+    def test_commitment_permissions_follow_the_clock_and_the_editor_role(self, repo, roles):
+        repo.list_tasks.return_value = [
+            a_task(TaskStatus.TODO, id="task-1"),
+            a_task(TaskStatus.DONE, id="task-2", completed_on=date(2026, 12, 15)),
+        ]
+        repo.list_commitments.return_value = [
+            a_commitment(id="c-current", task_id="task-1"),
+            a_commitment(id="c-done", task_id="task-2"),
+        ]
+        friday = datetime(2026, 12, 18, 10, 0, tzinfo=timezone.utc)
+
+        board = ListTasks(repo, roles, fixed_clock(friday)).read(a_context(), CODE)
+        todo, done = board.todo[0], board.done_this_week[0]
+
+        assert todo.permissions.can_commit_weeks == (date(2026, 12, 21),)
+        assert todo.commitments[0].can_withdraw is False
+        assert todo.commitments[0].can_record_cause is True
+        assert done.permissions.can_commit_weeks == ()
+        assert done.commitments[0].fulfilled is True
+        assert done.commitments[0].can_record_cause is False
+
+        roles.roles_of.return_value = frozenset()
+        reader = ListTasks(repo, roles, fixed_clock(friday)).read(a_context(), CODE)
+        assert reader.todo[0].permissions.can_commit_weeks == ()
+        assert reader.todo[0].commitments[0].can_withdraw is False
+        assert reader.todo[0].commitments[0].can_record_cause is False
+
+    def test_a_withdrawn_week_can_be_committed_again_and_previous_phase_tasks_cannot(
+        self, repo, roles
+    ):
+        repo.list_tasks.return_value = [
+            a_task(TaskStatus.TODO, id="task-1"),
+            a_task(TaskStatus.TODO, id="task-2", phase=3),
+        ]
+        repo.list_commitments.return_value = [
+            a_commitment(id="c-current", task_id="task-1", withdrawn_at=NOW)
+        ]
+
+        board = ListTasks(repo, roles, fixed_clock()).read(a_context(), CODE)
+        previous = ListTasks(repo, roles, fixed_clock()).read(a_context(), CODE, phase=3)
+
+        assert board.todo[0].permissions.can_commit_weeks == (
+            WEEK,
+            date(2026, 12, 21),
+        )
+        assert board.todo[0].commitments == ()
+        assert previous.todo[0].permissions.can_commit_weeks == ()
+
+    def test_pending_causes_identify_the_task_and_whether_the_person_can_record(self, repo, roles):
+        repo.list_tasks.return_value = [
+            a_task(TaskStatus.TODO, id="task-1", phase=3, title="Tarea antigua (sample)")
+        ]
+        repo.list_commitments.return_value = [a_commitment(id="c1", task_id="task-1")]
+        friday = datetime(2026, 12, 18, 10, 0, tzinfo=timezone.utc)
+
+        editor = ListTasks(repo, roles, fixed_clock(friday)).read(a_context(), CODE)
+        roles.roles_of.return_value = frozenset()
+        reader = ListTasks(repo, roles, fixed_clock(friday)).read(a_context(), CODE)
+
+        assert (editor.pending_causes[0].task_title, editor.pending_causes[0].task_phase) == (
+            "Tarea antigua (sample)",
+            3,
+        )
+        assert editor.pending_causes[0].task_status is TaskStatus.TODO
+        assert editor.pending_causes[0].can_record_cause is True
+        assert reader.pending_causes[0].can_record_cause is False
+
+    def test_over_limit_is_false_when_another_phase_is_requested(self, repo, roles):
+        repo.list_tasks.return_value = [
+            a_task(TaskStatus.IN_PROGRESS, id=f"t{i}") for i in range(3)
+        ] + [a_task(TaskStatus.TODO, id="old", phase=3)]
+
+        current = ListTasks(repo, roles, fixed_clock()).read(a_context(), CODE)
+        previous = ListTasks(repo, roles, fixed_clock()).read(a_context(), CODE, phase=3)
+
+        assert current.over_limit is True
+        assert previous.over_limit is False
 
     def test_pending_causes_are_empty_before_friday(self, repo, roles):
         repo.list_tasks.return_value = [a_task(TaskStatus.TODO)]
@@ -474,6 +578,21 @@ class TestTransitionTask:
         repo.save_task.assert_not_called()
         assert rejected(audit_log)[0].action == "start"
 
+    def test_permission_is_checked_before_the_transition_is_validated(self, repo, roles, audit_log):
+        repo.get_task.return_value = a_task()
+        roles.roles_of.return_value = frozenset()
+
+        invalid = TransitionTask(repo, roles, audit_log, fixed_clock()).execute(
+            a_context(), CODE, "task-1", "finish"
+        )
+        unknown = TransitionTask(repo, roles, audit_log, fixed_clock()).execute(
+            a_context(), CODE, "task-1", "fly"
+        )
+
+        assert isinstance(invalid.error, Forbidden)
+        assert isinstance(unknown.error, Forbidden)
+        assert [event.action for event in rejected(audit_log)] == ["finish", "unknown"]
+
     def test_an_unknown_task_is_raised(self, repo, roles, audit_log):
         repo.get_task.return_value = None
 
@@ -482,12 +601,14 @@ class TestTransitionTask:
                 a_context(), CODE, "missing", "start"
             )
 
-    def test_an_invalid_action_is_audited_with_the_received_action(self, repo, roles, audit_log):
+    @pytest.mark.parametrize("action", [None, "", " ", "a\x00b", "\ud800", "x" * 100_000])
+    def test_an_invalid_action_is_audited_with_a_safe_label(self, repo, roles, audit_log, action):
         repo.get_task.return_value = a_task()
 
         result = TransitionTask(repo, roles, audit_log, fixed_clock()).execute(
-            a_context(), CODE, "task-1", None
+            a_context(), CODE, "task-1", action
         )
 
         assert isinstance(result.error, InvalidTransition)
-        assert rejected(audit_log)[0].action == "None"
+        assert result.error.transition == "unknown"
+        assert rejected(audit_log)[0].action == "unknown"

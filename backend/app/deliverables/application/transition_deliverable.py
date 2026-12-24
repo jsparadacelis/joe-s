@@ -15,6 +15,7 @@ from typing import Any
 from backend.app.access.application.actors import decide
 from backend.app.access.domain.actions import Action as Permission
 from backend.app.access.domain.ports import ProjectRoleReader
+from backend.app.audit.application.action_label import safe_action
 from backend.app.audit.application.record import audit
 from backend.app.audit.domain.event import Outcome
 from backend.app.audit.domain.ports import AuditLog
@@ -75,13 +76,14 @@ class TransitionDeliverable:
         if deliverable is None:
             raise DeliverableNotFound(deliverable_id)
         roles = self._roles.roles_of(project.id, context.user_id)
-        transition = _transition(action)
+        label = safe_action(action, _ACTIONS)
+        transition = _transition(label)
         if transition is None or transition not in allowed_transitions(deliverable.status):
             return self._reject(
                 context,
                 deliverable,
-                str(action),
-                InvalidTransition(deliverable.status, str(action)),
+                label,
+                InvalidTransition(deliverable.status, label),
             )
         permission = Permission(required_permission(transition).value)
         decision = decide(context, permission, project.id, project.current_phase, roles)
@@ -136,9 +138,10 @@ class TransitionDeliverable:
         return TransitionDeliverableResult(None, error)
 
 
-def _transition(action: Any) -> Transition | None:
-    if not isinstance(action, str):
-        return None
+_ACTIONS = tuple(transition.value for transition in Transition)
+
+
+def _transition(action: str) -> Transition | None:
     try:
         return Transition(action)
     except ValueError:

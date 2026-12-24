@@ -6,6 +6,8 @@ The composition root wires `PostgresChangeRequests`, `PostgresDeliverableDirecto
 project roles and `PostgresAuditLog` in one RLS-scoped transaction per request.
 """
 
+import json
+
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
@@ -153,3 +155,24 @@ class TestStudies:
         assert create(outsider).status_code == 404
         assert outsider.patch(f"{URL}/{change_id}", json={"cause": "x"}).status_code == 404
         assert rows(url, "SELECT count(*), max(cause) FROM change_requests") == [(1, FORM["cause"])]
+
+
+@pytest.mark.parametrize("action", ["", " ", "a\x00b", "\ud800", None, 123, "x" * 100_000])
+def test_malformed_transition_actions_are_rejected_safely_and_audited(url, client_for, action):
+    editor = client_for(url, role="project_director")
+    change_id = create(editor).json()["id"]
+
+    response = editor.post(
+        f"{URL}/{change_id}/transitions",
+        content=json.dumps({"action": action}),
+        headers={"content-type": "application/json"},
+    )
+
+    assert 400 <= response.status_code < 500
+    assert len(response.content) < 2000
+    assert response.json()["detail"]["code"] == "invalid_transition"
+    assert response.json()["detail"]["transition"] == "unknown"
+    assert audit_trail(url) == [
+        ("change_request", "create", "ok", 1),
+        ("change_request", "unknown", "rejected", 1),
+    ]

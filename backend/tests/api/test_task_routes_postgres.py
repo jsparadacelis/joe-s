@@ -5,6 +5,7 @@ Permissions by role, validation errors and exact JSON over the in-memory reposit
 `test_task_routes_fakes.py`.
 """
 
+import json
 from datetime import timedelta
 
 import psycopg
@@ -337,6 +338,7 @@ def test_permissions_and_roles_over_real_postgres(url, client_for, owner):
     assert board.json()["columns"]["todo"][0]["permissions"] == {
         "can_edit": False,
         "actions": [],
+        "can_commit_weeks": [],
     }
 
     refused_create = create(reader)
@@ -427,3 +429,48 @@ def test_the_assignee_must_be_a_member_of_the_same_study(url, client_for, foreig
     }
     assert rows(url, "SELECT count(*) FROM project_tasks") == [(0,)]
     assert audit_trail(url, "task") == [("create", "rejected", None, "task")]
+
+
+def test_a_next_week_commitment_on_a_previous_phase_task_can_be_withdrawn(url, client_for):
+    editor = client_for(url)
+    task_id = insert_task(url, phase=3)
+    insert_commitment(url, task_id, NEXT_WEEK)
+
+    listed = editor.get(f"{TASKS}?phase=3").json()["columns"]["todo"][0]
+    assert listed["permissions"]["can_commit_weeks"] == []
+    assert listed["commitments"] == [
+        {
+            "week_start": NEXT_WEEK.isoformat(),
+            "fulfilled": False,
+            "miss_cause": None,
+            "permissions": {"can_withdraw": True, "can_record_cause": False},
+        }
+    ]
+
+    withdrawn = editor.delete(f"{TASKS}/{task_id}/commitments/{NEXT_WEEK.isoformat()}")
+
+    assert withdrawn.status_code == 200
+    assert withdrawn.json()["active"] is False
+    after = editor.get(f"{TASKS}?phase=3").json()["columns"]["todo"][0]
+    assert after["commitments"] == []
+
+
+@pytest.mark.parametrize("action", ["", " ", "a\x00b", "\ud800", None, 123, "x" * 100_000])
+def test_malformed_transition_actions_are_rejected_safely_and_audited(url, client_for, action):
+    editor = client_for(url)
+    task_id = create(editor).json()["id"]
+
+    response = editor.post(
+        f"{TASKS}/{task_id}/transitions",
+        content=json.dumps({"action": action}),
+        headers={"content-type": "application/json"},
+    )
+
+    assert 400 <= response.status_code < 500
+    assert len(response.content) < 2000
+    assert response.json()["detail"]["code"] == "invalid_transition"
+    assert response.json()["detail"]["transition"] == "unknown"
+    assert audit_trail(url, "task") == [
+        ("create", "ok", 1, "task"),
+        ("unknown", "rejected", 1, "task"),
+    ]
