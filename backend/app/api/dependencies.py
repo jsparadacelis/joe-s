@@ -169,6 +169,20 @@ from backend.app.to_promote.domain.ports import RoleDirectory
 from backend.app.to_promote.infrastructure.dev_role_directory import DevRoleDirectory
 from backend.app.to_promote.infrastructure.postgres_candidates import PostgresCandidates
 from backend.app.to_promote.infrastructure.postgres_role_directory import PostgresRoleDirectory
+from backend.app.weekly_report.application.gather_packet import GatherPacket
+from backend.app.weekly_report.application.generate_weekly_report import (
+    GenerateWeeklyReport,
+    ReportStore,
+)
+from backend.app.weekly_report.application.read_weekly_reports import ReadWeeklyReports
+from backend.app.weekly_report.domain.ports import DraftWriter
+from backend.app.weekly_report.infrastructure.postgres_weekly_reports import (
+    PostgresAiRuns,
+    PostgresWeeklyReports,
+)
+from backend.app.weekly_report.infrastructure.unconfigured_draft_writer import (
+    UnconfiguredDraftWriter,
+)
 
 
 @lru_cache
@@ -1576,3 +1590,63 @@ def export_project_sheet_builder(
         )
 
     return build
+
+
+GenerateWeeklyReportBuilder = Callable[[RequestContext], GenerateWeeklyReport]
+WeeklyReportsUnitOfWork = Callable[[RequestContext], AbstractContextManager[ReadWeeklyReports]]
+
+
+def draft_writer(settings: Annotated[Settings, Depends(get_settings)]) -> DraftWriter:
+    """Claude when there is a key; otherwise a writer that says it is not configured."""
+    key = settings.anthropic_api_key.get_secret_value().strip()
+    if not key:
+        return UnconfiguredDraftWriter(settings.weekly_report_model)
+    # Imported on first use: the SDK takes over a second to load, and only this needs it.
+    from backend.app.weekly_report.infrastructure.claude_draft_writer import ClaudeDraftWriter
+
+    return ClaudeDraftWriter(key, settings.weekly_report_model)
+
+
+def generate_weekly_report_builder(
+    settings: Annotated[Settings, Depends(get_settings)],
+    writer: Annotated[DraftWriter, Depends(draft_writer)],
+) -> GenerateWeeklyReportBuilder:
+    """Composition root for the weekly report (RGB-42): the data are read in a read-only
+    snapshot, so generating cannot write to a project, and each record is a short transaction
+    of its own, with none open while the model answers."""
+
+    def build(context: RequestContext) -> GenerateWeeklyReport:
+        @contextmanager
+        def open_gather() -> Iterator[GatherPacket]:
+            with study_snapshot_transaction(settings.database_url, context) as conn:
+                yield GatherPacket(
+                    PortfolioQueries(PostgresProjects(conn)),
+                    GetProjectTiming(PostgresProjectTiming(conn)),
+                    PostgresCandidates(conn),
+                    PostgresRisks(conn),
+                    PostgresTasks(conn),
+                )
+
+        @contextmanager
+        def open_store() -> Iterator[ReportStore]:
+            with study_transaction(settings.database_url, context) as conn:
+                yield ReportStore(
+                    PostgresWeeklyReports(conn), PostgresAiRuns(conn), PostgresAuditLog(conn)
+                )
+
+        return GenerateWeeklyReport(open_gather, open_store, writer)
+
+    return build
+
+
+def weekly_reports_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> WeeklyReportsUnitOfWork:
+    """Composition root for reading the weekly reports: one RLS-scoped transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[ReadWeeklyReports]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield ReadWeeklyReports(PostgresWeeklyReports(conn))
+
+    return open_unit

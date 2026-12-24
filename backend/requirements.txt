@@ -13,3 +13,5 @@ opentelemetry-api<1.46
 tzdata==2026.6
 # PDF of the project sheet (RGB-44): pure Python, LGPL-3.0, pulls Pillow, defusedxml and fonttools.
 fpdf2==2.8.9
+# Weekly report drafted by Claude (RGB-42), used only by one adapter.
+anthropic==2.25.0

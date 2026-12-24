@@ -81,6 +81,9 @@ EXPORTED_ENTITIES: tuple[ExportedEntity, ...] = (
     _entity("municipal_procedures", "created_at", "id"),
     _entity("municipal_requirements", "procedure_id", "position", "id"),
     _entity("municipal_requirement_tasks", "requirement_id", "position", "id"),
+    # RGB-42: what each run sent to Claude and what came back (codes and figures, no names).
+    _entity("ai_runs", "started_at", "id", people=("started_by",)),
+    _entity("weekly_reports", "week_start", "id"),
     _entity("audit_events", "id", people=("user_id",)),
 )
 

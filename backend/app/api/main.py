@@ -39,6 +39,7 @@ from backend.app.api.task_routes import router as task_routes
 from backend.app.api.technical_data_routes import router as technical_data_routes
 from backend.app.api.timing_routes import router as timing_routes
 from backend.app.api.to_promote_routes import router as to_promote_routes
+from backend.app.api.weekly_report_routes import router as weekly_report_routes
 from backend.app.shared.config import (
     STAGING_ENV,
     Settings,
@@ -136,6 +137,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(alerts_routes)
     app.include_router(to_promote_routes)
     app.include_router(notice_routes)
+    app.include_router(weekly_report_routes)
 
     @app.get("/api/health")
     def health() -> dict[str, str]:

@@ -5,3 +5,5 @@ pytest-split==0.11.0
 pytest-xdist==3.9.0
 ruff>=0.4.0
 pypdf==7.4.2
+# Simulated transport for the Anthropic SDK, which is built on it (RGB-42).
+httpx2>=2.0

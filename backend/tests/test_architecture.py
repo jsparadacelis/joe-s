@@ -964,3 +964,70 @@ def test_the_task_routes_expose_no_ai_path():
 
     for word in ("aiactor", "suggest", "generate", "claude", "anthropic"):
         assert word not in source, word
+
+
+def test_the_weekly_report_domain_is_pure_and_its_adapters_are_wired_by_the_composition_root():
+    """RGB-42: the packet and the checks of the answer import no driver, framework, SDK or other
+    context; only `api/dependencies` builds the adapters."""
+    domain_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in (APP / "weekly_report" / "domain").rglob("*.py")
+        for name in _imports(p)
+        if name.split(".")[0] in (*EXTERNAL, "anthropic")
+        or (
+            name.startswith("backend.app.")
+            and not name.startswith("backend.app.weekly_report.domain.")
+            and name != "backend.app.shared.text"
+        )
+    ]
+    wiring_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in APP.rglob("*.py")
+        for name in _imports(p)
+        if name.startswith("backend.app.weekly_report.infrastructure")
+        and p.relative_to(APP).as_posix() not in COMPOSITION_ROOTS
+    ]
+
+    assert domain_violations == []
+    assert wiring_violations == []
+
+
+def test_only_the_claude_adapter_imports_the_anthropic_sdk():
+    importers = {
+        p.relative_to(APP).as_posix()
+        for p in APP.rglob("*.py")
+        for name in _imports(p)
+        if name.split(".")[0] == "anthropic"
+    }
+
+    assert importers == {"weekly_report/infrastructure/claude_draft_writer.py"}
+
+
+def test_the_weekly_report_can_only_read_the_other_contexts():
+    """RGB-42: no AI action changes the state of a project. From the other business contexts the
+    report imports read use cases, pure rules and types, and this list is all of them."""
+    allowed = {
+        "backend.app.lifecycle.domain.phases",
+        "backend.app.portfolio.application.queries",
+        "backend.app.risks.domain.risk",
+        "backend.app.tasks.domain.commitment",
+        "backend.app.tasks.domain.errors",
+        "backend.app.tasks.domain.ports",
+        "backend.app.tasks.domain.task",
+        "backend.app.timing.application.get_project_timing",
+        "backend.app.timing.domain.errors",
+        "backend.app.timing.domain.time_tracking",
+        "backend.app.to_promote.application.missing",
+        "backend.app.to_promote.domain.candidate",
+        "backend.app.to_promote.domain.ports",
+        "backend.app.to_promote.domain.readiness",
+    }
+    support = ("weekly_report", "access", "audit", "shared", "study", "api")
+    reached = {
+        name
+        for p in (APP / "weekly_report").rglob("*.py")
+        for name in _imports(p)
+        if name.startswith("backend.app.") and name.split(".")[2] not in support
+    }
+
+    assert reached <= allowed

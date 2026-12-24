@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from typing import Annotated, Literal
 
-from pydantic import field_validator, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # Explicit environment marker for staging-only operations and for the dev-mode guard.
@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     production_db_markers: Annotated[list[str], NoDecode] = []
     # Second factor for the roles that need it (RGB-58). `false` lets them in with Google alone.
     mfa_required: bool = True
+    # Weekly report (RGB-42). Without a key everything else works and generating says so.
+    anthropic_api_key: SecretStr = SecretStr("")
+    weekly_report_model: str = "claude-opus-5-6"
 
     @model_validator(mode="after")
     def _supabase_mode_needs_a_project_url(self):

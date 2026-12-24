@@ -162,6 +162,18 @@ class TestOtherActions:
     def test_an_ai_agent_never_exports(self):
         assert can(AiActor("assistant"), Action.EXPORT_STUDY, StudyResource()).allowed is False
 
+    @pytest.mark.parametrize("role", list(Role))
+    def test_the_weekly_report_is_for_partner_and_director(self, role):
+        person = a_person(role, project_roles=list(ProjectRole))
+        allowed = role in (Role.PARTNER, Role.DIRECTOR)
+
+        assert can(person, Action.MANAGE_WEEKLY_REPORT, StudyResource()).allowed is allowed
+
+    def test_an_ai_agent_never_launches_the_weekly_report_by_itself(self):
+        action = Action.MANAGE_WEEKLY_REPORT
+
+        assert can(AiActor("weekly_report_writer"), action, StudyResource()).allowed is False
+
     def test_creating_an_opportunity_also_allows_the_project_director(self):
         action = Action.CREATE_OPPORTUNITY
 

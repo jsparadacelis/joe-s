@@ -13,6 +13,12 @@ from backend.tests.support.database import schema_url_with_search_path, truncate
 MIGRATIONS_LOCK_ID = 0x52474236
 
 
+@pytest.fixture(autouse=True)
+def _no_ai_credentials(monkeypatch):
+    """No test may reach the Claude API, even on a machine that has a key (RGB-42)."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+
+
 def _require_database_url() -> str:
     url = os.environ.get("DATABASE_URL")
     if not url:
