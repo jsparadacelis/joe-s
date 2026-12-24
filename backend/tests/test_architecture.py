@@ -278,6 +278,7 @@ POLICY_CLIENTS = (
     "changes",
     "risks",
     "municipal",
+    "tasks",
 )
 
 
@@ -886,3 +887,80 @@ def test_the_export_adapters_are_wired_by_the_composition_root_only():
     assert wiring == []
     assert pdf_library == []
     assert (APP / "export/domain/ports.py").exists()
+
+
+def test_the_tasks_domain_is_pure_and_its_adapter_is_wired_by_the_composition_root_only():
+    """RGB-40: tasks and weekly commitments import no driver, framework or other context in
+    the domain (only the shared text rules); the Postgres adapter is imported by
+    `api/dependencies` alone."""
+    domain = APP / "tasks" / "domain"
+    for module in ("task.py", "commitment.py", "errors.py", "ports.py"):
+        assert (domain / module).exists(), module
+    domain_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in domain.rglob("*.py")
+        for name in _imports(p)
+        if name.split(".")[0] in EXTERNAL
+        or (
+            name.startswith("backend.app.")
+            and not name.startswith("backend.app.tasks.")
+            and name != "backend.app.shared.text"
+        )
+    ]
+    wiring_violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in APP.rglob("*.py")
+        for name in _imports(p)
+        if name.endswith("postgres_tasks")
+        and p.relative_to(APP).as_posix() not in COMPOSITION_ROOTS
+    ]
+
+    assert domain_violations == []
+    assert wiring_violations == []
+
+
+def test_the_tasks_application_does_not_reach_other_bounded_contexts():
+    """RGB-40: the task use cases depend on the central policy, the audit log, the request
+    context and the shared kernel, never on another business context or any infrastructure."""
+    application = APP / "tasks" / "application"
+    shared = (
+        "backend.app.tasks.",
+        "backend.app.access.application.",
+        "backend.app.access.domain.",
+        "backend.app.audit.application.",
+        "backend.app.audit.domain.",
+        "backend.app.shared.",
+    )
+    violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in application.rglob("*.py")
+        for name in _imports(p)
+        if name.startswith("backend.app.")
+        and name != "backend.app.study.domain.context"
+        and not name.startswith(shared)
+        or "infrastructure" in name
+    ]
+
+    assert violations == []
+
+
+def test_ai_packages_never_reach_the_task_board_or_commitments():
+    """RGB-40: no AI action creates, moves, commits or discards a task nor changes the WIP limit."""
+    violations = [
+        f"{p.relative_to(APP)} importa {name}"
+        for pkg in ("ai", "report")
+        for p in APP.rglob("*.py")
+        if pkg in p.relative_to(APP).parts
+        for name in _imports(p)
+        if name.startswith("backend.app.tasks")
+    ]
+
+    assert violations == []
+
+
+def test_the_task_routes_expose_no_ai_path():
+    """RGB-40: the task routes never call or mention an AI actor or provider."""
+    source = (APP / "api" / "task_routes.py").read_text().lower()
+
+    for word in ("aiactor", "suggest", "generate", "claude", "anthropic"):
+        assert word not in source, word

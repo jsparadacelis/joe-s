@@ -56,3 +56,13 @@ def test_unclassified_tables_are_those_with_a_study_id_that_nobody_decided():
 
     assert unclassified_tables(decided) == set()
     assert unclassified_tables([*decided, "future_table"]) == {"future_table"}
+
+
+def test_the_task_board_tables_are_exported_with_their_authors():
+    tasks = next(e for e in EXPORTED_ENTITIES if e.name == "project_tasks")
+    commitments = next(e for e in EXPORTED_ENTITIES if e.name == "task_commitments")
+
+    assert tasks.order_by == ("created_at", "id")
+    assert tasks.person_columns == {"created_by"}
+    assert commitments.order_by == ("created_at", "id")
+    assert commitments.person_columns == {"committed_by", "cause_recorded_by"}

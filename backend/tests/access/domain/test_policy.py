@@ -393,6 +393,43 @@ class TestRecordChangeDecision:
         assert Action.RECORD_CHANGE_DECISION.value == "record_change_decision"
 
 
+class TestEditWipLimit:
+    """RGB-40: the WIP limit of a project is edited with the same authority as pausing it."""
+
+    @pytest.mark.parametrize("role", [Role.PARTNER, Role.DIRECTOR])
+    @pytest.mark.parametrize("phase", range(8))
+    def test_management_edits_it_in_any_phase(self, role, phase):
+        assert can(a_person(role), Action.EDIT_WIP_LIMIT, at_phase(phase)).allowed is True
+
+    @pytest.mark.parametrize("phase", range(8))
+    def test_the_project_director_of_that_project_edits_it(self, phase):
+        person = a_person(Role.PROJECT_DIRECTOR, [ProjectRole.PROJECT_DIRECTOR])
+
+        assert can(person, Action.EDIT_WIP_LIMIT, at_phase(phase)).allowed is True
+
+    def test_a_project_director_of_another_project_does_not(self):
+        assert (
+            can(a_person(Role.PROJECT_DIRECTOR), Action.EDIT_WIP_LIMIT, at_phase(3)).allowed
+            is False
+        )
+
+    @pytest.mark.parametrize(
+        "function", [r for r in ProjectRole if r is not ProjectRole.PROJECT_DIRECTOR]
+    )
+    def test_no_other_project_function_edits_it(self, function):
+        person = a_person(project_roles=[function])
+
+        assert can(person, Action.EDIT_WIP_LIMIT, at_phase(3)).allowed is False
+
+    def test_the_ai_actor_cannot(self):
+        assert (
+            can(AiActor(name="weekly-report"), Action.EDIT_WIP_LIMIT, at_phase(3)).allowed is False
+        )
+
+    def test_the_action_value(self):
+        assert Action.EDIT_WIP_LIMIT.value == "edit_wip_limit"
+
+
 class TestAiActor:
     @pytest.mark.parametrize("action", [a for a in Action if a is not Action.READ])
     def test_an_ai_actor_has_no_permission_to_change_anything(self, action):

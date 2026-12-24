@@ -129,6 +129,15 @@ from backend.app.study.infrastructure.postgres_members import (
     PostgresMembers,
 )
 from backend.app.study.infrastructure.supabase_jwt_verifier import SupabaseJwtVerifier
+from backend.app.tasks.application.commit_task import CommitTask
+from backend.app.tasks.application.create_task import CreateTask
+from backend.app.tasks.application.edit_task import EditTask
+from backend.app.tasks.application.edit_wip_limit import EditWipLimit
+from backend.app.tasks.application.list_tasks import ListTasks
+from backend.app.tasks.application.record_miss_cause import RecordMissCause
+from backend.app.tasks.application.transition_task import TransitionTask
+from backend.app.tasks.application.withdraw_commitment import WithdrawCommitment
+from backend.app.tasks.infrastructure.postgres_tasks import PostgresTasks
 from backend.app.technical_data.application.edit_datum import EditDatum
 from backend.app.technical_data.application.get_alerts import GetAlerts
 from backend.app.technical_data.application.get_capacity import GetCapacity
@@ -1427,6 +1436,99 @@ def grant_license_unit_of_work(
 ) -> GrantLicenseUnitOfWork:
     """Composition root for the granted license (closes the authority wait)."""
     return _municipal_writer(settings, GrantLicense)
+
+
+ListTasksUnitOfWork = Callable[[RequestContext], AbstractContextManager[ListTasks]]
+
+
+def list_tasks_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ListTasksUnitOfWork:
+    """Composition root for reading a phase board: one RLS-scoped transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[ListTasks]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield ListTasks(PostgresTasks(conn), project_roles(conn, settings, context))
+
+    return open_unit
+
+
+def _task_writer(
+    settings: Settings, build: Callable[..., T]
+) -> Callable[[RequestContext], AbstractContextManager[T]]:
+    """A task, commitment or WIP limit change and its audit in one transaction."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[T]:
+        with study_transaction(settings.database_url, context) as conn:
+            yield build(
+                repository=PostgresTasks(conn),
+                roles=project_roles(conn, settings, context),
+                audit_log=PostgresAuditLog(conn),
+            )
+
+    return open_unit
+
+
+CreateTaskUnitOfWork = Callable[[RequestContext], AbstractContextManager[CreateTask]]
+EditTaskUnitOfWork = Callable[[RequestContext], AbstractContextManager[EditTask]]
+TransitionTaskUnitOfWork = Callable[[RequestContext], AbstractContextManager[TransitionTask]]
+CommitTaskUnitOfWork = Callable[[RequestContext], AbstractContextManager[CommitTask]]
+WithdrawCommitmentUnitOfWork = Callable[
+    [RequestContext], AbstractContextManager[WithdrawCommitment]
+]
+RecordMissCauseUnitOfWork = Callable[[RequestContext], AbstractContextManager[RecordMissCause]]
+EditWipLimitUnitOfWork = Callable[[RequestContext], AbstractContextManager[EditWipLimit]]
+
+
+def create_task_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> CreateTaskUnitOfWork:
+    """Composition root for creating a task in the project's current phase."""
+    return _task_writer(settings, CreateTask)
+
+
+def edit_task_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> EditTaskUnitOfWork:
+    """Composition root for editing a task's title or assignee."""
+    return _task_writer(settings, EditTask)
+
+
+def transition_task_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> TransitionTaskUnitOfWork:
+    """Composition root for a task transition."""
+    return _task_writer(settings, TransitionTask)
+
+
+def commit_task_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> CommitTaskUnitOfWork:
+    """Composition root for committing a task for a week (idempotent PUT)."""
+    return _task_writer(settings, CommitTask)
+
+
+def withdraw_commitment_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> WithdrawCommitmentUnitOfWork:
+    """Composition root for withdrawing a commitment before Friday."""
+    return _task_writer(settings, WithdrawCommitment)
+
+
+def record_miss_cause_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> RecordMissCauseUnitOfWork:
+    """Composition root for recording why a commitment was missed."""
+    return _task_writer(settings, RecordMissCause)
+
+
+def edit_wip_limit_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> EditWipLimitUnitOfWork:
+    """Composition root for changing the project's WIP limit."""
+    return _task_writer(settings, EditWipLimit)
 
 
 ExportStudyBuilder = Callable[[RequestContext], ExportStudy]

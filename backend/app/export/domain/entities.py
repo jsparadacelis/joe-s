@@ -70,6 +70,13 @@ EXPORTED_ENTITIES: tuple[ExportedEntity, ...] = (
     ),
     _entity("change_requests", "created_at", "id", people=("decided_by",)),
     _entity("risks", "created_at", "id"),
+    _entity("project_tasks", "created_at", "id", people=("created_by",)),
+    _entity(
+        "task_commitments",
+        "created_at",
+        "id",
+        people=("committed_by", "cause_recorded_by"),
+    ),
     _entity("decisions", "created_at", "id", people=("decided_by", "recorded_by")),
     _entity("municipal_procedures", "created_at", "id"),
     _entity("municipal_requirements", "procedure_id", "position", "id"),
