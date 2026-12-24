@@ -110,11 +110,18 @@ class InvalidTransition(RiskError):
         self.status = status
         self.transition = transition
         value = _value(status)
-        action = TRANSITION_LABELS.get(transition, transition)
-        super().__init__(
-            f"No se puede {action} un elemento en estado «{STATUS_LABELS.get(value, value)}»: "
-            "esa transición no está permitida."
-        )
+        action = TRANSITION_LABELS.get(transition)
+        if action is None:
+            message = (
+                f"No se puede cambiar un elemento en estado "
+                f"«{STATUS_LABELS.get(value, value)}»: esa transición no está permitida."
+            )
+        else:
+            message = (
+                f"No se puede {action} un elemento en estado "
+                f"«{STATUS_LABELS.get(value, value)}»: esa transición no está permitida."
+            )
+        super().__init__(message)
 
     def details(self) -> dict[str, Any]:
         return {"status": _value(self.status), "transition": self.transition}

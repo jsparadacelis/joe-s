@@ -5,6 +5,8 @@ Listing, permissions by role and validation errors over the in-memory repositori
 `test_deliverable_routes_fakes.py`.
 """
 
+import json
+
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
@@ -172,3 +174,24 @@ class TestStudies:
             == 404
         )
         assert rows(url, "SELECT count(*) FROM deliverables") == [(0,)]
+
+
+@pytest.mark.parametrize("action", ["", " ", "a\x00b", "\ud800", None, 123, "x" * 100_000])
+def test_malformed_transition_actions_are_rejected_safely_and_audited(url, client_for, action):
+    editor = client_for(url, role="project_director")
+    deliverable_id = create(editor).json()["id"]
+
+    response = editor.post(
+        f"{URL}/{deliverable_id}/transitions",
+        content=json.dumps({"action": action}),
+        headers={"content-type": "application/json"},
+    )
+
+    assert 400 <= response.status_code < 500
+    assert len(response.content) < 2000
+    assert response.json()["detail"]["code"] == "invalid_transition"
+    assert response.json()["detail"]["transition"] == "unknown"
+    assert audit_actions(url) == [
+        ("deliverable", "create", "ok"),
+        ("deliverable", "unknown", "rejected"),
+    ]

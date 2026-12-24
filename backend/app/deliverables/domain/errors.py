@@ -76,11 +76,18 @@ class InvalidTransition(DeliverableError):
     def __init__(self, status: DocumentStatus, transition: str) -> None:
         self.status = status
         self.transition = transition
-        action = TRANSITION_LABELS.get(transition, transition)
-        super().__init__(
-            f"No se puede {action} un entregable en estado «{STATUS_LABELS[status]}»: "
-            "esa transición no está permitida."
-        )
+        action = TRANSITION_LABELS.get(transition)
+        if action is None:
+            message = (
+                f"No se puede cambiar un entregable en estado «{STATUS_LABELS[status]}»: "
+                "esa transición no está permitida."
+            )
+        else:
+            message = (
+                f"No se puede {action} un entregable en estado «{STATUS_LABELS[status]}»: "
+                "esa transición no está permitida."
+            )
+        super().__init__(message)
 
     def details(self) -> dict[str, Any]:
         return {"status": self.status.value, "transition": self.transition}

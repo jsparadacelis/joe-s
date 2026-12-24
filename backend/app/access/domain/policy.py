@@ -49,7 +49,10 @@ _EDITING_FUNCTIONS = (
 )
 
 _PHASE_ACTIONS = frozenset({Action.PROMOTE, Action.APPROVE_DELIVERABLE, Action.EDIT_DELIVERABLE})
-_PROJECT_RUNNING = frozenset({Action.PAUSE, Action.RESUME, Action.MANAGE_PROJECT_MEMBERS})
+# RGB-40: the WIP limit is edited with the same authority as pausing the project.
+_PROJECT_RUNNING = frozenset(
+    {Action.PAUSE, Action.RESUME, Action.MANAGE_PROJECT_MEMBERS, Action.EDIT_WIP_LIMIT}
+)
 # RGB-44: taking the study's data out (JSON, CSV, project sheet in PDF) is a management act.
 _MANAGEMENT_ONLY = frozenset(
     {Action.EDIT_SETTINGS, Action.SCORE, Action.MANAGE_STUDY_MEMBERS, Action.EXPORT_STUDY}

@@ -532,8 +532,9 @@ class TestTransition:
         assert isinstance(result.error, InvalidTransition)
         repo.save.assert_not_called()
         (event,) = rejected(audit_log)
+        expected = action if action in ("analyze", "approve", "reject", "implement") else "unknown"
         assert (event.action, event.version, event.new_value) == (
-            str(action),
+            expected,
             change.version,
             {"error": "invalid_transition"},
         )

@@ -57,6 +57,15 @@ from backend.app.risks.application.record_decision import RecordDecision
 from backend.app.risks.application.transition_risk import TransitionRisk
 from backend.app.shared.config import Settings
 from backend.app.study.domain.context import RequestContext
+from backend.app.tasks.application.clock import utc_now
+from backend.app.tasks.application.commit_task import CommitTask
+from backend.app.tasks.application.create_task import CreateTask
+from backend.app.tasks.application.edit_task import EditTask
+from backend.app.tasks.application.edit_wip_limit import EditWipLimit
+from backend.app.tasks.application.list_tasks import ListTasks
+from backend.app.tasks.application.record_miss_cause import RecordMissCause
+from backend.app.tasks.application.transition_task import TransitionTask
+from backend.app.tasks.application.withdraw_commitment import WithdrawCommitment
 from backend.tests.support.fake_documents import (
     FakeChangeRequests,
     FakeDeliverableDirectory,
@@ -75,6 +84,7 @@ from backend.tests.support.fake_risks import (
     FakeRisks,
     FakeTechnicalDataAlerts,
 )
+from backend.tests.support.fake_tasks import FakeTasks
 from backend.tests.support.in_memory import (
     FakeAuditLog,
     FakeBriefs,
@@ -106,6 +116,8 @@ _apps: dict[str, Any] = {}
 
 def fake_client(
     db: FakeDatabase,
+    *,
+    clock: Callable[[], Any] | None = None,
     **settings_overrides: Any,
 ) -> TestClient:
     """App over the fake database, in dev mode by default (the caller is a partner of study A
@@ -124,12 +136,13 @@ def fake_client(
             **settings_overrides,
         },
     )
-    key = configured.model_dump_json()
+    # A clock is per-client state: each distinct clock needs its own overrides.
+    key = configured.model_dump_json() + ("" if clock is None else f"|clock:{id(clock)}")
     app = _apps.get(key)
     if app is None:
         app = _apps[key] = create_app(configured)
     app.dependency_overrides.clear()
-    _FakeComposer(db, configured).install(app)
+    _FakeComposer(db, configured, clock).install(app)
     return TestClient(app)
 
 
@@ -137,16 +150,19 @@ class _FakeComposer:
     """Each override mirrors its composition root in `api.dependencies`: one transaction of
     the fake database per request and the same use case over the study-scoped fakes."""
 
-    def __init__(self, db: FakeDatabase, settings: Settings) -> None:
+    def __init__(
+        self, db: FakeDatabase, settings: Settings, clock: Callable[[], Any] | None = None
+    ) -> None:
         self.db = db
         self.settings = settings
+        self.clock = clock
 
     def _override(self, app: Any, dependency: Any, build: Callable[[Ports], Any]) -> None:
         def provider() -> Any:
             @contextmanager
             def open_unit(context: RequestContext) -> Iterator[Any]:
                 with self.db.transaction() as tx:
-                    yield build(Ports(tx, self.settings, context))
+                    yield build(Ports(tx, self.settings, context, self.clock))
 
             return open_unit
 
@@ -229,6 +245,35 @@ class _FakeComposer:
         )
         wire(deps.edit_risk_unit_of_work, lambda p: EditRisk(p.risks, p.roles, p.audit))
         wire(deps.transition_risk_unit_of_work, lambda p: TransitionRisk(p.risks, p.roles, p.audit))
+        wire(deps.list_tasks_unit_of_work, lambda p: ListTasks(p.tasks, p.roles, clock=p.clock))
+        wire(
+            deps.create_task_unit_of_work,
+            lambda p: CreateTask(p.tasks, p.roles, p.audit, clock=p.clock),
+        )
+        wire(
+            deps.edit_task_unit_of_work,
+            lambda p: EditTask(p.tasks, p.roles, p.audit, clock=p.clock),
+        )
+        wire(
+            deps.transition_task_unit_of_work,
+            lambda p: TransitionTask(p.tasks, p.roles, p.audit, clock=p.clock),
+        )
+        wire(
+            deps.commit_task_unit_of_work,
+            lambda p: CommitTask(p.tasks, p.roles, p.audit, clock=p.clock),
+        )
+        wire(
+            deps.withdraw_commitment_unit_of_work,
+            lambda p: WithdrawCommitment(p.tasks, p.roles, p.audit, clock=p.clock),
+        )
+        wire(
+            deps.record_miss_cause_unit_of_work,
+            lambda p: RecordMissCause(p.tasks, p.roles, p.audit, clock=p.clock),
+        )
+        wire(
+            deps.edit_wip_limit_unit_of_work,
+            lambda p: EditWipLimit(p.tasks, p.roles, p.audit),
+        )
         wire(deps.list_decisions_unit_of_work, lambda p: ListDecisions(p.decisions, p.roles))
         wire(
             deps.record_decision_unit_of_work,
@@ -298,8 +343,15 @@ class Ports:
     """The study-scoped fakes of one unit of work. The audit log and the role reader are shared
     by every use case of the unit, as in the composition roots."""
 
-    def __init__(self, tx: FakeDatabase, settings: Settings, context: RequestContext) -> None:
+    def __init__(
+        self,
+        tx: FakeDatabase,
+        settings: Settings,
+        context: RequestContext,
+        clock: Callable[[], Any] | None = None,
+    ) -> None:
         study = context.study_id
+        self.clock = clock or utc_now
         self.audit = FakeAuditLog(tx, study)
         self.roles = roles_for(tx, settings, context)
         self.briefs = FakeBriefs(tx, study)
@@ -313,6 +365,7 @@ class Ports:
         self.directory = FakeDeliverableDirectory(tx, study)
         self.change_requests = FakeChangeRequests(tx, study)
         self.risks = FakeRisks(tx, study)
+        self.tasks = FakeTasks(tx, study)
         self.alerts = FakeTechnicalDataAlerts(tx, study)
         self.decisions = FakeDecisions(tx, study)
         self.municipal = FakeMunicipal(tx, study)

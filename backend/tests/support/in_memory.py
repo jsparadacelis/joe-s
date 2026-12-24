@@ -50,6 +50,7 @@ class ProjectRow:
     responsible_id: str | None = None
     next_milestone: str | None = None
     next_milestone_on: date | None = None
+    wip_limit: int = 4
 
 
 @dataclass
@@ -108,6 +109,9 @@ class FakeDatabase:
         # keyed by pause id in opening order.
         self.municipal_procedures: dict[str, Any] = {}
         self.pauses: dict[str, Any] = {}
+        # Tasks context (`fake_tasks`), keyed by id in creation order.
+        self.project_tasks: dict[str, Any] = {}
+        self.task_commitments: dict[str, Any] = {}
         self._next_project = 1
 
     def add_study(self, study_id: str, name: str = "Study (sample)") -> None:
@@ -126,6 +130,7 @@ class FakeDatabase:
         responsible_id: str | None = None,
         next_milestone: str | None = None,
         next_milestone_on: date | None = None,
+        wip_limit: int = 4,
     ) -> ProjectRow:
         if study_id not in self.studies:
             self.add_study(study_id)
@@ -143,6 +148,7 @@ class FakeDatabase:
             responsible_id=responsible_id,
             next_milestone=next_milestone,
             next_milestone_on=next_milestone_on,
+            wip_limit=wip_limit,
         )
         self.projects[project_id] = row
         return row

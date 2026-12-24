@@ -11,6 +11,7 @@ from dataclasses import replace
 from typing import Any
 
 from backend.app.access.domain.ports import ProjectRoleReader
+from backend.app.audit.application.action_label import safe_action
 from backend.app.audit.application.record import audit
 from backend.app.audit.domain.ports import AuditLog
 from backend.app.risks.application.authority import edition
@@ -50,11 +51,10 @@ class TransitionRisk:
         risk = self._repository.get(project.id, risk_id, lock=True)
         if risk is None:
             raise RiskNotFound(risk_id)
-        transition = _transition(action)
+        label = safe_action(action, _ACTIONS)
+        transition = _transition(label)
         if transition is None or transition not in allowed_transitions(risk):
-            return self._reject(
-                context, risk, str(action), InvalidTransition(risk.status, str(action))
-            )
+            return self._reject(context, risk, label, InvalidTransition(risk.status, label))
         roles = self._roles.roles_of(project.id, context.user_id)
         decision = edition(context, project, roles)
         if not decision.allowed:
@@ -119,9 +119,10 @@ def _apply(risk: Risk, transition: RiskTransition, reason: Any) -> tuple[Risk, R
     return risk.occur()
 
 
-def _transition(action: Any) -> RiskTransition | None:
-    if not isinstance(action, str):
-        return None
+_ACTIONS = tuple(transition.value for transition in RiskTransition)
+
+
+def _transition(action: str) -> RiskTransition | None:
     try:
         return RiskTransition(action)
     except ValueError:
