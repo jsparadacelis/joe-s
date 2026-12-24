@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { PageHead } from "@/components/layout/PageHead";
 import { Panel } from "@/components/ui/Panel";
+import { SheetPdfDownload } from "@/components/export/SheetPdfDownload";
 import { PhaseDeliverableForm } from "@/components/project/PhaseDeliverableForm";
 import { ModeBanner } from "@/components/project/ModeBanner";
 import { PhaseTimeline } from "@/components/project/PhaseTimeline";
@@ -160,7 +161,13 @@ export default async function Page({ params }: Props) {
       {frozenStart && !("error" in frozenStart) ? (
         <FrozenStartSummary scoring={frozenStart.scoring} plan={frozenStart.plan} />
       ) : null}
-      {sheetState && "sheet" in sheetState ? <ProjectSheet sheet={sheetState.sheet} /> : null}
+      {sheetState && "sheet" in sheetState ? (
+        <ProjectSheet
+          sheet={sheetState.sheet}
+          // RGB-44: an opportunity (phase 0) has no sheet to export. The key drops a download of another project.
+          actions={currentPhase > 0 ? <SheetPdfDownload key={project.code} code={project.code} /> : undefined}
+        />
+      ) : null}
       {sheetState && "empty" in sheetState ? <Notice>Todavía no hay ficha para este proyecto.</Notice> : null}
       {sheetState && "error" in sheetState ? <Notice tone="bad">No se pudo cargar la ficha del proyecto. {sheetState.error}</Notice> : null}
       {referenceState && "error" in referenceState ? (

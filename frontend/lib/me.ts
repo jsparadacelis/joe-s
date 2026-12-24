@@ -35,6 +35,13 @@ export function canInvite(role: string | null | undefined): boolean {
   return role != null && INVITER_ROLES.has(role);
 }
 
+const EXPORTER_ROLES: ReadonlySet<string> = new Set(["partner", "director"]);
+
+/** RGB-44 · whether the role may export the study and the project sheets. Like `canInvite`, the API still decides. */
+export function canExport(role: string | null | undefined): boolean {
+  return role != null && EXPORTER_ROLES.has(role);
+}
+
 export function fetchMe(client: { request: ApiRequest }): Promise<Me> {
   return client.request<Me>("/api/me");
 }
