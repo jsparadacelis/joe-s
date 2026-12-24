@@ -3,7 +3,8 @@
 Rama `rgb-40/task-board`. Tarea **backend** de «Tareas por fase y compromiso semanal»: contexto nuevo
 `backend/app/tasks/` con el tablero de tareas por fase (`todo`, `in_progress`, `done_this_week`), el límite WIP
 configurable por proyecto, los compromisos de la semana actual o la siguiente, la retirada antes del viernes y el
-motivo de incumplimiento desde el viernes. El front va en otro PR.
+motivo de incumplimiento desde el viernes. El **front** de esta misma tarea se añadió después en esta rama
+(`rgb-40/task-board-front`); su registro está en la sección «Front» al final.
 
 Las decisiones de diseño del plan (secciones 1–11) se ejecutaron tal cual y siguen marcadas como **por confirmar con
 RGB**.
@@ -214,3 +215,97 @@ Comandos ejecutados con el mismo Python y `DATABASE_URL=postgresql://rgb:rgb@loc
 - No hay cambios de frontend ni capturas (tarea backend; el front irá en otro PR).
 - Las decisiones del plan marcadas «por confirmar con RGB» siguen pendientes de confirmación humana.
 - El commit final de documentación solo toca `docs/plans/RGB-40/`; no requiere repetir la suite de código.
+
+---
+
+## Front (rama `rgb-40/task-board-front`)
+
+Pestaña «Tareas y semana» en `/projects/[code]/tasks`, con el mismo patrón que «Riesgos» (RGB-39): cliente en
+`lib/`, simulación local de los `PRY-EJ-*`, componentes separados en `components/tasks/` y página servidor. No se
+modificó código de backend.
+
+### Qué se hizo
+- `frontend/lib/tasks.ts`: tipos del contrato del tablero y de sus escrituras, validador de forma
+  (`invalid_tasks_response`), cliente HTTP (`fetchBoard`, `createTask`, `editTask`, `transitionTask`,
+  `commitTask`, `withdrawCommitment`, `recordMissCause`, `editWipLimit`), etiquetas en español, fechas de semana
+  calculadas solo en UTC (`addDaysIso`, `weekRangeLabel`), validación espejo y API simulada
+  (`createTasksApi`, `createSampleTasksApi`, `tasksApiFor`, `localToday`).
+- `frontend/components/tasks/`: `TasksScreen.tsx` (selector de fase 0–7, carga inmediata con estado de carga,
+  avisos de fase anterior/futura, recarga del tablero tras cada escritura y foco tras mover), `TaskCard.tsx`
+  (acciones de estado, comprometer la semana actual/siguiente, retirar, editar título y responsable, descartar con
+  motivo obligatorio, etiquetas accesibles con el título de la tarea), `NewTaskForm.tsx`, `PendingCauses.tsx`,
+  `WipLimitForm.tsx` y `fields.tsx` (campos, errores junto al campo o en alerta, doble clic ignorado).
+- `frontend/app/projects/[code]/tasks/page.tsx`: página servidor con `metadata.title = "Tareas y semana"`,
+  `fetchProject` + `notFound()`, tablero y miembros en paralelo con `Promise.allSettled`; un fallo del tablero
+  muestra el motivo y «Reintentar» sin ocultar la cabecera; los miembros caídos dejan el tablero con «Persona
+  desconocida»; los `PRY-EJ-*` no tocan la red.
+- `frontend/components/project/ProjectTabs.tsx`: nueva pestaña «Tareas y semana» (`/projects/{code}/tasks`) después
+  de «Plan y tiempos» (8 pestañas en total).
+- Simulación `PRY-EJ-*` con las mismas reglas que `list_tasks.py` y los casos de uso: `PRY-EJ-001` (fase 3,
+  editable, tres columnas, compromisos actual/siguiente, límite 4 y causa pendiente de la semana anterior),
+  `PRY-EJ-002` (solo lectura, sin acciones ni formularios, causa legible y 403 al escribir), `PRY-EJ-003`
+  (fase 6, 5 en curso con límite 4: `over_limit`), y `PRY-EJ-004` a `007` vacíos en sus fases.
+- Tests escritos antes de la implementación: `frontend/__tests__/helpers/task-fixtures.ts`,
+  `frontend/__tests__/lib/tasks.test.ts`, `frontend/__tests__/components/tasks/TasksScreen.test.tsx`,
+  `frontend/__tests__/app/tasks-page.test.tsx` y actualización de
+  `frontend/__tests__/components/project/ProjectTabs.test.tsx`.
+- E2E `frontend/e2e/tasks-board.spec.ts` añadido a `test:e2e`: crear, comprometer para esta semana, empezar,
+  terminar, descartar con motivo, superar el límite WIP avisando sin bloquear (y volver a por hacer), y rol sin
+  permiso en solo lectura con 403 de la API. Usa el proyecto sembrado `PRY-2026-005` (fase 3) y títulos únicos;
+  no prueba retirada ni causa de incumplimiento porque dependen del día de la semana y el entorno E2E no controla
+  el reloj.
+
+### Decisiones y correcciones
+1. **Orden de `ProjectTabs`:** la nueva pestaña se inserta entre «Plan y tiempos» y «Equipo». El test que comparaba
+   la lista exacta de 4 enlaces se actualizó a los 8 enlaces en su orden real, añadiendo tests de `href`,
+   `aria-current="page"` solo en `/tasks` y secuencia de Tab. No se debilitó ninguna aserción.
+2. **Test de `invalid_transition` en `tasks.test.ts`:** la versión inicial reabría una tarea y probaba `finish`
+   sobre ella, pero tras `reopen` la tarea queda legítimamente `in_progress` y `finish` es válido. Se corrigió el
+   test para probar `finish` sobre una tarea descartada (`other.id`) y exigir 409 `invalid_transition`; sigue
+   siendo una expectativa estricta de transición inválida, no se eliminó la comprobación.
+3. **Error de serialización detectado por E2E:** la primera versión pasaba el objeto `api` desde la página
+   servidor a `TasksScreen`, y Next fallaba en tiempo de ejecución con «Functions cannot be passed directly to
+   Client Components». Se eliminó la prop en la página: el servidor carga el estado inicial con `tasksApiFor` y
+   `TasksScreen` obtiene su propia API en cliente con `tasksApiFor(code)`, igual que `RisksScreen`. Los tests
+   unitarios no lo veían; el build/E2E real sí.
+4. **Foco visible:** `TaskCard` tenía `focus:outline-none`, que el test existente de `keyboard-focus.test.tsx`
+   prohíbe; se quitó y se mantuvo el anillo con tokens (`focus-visible:ring-2 focus-visible:ring-point`) más el
+   `:focus-visible` global.
+5. **Rol sin permiso en E2E:** en `AUTH_MODE=dev`, `DevProjectRoles` asigna el rol de estudio `architect` a la
+   función de edición, por lo que un actor `architect` sí podía editar. El paso de solo lectura usa la identidad
+   `administration` sin cualificaciones, que no es gestión ni función de edición.
+6. **Consultas E2E:** el formulario WIP tiene nombre accesible «Editar límite de trabajo en curso», que también
+   coincide parcialmente con la etiqueta del campo; el test acota el localizador al formulario.
+
+### Verificación ejecutada
+- `npm --prefix frontend ci`: instalación completada (708 paquetes; avisos `EBADENGINE` por Node v20.12.2).
+- `npm --prefix frontend run lint`: **0 errores**, 2 avisos preexistentes en `__tests__/lib/auth.test.ts`.
+- `npm --prefix frontend run typecheck`: limpio.
+- `npm --prefix frontend test -- --runInBand`: **178 suites, 4116 tests pasados** en 169.403 s.
+- `npm --prefix frontend run build`: build de producción correcto (incluida la ruta `/projects/[code]/tasks`).
+- `scripts/e2e-local.sh --fresh` (con build real y API/Postgres local en `localhost:54329`): **3 tests E2E
+  pasados** en 14.9 s: `opportunity-to-preliminary.spec.ts`, `portfolio.spec.ts` y `tasks-board.spec.ts`.
+- `git diff --check`: sin problemas de espacios.
+
+### Pantallazos (`docs/plans/RGB-40/screenshots/`, build real, `PRY-EJ-*`, claro y oscuro)
+Todos se generaron contra el build de producción con datos ficticios y se revisaron visualmente:
+- `front-01-board-{light,dark}.png`: tablero de `PRY-EJ-001` con cabecera de semana, compromiso, selector de fase
+  y las tres columnas con tarjetas y etiquetas.
+- `front-02-over-limit-{light,dark}.png`: `PRY-EJ-003` (5 / 4) con el aviso «Por encima del límite de trabajo en
+  curso» y las acciones todavía disponibles.
+- `front-03-discard-reason-{light,dark}.png`: «Descartar tarea» abierto en una tarjeta con el motivo escrito.
+- `front-04-pending-causes-{light,dark}.png`: «Compromisos no cumplidos» con la causa editable, «Nueva tarea» y
+  el límite WIP editable.
+- `front-05-read-only-{light,dark}.png`: `PRY-EJ-002` de solo lectura, sin formularios ni acciones, límite como
+  texto y causa sin permiso de edición.
+- `front-06-320px-{light,dark}.png`: la pantalla completa a 320 px; comprobado en el navegador que
+  `document.documentElement.scrollWidth === 320`, sin desbordamiento horizontal. El tema oscuro a 320 px se fijó
+  con la preferencia guardada `rgb-theme`, ya que el botón de tema queda dentro del menú móvil.
+
+### No verificado / notas
+- No se ha probado contra Supabase, Vercel, producción ni Notion, ni en dispositivos reales; no se tocaron otras
+  ramas/worktrees ni producción.
+- El E2E no cubre retirada de compromiso ni registro de causa (dependen del día de la semana; el entorno no tiene
+  control de reloj). Esas reglas están cubiertas por los tests unitarios de `tasks.test.ts` y
+  `TasksScreen.test.tsx` con fechas fijas.
+- Los avisos `EBADENGINE` y de Supabase por Node 20 son preexistentes del entorno, no del cambio.

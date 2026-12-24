@@ -213,6 +213,59 @@ Postgres:
    constantes internas) y no requiere cambio.
 6. En `TransitionTask`, permiso comprobado antes que la validez de la transición.
 
+## Front
+
+Pestaña «Tareas y semana» en el proyecto (`/projects/[code]/tasks`), después de «Plan y tiempos» en
+`ProjectTabs`. Sigue el patrón de la pestaña «Riesgos» de RGB-39: cliente en `lib/`, simulación de los
+`PRY-EJ-*`, pantalla cliente con componentes separados y página servidor. El servidor decide permisos, acciones,
+semanas comprometibles, retirada y causa; el cliente solo pinta lo que recibe en `permissions` y recarga el tablero
+tras cada escritura.
+
+### Criterios
+- **Cabecera:** «Semana del 21 al 27 de diciembre» a partir de `week_start` (fechas en UTC, nunca con la zona del
+  navegador) y «Compromiso: N tareas · cumplidas M · lo no cumplido se registra con su causa desde el viernes».
+- **Fase:** selector de 0 a 7 con la fase actual por defecto; fases anteriores solo lectura con aviso; futuras vacías
+  con aviso.
+- **Columnas:** «Por hacer», «En curso» con contador `en curso / wip_limit` y «Hecho esta semana». Si `over_limit`,
+  texto «Por encima del límite de trabajo en curso» además del color; avisa y no bloquea.
+- **Tarjeta:** título, responsable (correo del miembro o «Sin responsable»), etiqueta «comprometida» (semana actual)
+  o «comprometida la próxima semana», acciones según `permissions.actions` (Empezar, Hecho, Volver a por hacer,
+  Reabrir, Descartar con motivo obligatorio), comprometer semana actual/siguiente según `can_commit_weeks`, retirar
+  según `can_withdraw`, y editar título y responsable según `can_edit`.
+- **Nueva tarea:** formulario «Nueva tarea» (título y responsable opcional entre miembros no revocados) solo si
+  `permissions.can_edit`.
+- **Compromisos no cumplidos:** `pending_causes` con tarea, fase y semana; motivo obligatorio (máx. 1000) editable
+  solo si `can_record_cause`, legible sin permiso.
+- **Límite WIP:** editable entre 1 y 20 solo si `can_edit_wip_limit`.
+- **Reglas de interfaz:** tras cada escritura se recarga el tablero (`GET /tasks?phase=N`), sin fiarse de las
+  respuestas individuales que traen `commitments: []`; errores del servidor en español junto al campo o acción;
+  segundo clic de doble clic ignorado; lo escrito se conserva si falla; estados de carga, error con reintento y
+  vacío; mover con botones y foco razonable tras mover; botones y campos con etiquetas accesibles que incluyan el
+  título de la tarea; `jest-axe`; `wrap-anywhere` en textos largos; sin desbordar a 320 px; solo tokens del tema.
+
+### Archivos
+- `frontend/lib/tasks.ts`: tipos del contrato, cliente HTTP (`fetchBoard`, `createTask`, `editTask`,
+  `transitionTask`, `commitTask`, `withdrawCommitment`, `recordMissCause`, `editWipLimit`), etiquetas, formato de
+  semana sin zona local, validación espejo y API simulada (`createTasksApi`, `createSampleTasksApi`, `tasksApiFor`).
+- `frontend/components/tasks/`: `TasksScreen.tsx` (contenedor, fase, recarga y foco), `TaskCard.tsx`,
+  `NewTaskForm.tsx`, `PendingCauses.tsx`, `WipLimitForm.tsx` y `fields.tsx`.
+- `frontend/app/projects/[code]/tasks/page.tsx`: página servidor (tablero y miembros en paralelo; fallo con reintento
+  en la pantalla cliente).
+- `frontend/components/project/ProjectTabs.tsx`: pestaña «Tareas y semana».
+- Tests: `frontend/__tests__/helpers/task-fixtures.ts`, `frontend/__tests__/lib/tasks.test.ts`,
+  `frontend/__tests__/components/tasks/TasksScreen.test.tsx`,
+  `frontend/__tests__/app/tasks-page.test.tsx` y `frontend/__tests__/components/project/ProjectTabs.test.tsx`.
+- E2E: `frontend/e2e/tasks-board.spec.ts` (crear, comprometer, empezar, terminar, descartar, superar el límite y
+  rol sin permiso; sin depender del día de la semana) y alta en `test:e2e`.
+- Pantallazos: `docs/plans/RGB-40/screenshots/front-*.png` (claro y oscuro): tablero, límite superado, descartar
+  con motivo, compromisos no cumplidos, solo lectura y 320 px.
+
+### Simulación de los `PRY-EJ-*`
+Sin red: `PRY-EJ-001` (fase 3, editor) con tareas en las tres columnas, compromisos de la semana actual y la
+siguiente y un compromiso incumplido pendiente de causa; `PRY-EJ-002` de solo lectura (sin acciones, formularios ni
+edición, 403 al escribir); `PRY-EJ-003` (fase 6) con el límite WIP superado; el resto empieza vacío. Las tareas de
+fases anteriores se devuelven en solo lectura y las futuras vacías.
+
 ## Fuera de alcance
-Front, notificaciones, arrastrar y soltar, subtareas, dependencias entre tareas, historial de
-cambios de fase desde tareas (una tarea nunca cambia el estado del proyecto), IA.
+Notificaciones, arrastrar y soltar, subtareas, dependencias entre tareas, historial de cambios de fase
+desde tareas (una tarea nunca cambia el estado del proyecto), IA.
