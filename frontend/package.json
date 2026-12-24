@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "test:staging": "playwright test e2e/staging-smoke.spec.ts",
-    "test:e2e": "playwright test e2e/portfolio.spec.ts e2e/opportunity-to-preliminary.spec.ts",
+    "test:e2e": "playwright test e2e/portfolio.spec.ts e2e/opportunity-to-preliminary.spec.ts e2e/tasks-board.spec.ts",
     "demos": "playwright test -c playwright.demos.config.ts"
   },
   "dependencies": {
