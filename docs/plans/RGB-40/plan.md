@@ -29,10 +29,13 @@ Solo backend: el front irá en otro PR.
      (`completed_on`); limpia `completed_on`. Cualquier otra: `invalid_transition` 409.
    - `discard`: `todo` o `in_progress` → `discarded`, exige `reason` (≤ 1000). `discarded` es
      terminal.
-4. **Fase actual**: crear, editar (título/asignado), mover (transiciones), comprometer y retirar
-   un compromiso solo se permite sobre tareas de la fase actual del proyecto; cerrar/retirar una
-   tarea de una fase anterior devuelve `task_read_only` 409. Las fases futuras no tienen tareas
-   (el tablero las muestra vacías). Las fases anteriores se leen en modo solo lectura.
+4. **Fase actual**: crear, editar (título/asignado), mover (transiciones) y comprometer solo se
+   permite sobre tareas de la fase actual del proyecto; editar o mover una tarea de una fase
+   anterior devuelve `task_read_only` 409. Retirar un compromiso sí se permite aunque la tarea
+   haya quedado en una fase anterior: así un compromiso de la semana siguiente no queda atrapado
+   tras cambiar de fase el proyecto (la tarea sigue siendo de solo lectura para terminar/editar).
+   Las fases futuras no tienen tareas (el tablero las muestra vacías). Las fases anteriores se
+   leen en modo solo lectura.
 5. **Límite WIP** por proyecto (`projects.wip_limit`, `integer` 1..20, por defecto 4). Se cambia
    con la nueva acción `Action.EDIT_WIP_LIMIT` en `access`, con la misma autoridad que pausar
    (socio, director o director de proyecto de ese proyecto). `over_limit` se calcula sobre las
@@ -65,18 +68,34 @@ Solo backend: el front irá en otro PR.
    `discard`), `task_commitment` (`commit`, `recommit`, `withdraw`, `miss_cause`) y `project`
    (`edit_wip_limit`). Los 404 (proyecto/tarea/compromiso inexistente) se elevan y no auditan,
    como en RGB-39. El cambio del límite WIP no tiene versión propia en `projects`: se audita con
-   el valor anterior y el nuevo.
+   el valor anterior y el nuevo. La etiqueta de acción de auditoría se normaliza con un helper
+   compartido (`safe_action`): solo se guarda una acción conocida recortada; cualquier valor
+   malformado (vacío, NUL, surrogate, número, `null` o texto enorme) queda como `unknown` sin
+   almacenar ni devolver el valor original a la persona. En `TransitionTask` el permiso se
+   comprueba antes que la validez de la transición: quien no edita siempre recibe 403.
 10. **Tablero** (`GET /api/projects/{code}/tasks?phase=N`):
     - `phase` por defecto la fase actual; debe estar entre 0 y 7 (`invalid_field` 422).
-    - `week_start` = lunes de la semana actual; `wip_limit`, `over_limit`.
+    - `week_start` = lunes de la semana actual; `wip_limit`, `over_limit` (si se consulta una
+      fase distinta de la actual, `over_limit` es `false`).
     - `columns`: `todo`, `in_progress`, `done_this_week` (tareas `done` con `completed_on` dentro
       de la semana actual). Las descartadas no aparecen en columnas.
     - `commitment`: `{total, fulfilled}` de los compromisos activos de la semana actual de las
       tareas de la fase consultada.
     - `pending_causes`: compromisos activos, no cumplidos y sin motivo, de cualquier fase y
-      semana, solo cuando el motivo ya se puede registrar (hoy ≥ viernes de su semana).
+      semana, solo cuando el motivo ya se puede registrar (hoy ≥ viernes de su semana). Cada uno
+      incluye `task_id`, `task_title`, `task_phase`, `task_status` y `can_record_cause` según el
+      permiso de quien consulta.
     - `permissions`: `{can_edit, can_edit_wip_limit}`; cada tarea lleva además
-      `permissions: {can_edit, actions}`.
+      `permissions: {can_edit, actions, can_commit_weeks}` y `commitments`.
+    - `can_commit_weeks`: lunes ISO de la semana actual y/o la siguiente todavía comprometibles
+      por quien consulta; vacío sin permiso de edición, fuera de la fase actual, en tareas
+      `done`/`discarded` o para semanas ya comprometidas activamente. Se calcula con
+      `committable_weeks`, la misma regla pura que usa `CommitTask`.
+    - `commitments` de cada tarea: solo activos de la semana actual y la siguiente, con
+      `{week_start, fulfilled, miss_cause, permissions: {can_withdraw, can_record_cause}}`.
+      `can_withdraw` depende del permiso de edición y del reloj (antes del viernes), no de la fase
+      de la tarea. `can_record_cause` depende del permiso de edición, del reloj (desde el viernes)
+      y de que el compromiso no esté cumplido.
 11. **Errores** `{detail: {code, message, ...}}` en español: `project_not_found`,
     `task_not_found`, `commitment_not_found` 404; `forbidden` 403 (+ `allowed`);
     `invalid_transition`, `task_read_only`, `task_not_committable`, `withdrawal_closed`,
@@ -88,9 +107,9 @@ Solo backend: el front irá en otro PR.
 - `task.py`: `Task`, `TaskStatus`, `TaskTransition`, `TaskPermissions`, `allowed_transitions`,
   `permissions_for`; `Task.create`, `edit`, `start`, `finish(today)`, `return_to_todo()`,
   `reopen(today)`, `discard(reason)`.
-- `commitment.py`: `Commitment`, `CommitmentPermissions` (si hiciera falta) y reglas puras:
+- `commitment.py`: `Commitment` y reglas puras:
   `week_start_of`, `week_end`, `parse_week_start`, `can_withdraw`, `can_record_cause`,
-  `is_fulfilled`, `commit`, `recommit`, `withdraw`, `record_cause`.
+  `committable_weeks`, `fulfilled_by`, `commit`, `recommit`, `withdraw`, `record_cause`.
 - `errors.py`: `TaskError` base con `code`, `message`, `details()` y los errores anteriores.
 - `ports.py`: `TaskProject(id, code, current_phase, wip_limit)`, `TaskRepository` (proyecto con
   lock opcional, fijar límite WIP, listar/obtener/crear/guardar tareas, `is_member`, listar/
@@ -99,11 +118,14 @@ Solo backend: el front irá en otro PR.
 ## Aplicación (`backend/app/tasks/application/`)
 - `authority.py`: `edition` (`EDIT_PROJECT`) y `wip_edition` (`EDIT_WIP_LIMIT`) con `decide`.
 - `view.py`: `TaskView`, `TaskResult`, `CommitmentView`, `CommitmentResult`, `BoardView` y
-  funciones de vista.
+  funciones de vista; `CommitmentView` lleva `fulfilled`, `can_withdraw`, `can_record_cause` y
+  los datos de la tarea para las causas pendientes; `TaskView` lleva sus compromisos.
 - Casos de uso: `ListTasks` (`read`), `CreateTask`, `EditTask`, `TransitionTask`, `CommitTask`
   (PUT), `WithdrawCommitment` (DELETE), `RecordMissCause`, `EditWipLimit`. Constructor con
   repositorio, lector de funciones, log de auditoría y reloj inyectable (`_utc_now`).
 - `trail.py`: entidades, snapshots y `audit_rejection`.
+- `backend/app/audit/application/action_label.py`: `safe_action` y `UNKNOWN_ACTION`, compartido
+  por las transiciones de tareas, riesgos, cambios y entregables.
 
 ## Infraestructura
 - `postgres_tasks.py` (`PostgresTasks(conn)`): consultas dentro de la transacción de negocio con
@@ -178,6 +200,18 @@ juntas): `list_tasks_unit_of_work`, `create_task_unit_of_work`, `edit_task_unit_
 `DATABASE_URL=postgresql://rgb:rgb@localhost:54329/rgb` y el Python
 `/home/sebastian/Projects/joe-s/.venv-back/bin/python`. Los resultados reales y lo no verificado
 se registran en `docs/plans/RGB-40/implementation_log.md`.
+
+## Revisión del PR #154
+Correcciones pedidas en revisión, con tests en rojo antes del código y prueba real contra
+Postgres:
+1. Compromisos por tarea y `can_commit_weeks` en el tablero.
+2. Causas pendientes con datos de la tarea y permiso `can_record_cause` por persona.
+3. Retirada permitida aunque la tarea sea de una fase anterior, sin habilitar terminar/editar.
+4. `over_limit` en `false` al consultar una fase distinta de la actual.
+5. Etiqueta de auditoría segura compartida para acciones malformadas en tareas, riesgos, cambios
+   y entregables; revisado el procedimiento municipal (no acepta acciones de la persona: solo
+   constantes internas) y no requiere cambio.
+6. En `TransitionTask`, permiso comprobado antes que la validez de la transición.
 
 ## Fuera de alcance
 Front, notificaciones, arrastrar y soltar, subtareas, dependencias entre tareas, historial de
