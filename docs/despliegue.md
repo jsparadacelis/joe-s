@@ -399,3 +399,17 @@ No se borra nada: la pantalla `/login/mfa` y los factores TOTP de Supabase sigue
 - **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1` desde `main` (`040d433`). Revisión `rgb-api-00022-h49`, con el tráfico movido con `update-traffic --to-revisions rgb-api-00022-h49=100`. `/api/health` 200; `/change-requests`, `/risks`, `/decisions`, `/deliverables` y `/portfolio` 401 sin sesión.
 - **Front:** PR #140 (pestaña «Cambios») y PR #139 (pestaña «Riesgos», tras fusionar `main`; orden Entregables, Cambios, Riesgos) mergeados; Vercel en producción (`04547fd`). Verificado con sesión en PRY-2026-003: las dos pestañas cargan listas vacías, formularios y las alertas de la ficha. No se creó nada.
 - **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00021-fjn=100` y revertir los PR #139 y #140. Las migraciones solo añaden tablas: se pueden dejar.
+
+### Despliegue del 2026-12-23 (RGB-37: trámite municipal)
+
+- **Base de datos:** migración `026_municipal_procedure.sql` aplicada con el Job `rgb-migrar` (reconstruido desde `189307e`). `municipal_procedures`, `municipal_requirements` y `municipal_requirement_tasks` tienen RLS forzada con una política cada una y `rgb_app` sin DELETE; `deliverables` gana la restricción única `(study_id, id)`.
+- **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1` desde `main` (`189307e`). Revisión `rgb-api-00023-bzj`, con el tráfico movido con `update-traffic --to-revisions rgb-api-00023-bzj=100`. `/api/health` 200; `/municipal`, `/deliverables`, `/risks`, `/change-requests` y `/timing` 401 sin sesión. No confundir con `rgb-api-00023-yan`, la revisión antigua de la etiqueta `candidate`.
+- **Front:** ya publicado por Vercel con el merge del PR #147. La pestaña «Trámite municipal» no se ha probado con sesión.
+- **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00022-h49=100` y revertir el PR #147 en el front. La migración se puede dejar.
+
+### Aplicación de la migración 027 del 2026-12-23 (SEC-2: permisos de funciones)
+
+- **Base de datos:** `027_function_grants.sql` aplicada con el Job `rgb-migrar` (ejecución `rgb-migrar-lzj7m`, reconstruido desde `642d719`). `anon`, `authenticated` y `service_role` ya no pueden ejecutar `resolve_member`; `rgb_app` sí. El asesor de seguridad ya no muestra los avisos de esa función. Quedan los de `search_path` (6 funciones) y el de contraseñas filtradas.
+- **Backend y front:** sin cambios; sigue `rgb-api-00023-bzj`.
+- **Comprobado:** con el rol `rgb_app`, `resolve_member` y `app_study_id()` responden en producción. **Sin comprobar:** una entrada real con sesión después de la migración (Chrome no estaba conectado).
+- **Vuelta atrás:** ver [el plan](plans/SEC-2/plan.md).
