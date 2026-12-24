@@ -11,7 +11,7 @@
 ## Resultados reales
 
 - `ruff check backend`: limpio. `ruff format --check backend`: 668 archivos bien.
-- `pytest backend -n 3` (BD `rgb`): 5977 passed, 1 failed en 6:52. El fallo es `test_timing_routes_postgres.py::test_the_last_phase_counts_like_any_other` (cálculo de fechas, avisado por la coordinación; no se tocó).
+- `pytest backend -n 3` (BD `rgb`): 5977 passed, 1 failed en 6:52. El fallo es `test_timing_routes_postgres.py::test_the_last_phase_counts_like_any_other` (cálculo de fechas por el cambio de hora; arreglado en `main` con el PR #150 y ya fusionado en esta rama).
 - Front: `npm run lint` 0 errores (2 avisos ya existentes en `__tests__/lib/auth.test.ts`), `typecheck` limpio, `jest` 175 suites / 4025 tests, `build` correcto.
 - E2E (`scripts/e2e-local.sh`, base `rgb_46`):
 
@@ -27,7 +27,7 @@
 
 ## Fallos del producto
 
-Ninguno bloqueante. Observaciones: (1) un dato técnico sin valor de origen (p. ej. «Zona climática» vacía) no muestra «Editado» al rellenarlo; se tomó como diseño y el test edita «Clase», que sí viene del Catastro. (2) Editar, restaurar o verificar un dato técnico no genera fila en `audit_events` (solo `refresh`); las reglas piden auditoría solo para transiciones de estado.
+Ninguno bloqueante. Observaciones: (1) un dato técnico sin valor de origen (p. ej. «Zona climática» vacía) no muestra «Editado» al rellenarlo; se tomó como diseño y el test edita «Clase», que sí viene del Catastro. (2) Editar, restaurar o verificar un dato técnico sí genera fila en `audit_events`, con entidad `technical_datum` y clave `<código>/<campo>`; el recorrido solo consulta por `<código>`, así que no la comprueba (corregido en la revisión: la primera versión de este registro decía que no se auditaba).
 
 ## Desviaciones y dudas
 
