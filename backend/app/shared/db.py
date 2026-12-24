@@ -93,6 +93,21 @@ def study_transaction(database_url: str, context: RequestContext) -> Iterator[ps
         yield conn
 
 
+@contextmanager
+def study_snapshot_transaction(
+    database_url: str, context: RequestContext
+) -> Iterator[psycopg.Connection]:
+    """A read-only `REPEATABLE READ` transaction as `rgb_app` with `app.study_id` set: every
+    query sees the same instant (RGB-44, the study export). It cannot write.
+
+    The isolation level must be the first statement of the transaction, before `enter_study`.
+    """
+    with _connection(database_url) as conn:
+        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        enter_study(conn, context.study_id)
+        yield conn
+
+
 def enter_study(conn: psycopg.Connection, study_id: str) -> None:
     """Run the current transaction as `rgb_app` with `app.study_id`, both valid only inside
     it (so they must be set again after a commit)."""

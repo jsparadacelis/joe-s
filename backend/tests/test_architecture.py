@@ -864,3 +864,25 @@ def test_the_municipal_routes_have_no_ai_path():
 
     for word in ("aiactor", "suggest", "generate", "claude", "anthropic"):
         assert word not in source, word
+
+
+def test_the_export_adapters_are_wired_by_the_composition_root_only():
+    """RGB-44: the snapshot reader and the PDF drawing library are reached through ports; only
+    `api/dependencies` builds them, and only the infrastructure imports the PDF library."""
+    wiring = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in APP.rglob("*.py")
+        for name in _imports(p)
+        if name.endswith(("postgres_study_snapshot", "export.infrastructure.pdf_sheet"))
+        and p.relative_to(APP).as_posix() not in COMPOSITION_ROOTS
+    ]
+    pdf_library = [
+        f"{p.relative_to(APP)} importa {name}"
+        for p in APP.rglob("*.py")
+        for name in _imports(p)
+        if name.split(".")[0] == "fpdf" and "export/infrastructure" not in p.as_posix()
+    ]
+
+    assert wiring == []
+    assert pdf_library == []
+    assert (APP / "export/domain/ports.py").exists()

@@ -10,13 +10,13 @@ def a_context(role):
     return RequestContext(study_id="demo-study", user_id="demo-user", role=role)
 
 
-@pytest.mark.parametrize("action", [Action.SCORE, Action.EDIT_SETTINGS])
+@pytest.mark.parametrize("action", [Action.SCORE, Action.EDIT_SETTINGS, Action.EXPORT_STUDY])
 @pytest.mark.parametrize("role", [Role.PARTNER, Role.DIRECTOR])
 def test_management_may_score_and_edit_settings(action, role):
     require(a_context(role), action)
 
 
-@pytest.mark.parametrize("action", [Action.SCORE, Action.EDIT_SETTINGS])
+@pytest.mark.parametrize("action", [Action.SCORE, Action.EDIT_SETTINGS, Action.EXPORT_STUDY])
 @pytest.mark.parametrize(
     "role",
     [
@@ -47,10 +47,15 @@ def test_creating_an_opportunity_is_refused_to_the_rest(role):
 
 def test_each_action_has_its_own_spanish_message():
     messages = set()
-    for action in (Action.SCORE, Action.EDIT_SETTINGS, Action.CREATE_OPPORTUNITY):
+    for action in (
+        Action.SCORE,
+        Action.EDIT_SETTINGS,
+        Action.CREATE_OPPORTUNITY,
+        Action.EXPORT_STUDY,
+    ):
         with pytest.raises(NotPermitted) as raised:
             require(a_context(Role.ARCHITECT), action)
         messages.add(raised.value.message)
 
-    assert len(messages) == 3
+    assert len(messages) == 4
     assert all(m.startswith("Solo ") for m in messages)

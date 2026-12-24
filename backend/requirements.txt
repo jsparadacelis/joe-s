@@ -11,3 +11,5 @@ defusedxml>=0.7.1
 opentelemetry-api<1.46
 # The python:3.11-slim image has no system zone database for Europe/Madrid (RGB-39).
 tzdata==2026.6
+# PDF of the project sheet (RGB-44): pure Python, LGPL-3.0, pulls Pillow, defusedxml and fonttools.
+fpdf2==2.8.9

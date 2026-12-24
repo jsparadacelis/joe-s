@@ -50,7 +50,10 @@ _EDITING_FUNCTIONS = (
 
 _PHASE_ACTIONS = frozenset({Action.PROMOTE, Action.APPROVE_DELIVERABLE, Action.EDIT_DELIVERABLE})
 _PROJECT_RUNNING = frozenset({Action.PAUSE, Action.RESUME, Action.MANAGE_PROJECT_MEMBERS})
-_MANAGEMENT_ONLY = frozenset({Action.EDIT_SETTINGS, Action.SCORE, Action.MANAGE_STUDY_MEMBERS})
+# RGB-44: taking the study's data out (JSON, CSV, project sheet in PDF) is a management act.
+_MANAGEMENT_ONLY = frozenset(
+    {Action.EDIT_SETTINGS, Action.SCORE, Action.MANAGE_STUDY_MEMBERS, Action.EXPORT_STUDY}
+)
 
 # RGB-36 and RGB-38: these acts belong to the project's own function, with no substitution by
 # the studio's management.

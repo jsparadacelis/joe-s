@@ -52,6 +52,7 @@ Regla de dependencias, vigilada con un test de arquitectura: `domain` no importa
 | `timing` | Reloj activo, Pausa, calendario | RGB-20, RGB-21 |
 | `technical_data` | Dato técnico (valor, origen, original, editado, verificado), tablas CTE/NCSE | RGB-27, RGB-28, RGB-30, RGB-31 |
 | `external_data` | Catastro, INSPIRE, IGN, Open-Meteo, PVGIS, caché de 30 días | RGB-18, RGB-24 a RGB-26, RGB-33 |
+| `export` | Exportación completa del estudio (JSON y zip de CSV) y ficha en PDF; solo socio y director; lectura en una instantánea `REPEATABLE READ` de solo lectura bajo RLS; auditoría aparte con recuentos | RGB-44 |
 | `report` | Reporte semanal propuesto por Claude (solo propone) | RGB-42 |
 
 Los contextos se comunican por identificadores y eventos de dominio (p. ej. `ProyectoPromovido`), no compartiendo entidades. La promoción y su registro de auditoría se escriben en la **misma transacción**.

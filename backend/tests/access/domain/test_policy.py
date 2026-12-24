@@ -147,6 +147,21 @@ class TestOtherActions:
         assert can(a_person(Role.ARCHITECT), action, StudyResource()).allowed is False
         assert can(a_person(Role.PROJECT_DIRECTOR), action, StudyResource()).allowed is False
 
+    @pytest.mark.parametrize("role", [Role.PARTNER, Role.DIRECTOR])
+    def test_exporting_the_study_is_for_partner_and_director(self, role):
+        assert can(a_person(role), Action.EXPORT_STUDY, StudyResource()).allowed is True
+
+    @pytest.mark.parametrize("role", [r for r in Role if r not in (Role.PARTNER, Role.DIRECTOR)])
+    def test_exporting_the_study_is_refused_to_every_other_role_even_with_every_function(
+        self, role
+    ):
+        person = a_person(role, project_roles=list(ProjectRole))
+
+        assert can(person, Action.EXPORT_STUDY, StudyResource()).allowed is False
+
+    def test_an_ai_agent_never_exports(self):
+        assert can(AiActor("assistant"), Action.EXPORT_STUDY, StudyResource()).allowed is False
+
     def test_creating_an_opportunity_also_allows_the_project_director(self):
         action = Action.CREATE_OPPORTUNITY
 
