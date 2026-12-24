@@ -287,20 +287,45 @@ modificó código de backend.
   pasados** en 14.9 s: `opportunity-to-preliminary.spec.ts`, `portfolio.spec.ts` y `tasks-board.spec.ts`.
 - `git diff --check`: sin problemas de espacios.
 
-### Pantallazos (`docs/plans/RGB-40/screenshots/`, build real, `PRY-EJ-*`, claro y oscuro)
-Todos se generaron contra el build de producción con datos ficticios y se revisaron visualmente:
-- `front-01-board-{light,dark}.png`: tablero de `PRY-EJ-001` con cabecera de semana, compromiso, selector de fase
-  y las tres columnas con tarjetas y etiquetas.
-- `front-02-over-limit-{light,dark}.png`: `PRY-EJ-003` (5 / 4) con el aviso «Por encima del límite de trabajo en
-  curso» y las acciones todavía disponibles.
-- `front-03-discard-reason-{light,dark}.png`: «Descartar tarea» abierto en una tarjeta con el motivo escrito.
-- `front-04-pending-causes-{light,dark}.png`: «Compromisos no cumplidos» con la causa editable, «Nueva tarea» y
-  el límite WIP editable.
-- `front-05-read-only-{light,dark}.png`: `PRY-EJ-002` de solo lectura, sin formularios ni acciones, límite como
-  texto y causa sin permiso de edición.
-- `front-06-320px-{light,dark}.png`: la pantalla completa a 320 px; comprobado en el navegador que
-  `document.documentElement.scrollWidth === 320`, sin desbordamiento horizontal. El tema oscuro a 320 px se fijó
-  con la preferencia guardada `rgb-theme`, ya que el botón de tema queda dentro del menú móvil.
+### Revisión del PR #155
+Tests en rojo antes del código para los fallos 1, 2 y 3.
+1. **Guardado con recarga fallida:** `onWrite` solo falla si falla la escritura. Si falla la recarga, el formulario se
+   cierra o se limpia y la pantalla avisa «Se guardó, pero no se pudo actualizar el tablero.» con «Actualizar», que solo
+   recarga. La causa ya guardada muestra «Motivo registrado.» para que no se envíe otra vez. Probado al crear, empezar y
+   registrar una causa.
+2. **Respuestas fuera de orden:** cada petición del tablero lleva un número y solo se pinta la última. Tras una
+   escritura se recarga la fase elegida en ese momento y, si la persona cambió de fase, no se le mueve el foco.
+   Añadido: si la escritura falla cuando ya se dejó la fase, el error sale en la pantalla, porque su formulario ya no
+   existe.
+3. **Selector de fase** siempre visible; conserva el foco al cargar y con error.
+4. **Tarjetas:** acción principal y «Más acciones». Si solo existe la principal, el segundo botón no aparece. Al abrir
+   «Editar» o «Descartar» el desplegable se cierra, y «Cancelar» devuelve el foco a «Más acciones».
+5. **Orden:** compromisos no cumplidos y «Nueva tarea» encima del tablero; límite dentro de «En curso». Plegar «Nueva
+   tarea» conserva el borrador.
+6. **Texto** de fase anterior corregido.
+
+Tests ajustados al diseño nuevo, sin quitar comprobaciones de comportamiento: abren antes el desplegable o el
+formulario; la lista vacía de compromisos ya no tiene texto, se comprueba que el bloque no aparece; el límite de solo
+lectura se comprueba en el contador «n / 4».
+
+Verificación sobre el código final (`origin/main` ya estaba incluido en la rama):
+- lint: 0 errores (2 avisos preexistentes en `auth.test.ts`); typecheck: limpio.
+- jest completo: **178 suites, 4131 tests en verde**.
+- `scripts/e2e-local.sh --fresh` (build de producción, API y Postgres reales): **3 tests E2E pasados**.
+- Con un guion temporal de Playwright sobre ese montaje se forzó un 500 solo en la recarga tras crear una tarea: aviso
+  visible, un único `POST` y una sola tarea después de «Actualizar».
+
+### Pantallazos (`docs/plans/RGB-40/screenshots/`, build real, datos ficticios, claro y oscuro)
+Rehechos tras la revisión y mirados uno a uno:
+- `front-01-board-{light,dark}.png`: tablero de `PRY-EJ-001`.
+- `front-02-over-limit-{light,dark}.png`: `PRY-EJ-003` (5 / 4) con el aviso de límite superado.
+- `front-03-discard-reason-{light,dark}.png`: descarte con el motivo escrito.
+- `front-04-pending-causes-{light,dark}.png`: causa de un compromiso no cumplido, encima del tablero.
+- `front-05-read-only-{light,dark}.png`: `PRY-EJ-002`, sin acciones ni formularios.
+- `front-06-320px-{light,dark}.png`: 320 px con «Más acciones» abierto; `scrollWidth === 320`.
+- `front-07-more-actions-{light,dark}.png`: «Más acciones» con dos compromisos que retirar.
+- `front-08-new-task-and-limit-{light,dark}.png`: «Nueva tarea» y «Cambiar límite» desplegados.
+- `front-09-saved-not-refreshed-{light,dark}.png`: guardado correcto con la recarga fallida (`PRY-2026-005`, demo).
 
 ### No verificado / notas
 - No se ha probado contra Supabase, Vercel, producción ni Notion, ni en dispositivos reales; no se tocaron otras

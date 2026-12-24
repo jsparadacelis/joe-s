@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import type { Member } from "@/lib/members";
@@ -12,17 +12,25 @@ export type NewTaskFormProps = {
   code: string;
   members: Member[];
   api: TasksApi;
+  /** Whether the form is unfolded: opening it moves the focus to the title. */
+  open: boolean;
   onWrite: WriteAndReload;
+  onSaved: () => void;
 };
 
 /** «Nueva tarea» (RGB-40): title and optional active assignee; the server still validates and decides permissions. */
-export function NewTaskForm({ code, members, api, onWrite }: NewTaskFormProps) {
+export function NewTaskForm({ code, members, api, open, onWrite, onSaved }: NewTaskFormProps) {
   const [title, setTitle] = useState("");
   const [assignee, setAssignee] = useState("");
   const [fieldError, setFieldError] = useState<PlacedError | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const titleRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (open) titleRef.current?.focus();
+  }, [open]);
 
   const choosable = members.filter((member) => member.status !== "revoked");
 
@@ -42,10 +50,10 @@ export function NewTaskForm({ code, members, api, onWrite }: NewTaskFormProps) {
     setFieldError(null);
     setFormError(null);
     try {
-      const created = await api.create(code, input);
-      await onWrite(async () => created, "Tarea creada", created.id);
+      await onWrite(() => api.create(code, input), "Tarea creada", (created) => created.id);
       setTitle("");
       setAssignee("");
+      onSaved();
     } catch (caught) {
       const placed = placeError(caught, ["title", "assignee_id"]);
       if (placed.field === "title" || placed.field === "assignee_id") {
@@ -69,6 +77,7 @@ export function NewTaskForm({ code, members, api, onWrite }: NewTaskFormProps) {
         {(control) => (
           <input
             {...control}
+            ref={titleRef}
             type="text"
             autoComplete="off"
             value={title}

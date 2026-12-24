@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { StatusChip } from "@/components/ui/StatusChip";
@@ -14,14 +15,21 @@ import {
   type Task,
   type TaskAction,
   type TaskChanges,
-  type TaskTransitionInput,
   type TasksApi,
   validateDiscardReason,
   validateTaskTitle,
 } from "@/lib/tasks";
 import { Field, ignoreRepeatSubmit, isRepeatClick, placeError, type PlacedError } from "./fields";
 
-export type WriteAndReload = <T>(write: () => Promise<T>, message: string, focusTaskId?: string) => Promise<void>;
+/**
+ * Runs a write and reloads the board. It rejects only when the write itself fails; if the change was saved
+ * but the reload failed it resolves, and the screen tells it.
+ */
+export type WriteAndReload = <T>(
+  write: () => Promise<T>,
+  message: string,
+  focusTaskId?: string | ((result: T) => string),
+) => Promise<void>;
 
 export type TaskCardProps = {
   code: string;
@@ -40,12 +48,16 @@ const TRANSITION_MESSAGES: Record<TaskAction, string> = {
   discard: "Tarea descartada",
 };
 
-const ACTIVE_FOR_TRANSITION: readonly TaskAction[] = ["start", "finish", "return", "reopen"];
+/** The action that stays on sight; every other one goes behind «Más acciones». */
+const MAIN_ACTIONS: readonly TaskAction[] = ["start", "finish", "reopen"];
 
 export function TaskCard({ code, task, members, weekStart, api, onWrite }: TaskCardProps) {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
 
   const [discardOpen, setDiscardOpen] = useState(false);
   const [discardDraft, setDiscardDraft] = useState("");
@@ -53,7 +65,6 @@ export function TaskCard({ code, task, members, weekStart, api, onWrite }: TaskC
   const [discardFormError, setDiscardFormError] = useState<string | null>(null);
   const [discardBusy, setDiscardBusy] = useState(false);
   const discardBusyRef = useRef(false);
-  const discardButtonRef = useRef<HTMLButtonElement>(null);
   const discardInputRef = useRef<HTMLTextAreaElement>(null);
 
   const [editOpen, setEditOpen] = useState(false);
@@ -63,20 +74,19 @@ export function TaskCard({ code, task, members, weekStart, api, onWrite }: TaskC
   const [editFormError, setEditFormError] = useState<string | null>(null);
   const [editBusy, setEditBusy] = useState(false);
   const editBusyRef = useRef(false);
-  const editButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (discardOpen) discardInputRef.current?.focus();
   }, [discardOpen]);
 
-  async function runTransition(event: MouseEvent<HTMLButtonElement>, action: TaskAction) {
+  async function run<T>(event: MouseEvent<HTMLButtonElement>, write: () => Promise<T>, message: string) {
     if (isRepeatClick(event) || busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
     setActionError(null);
-    const transition: TaskTransitionInput = { action };
     try {
-      await onWrite(() => api.transition(code, task.id, transition), TRANSITION_MESSAGES[action], task.id);
+      await onWrite(write, message, task.id);
+      setMoreOpen(false);
     } catch (caught) {
       setActionError(placeError(caught, []).message);
     } finally {
@@ -85,39 +95,20 @@ export function TaskCard({ code, task, members, weekStart, api, onWrite }: TaskC
     }
   }
 
-  async function commitWeek(event: MouseEvent<HTMLButtonElement>, week: string) {
-    if (isRepeatClick(event) || busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    setActionError(null);
-    try {
-      await onWrite(() => api.commit(code, task.id, week), "Tarea comprometida", task.id);
-    } catch (caught) {
-      setActionError(placeError(caught, []).message);
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
-  }
+  const runTransition = (event: MouseEvent<HTMLButtonElement>, action: TaskAction) =>
+    void run(event, () => api.transition(code, task.id, { action }), TRANSITION_MESSAGES[action]);
 
-  async function withdrawWeek(event: MouseEvent<HTMLButtonElement>, week: string) {
-    if (isRepeatClick(event) || busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    setActionError(null);
-    try {
-      await onWrite(() => api.withdraw(code, task.id, week), "Compromiso retirado", task.id);
-    } catch (caught) {
-      setActionError(placeError(caught, []).message);
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
+  function closeMoreOnEscape(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Escape" || !moreOpen) return;
+    event.stopPropagation();
+    setMoreOpen(false);
+    moreButtonRef.current?.focus();
   }
 
   function openDiscard(event: MouseEvent<HTMLButtonElement>) {
     if (isRepeatClick(event) || busyRef.current) return;
     setActionError(null);
+    setMoreOpen(false);
     setEditOpen(false);
     setDiscardDraft("");
     setDiscardError(undefined);
@@ -129,7 +120,7 @@ export function TaskCard({ code, task, members, weekStart, api, onWrite }: TaskC
     setDiscardOpen(false);
     setDiscardError(undefined);
     setDiscardFormError(null);
-    discardButtonRef.current?.focus();
+    moreButtonRef.current?.focus();
   }
 
   async function submitDiscard(event: FormEvent<HTMLFormElement>) {
@@ -165,6 +156,7 @@ export function TaskCard({ code, task, members, weekStart, api, onWrite }: TaskC
   function openEdit(event: MouseEvent<HTMLButtonElement>) {
     if (isRepeatClick(event) || busyRef.current) return;
     setActionError(null);
+    setMoreOpen(false);
     setDiscardOpen(false);
     setEditTitle(task.title);
     setEditAssignee(task.assignee_id ?? "");
@@ -177,7 +169,7 @@ export function TaskCard({ code, task, members, weekStart, api, onWrite }: TaskC
     setEditOpen(false);
     setEditError(null);
     setEditFormError(null);
-    editButtonRef.current?.focus();
+    moreButtonRef.current?.focus();
   }
 
   async function submitEdit(event: FormEvent<HTMLFormElement>) {
@@ -221,6 +213,12 @@ export function TaskCard({ code, task, members, weekStart, api, onWrite }: TaskC
   const extraAssignee =
     editAssignee !== "" && !choosable.some((m) => m.id === editAssignee) ? editAssignee : null;
 
+  const { actions, can_commit_weeks: commitWeeks, can_edit: canEdit } = task.permissions;
+  const mainAction = actions.find((action) => MAIN_ACTIONS.includes(action));
+  const withdrawable = task.commitments.filter((commitment) => commitment.permissions.can_withdraw);
+  const hasMore =
+    canEdit || commitWeeks.length > 0 || withdrawable.length > 0 || actions.some((action) => action !== mainAction);
+
   return (
     <article
       id={`task-${task.id}`}
@@ -245,88 +243,99 @@ export function TaskCard({ code, task, members, weekStart, api, onWrite }: TaskC
 
       {actionError ? <Notice tone="bad">{actionError}</Notice> : null}
 
-      <div className="flex min-w-0 flex-wrap gap-2">
-        {task.permissions.actions.map((action) =>
-          action === "discard" ? (
-            <Button
-              key={action}
-              ref={discardButtonRef}
-              size="sm"
-              aria-label={actionAriaLabel(action, task.title)}
-              disabled={busy}
-              onClick={openDiscard}
-            >
-              {ACTION_LABELS[action]}
-            </Button>
-          ) : ACTIVE_FOR_TRANSITION.includes(action) ? (
-            <Button
-              key={action}
-              size="sm"
-              variant={action === "start" || action === "finish" ? "primary" : "default"}
-              aria-label={actionAriaLabel(action, task.title)}
-              disabled={busy}
-              onClick={(event) => void runTransition(event, action)}
-            >
-              {ACTION_LABELS[action]}
-            </Button>
-          ) : null,
-        )}
-        {task.permissions.can_edit ? (
-          <Button
-            ref={editButtonRef}
-            size="sm"
-            aria-label={`Editar la tarea «${task.title}»`}
-            disabled={busy}
-            onClick={openEdit}
-          >
-            Editar
-          </Button>
-        ) : null}
-      </div>
-
-      {task.permissions.can_commit_weeks.length > 0 ? (
-        <div className="flex min-w-0 flex-wrap gap-2">
-          {task.permissions.can_commit_weeks.map((week) => {
-            const current = week === weekStart;
-            return (
+      {mainAction || hasMore ? (
+        <div className="flex min-w-0 flex-col gap-2" onKeyDown={closeMoreOnEscape}>
+          <div className="flex min-w-0 flex-wrap gap-2">
+            {mainAction ? (
               <Button
-                key={`commit-${week}`}
                 size="sm"
-                aria-label={
-                  current
-                    ? `Comprometer para esta semana la tarea «${task.title}»`
-                    : `Comprometer para la próxima semana la tarea «${task.title}»`
-                }
+                variant={mainAction === "reopen" ? "default" : "primary"}
+                aria-label={actionAriaLabel(mainAction, task.title)}
                 disabled={busy}
-                onClick={(event) => void commitWeek(event, week)}
+                onClick={(event) => runTransition(event, mainAction)}
               >
-                {current ? "Comprometer esta semana" : "Comprometer la próxima semana"}
+                {ACTION_LABELS[mainAction]}
               </Button>
-            );
-          })}
-        </div>
-      ) : null}
+            ) : null}
+            {hasMore ? (
+              <Button
+                ref={moreButtonRef}
+                size="sm"
+                aria-label={`Más acciones de la tarea «${task.title}»`}
+                aria-expanded={moreOpen}
+                aria-controls={`more-${task.id}`}
+                onClick={(event) => {
+                  if (!isRepeatClick(event)) setMoreOpen(!moreOpen);
+                }}
+              >
+                Más acciones
+                <ChevronDown aria-hidden="true" size={14} className={moreOpen ? "rotate-180" : ""} />
+              </Button>
+            ) : null}
+          </div>
 
-      {task.commitments.some((commitment) => commitment.permissions.can_withdraw) ? (
-        <div className="flex min-w-0 flex-wrap gap-2">
-          {task.commitments
-            .filter((commitment) => commitment.permissions.can_withdraw)
-            .map((commitment) => {
-              const current = commitment.week_start === weekStart;
-              const next = commitment.week_start === addDaysIso(weekStart, 7);
-              const when = current ? "esta semana" : next ? "la próxima semana" : "esa semana";
-              return (
-                <Button
-                  key={`withdraw-${commitment.week_start}`}
-                  size="sm"
-                  aria-label={`Retirar el compromiso de ${when} de la tarea «${task.title}»`}
-                  disabled={busy}
-                  onClick={(event) => void withdrawWeek(event, commitment.week_start)}
-                >
-                  Retirar compromiso
-                </Button>
-              );
-            })}
+          {hasMore ? (
+            <div id={`more-${task.id}`} hidden={!moreOpen}>
+              <div className="flex min-w-0 flex-col gap-1.5 rounded-base bg-surface-2 p-2">
+                {actions.includes("return") ? (
+                  <Button
+                    size="sm"
+                    aria-label={actionAriaLabel("return", task.title)}
+                    disabled={busy}
+                    onClick={(event) => runTransition(event, "return")}
+                  >
+                    {ACTION_LABELS.return}
+                  </Button>
+                ) : null}
+                {commitWeeks.map((week) => {
+                  const current = week === weekStart;
+                  return (
+                    <Button
+                      key={`commit-${week}`}
+                      size="sm"
+                      aria-label={`Comprometer para ${current ? "esta semana" : "la próxima semana"} la tarea «${task.title}»`}
+                      disabled={busy}
+                      onClick={(event) => void run(event, () => api.commit(code, task.id, week), "Tarea comprometida")}
+                    >
+                      {current ? "Comprometer esta semana" : "Comprometer la próxima semana"}
+                    </Button>
+                  );
+                })}
+                {withdrawable.map(({ week_start: week }) => {
+                  const current = week === weekStart;
+                  const next = week === addDaysIso(weekStart, 7);
+                  const when = current ? "esta semana" : next ? "la próxima semana" : "esa semana";
+                  const short = current ? "esta semana" : next ? "la próxima" : "esa semana";
+                  return (
+                    <Button
+                      key={`withdraw-${week}`}
+                      size="sm"
+                      aria-label={`Retirar el compromiso de ${when} de la tarea «${task.title}»`}
+                      disabled={busy}
+                      onClick={(event) => void run(event, () => api.withdraw(code, task.id, week), "Compromiso retirado")}
+                    >
+                      {withdrawable.length > 1 ? `Retirar el de ${short}` : "Retirar compromiso"}
+                    </Button>
+                  );
+                })}
+                {canEdit ? (
+                  <Button size="sm" aria-label={`Editar la tarea «${task.title}»`} disabled={busy} onClick={openEdit}>
+                    Editar
+                  </Button>
+                ) : null}
+                {actions.includes("discard") ? (
+                  <Button
+                    size="sm"
+                    aria-label={actionAriaLabel("discard", task.title)}
+                    disabled={busy}
+                    onClick={openDiscard}
+                  >
+                    {ACTION_LABELS.discard}
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

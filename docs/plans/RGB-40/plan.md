@@ -224,19 +224,27 @@ tras cada escritura.
 ### Criterios
 - **Cabecera:** «Semana del 21 al 27 de diciembre» a partir de `week_start` (fechas en UTC, nunca con la zona del
   navegador) y «Compromiso: N tareas · cumplidas M · lo no cumplido se registra con su causa desde el viernes».
-- **Fase:** selector de 0 a 7 con la fase actual por defecto; fases anteriores solo lectura con aviso; futuras vacías
-  con aviso.
+- **Fase:** selector de 0 a 7 con la fase actual por defecto, siempre visible (también al cargar y con error); fases
+  anteriores con el aviso «Fase anterior: sus tareas son de solo lectura.» (un compromiso futuro suyo sí se puede
+  retirar); futuras vacías con aviso.
+- **Orden:** cabecera y fase; «Compromisos no cumplidos», solo si hay alguno; botón «Nueva tarea»; tablero.
 - **Columnas:** «Por hacer», «En curso» con contador `en curso / wip_limit` y «Hecho esta semana». Si `over_limit`,
   texto «Por encima del límite de trabajo en curso» además del color; avisa y no bloquea.
 - **Tarjeta:** título, responsable (correo del miembro o «Sin responsable»), etiqueta «comprometida» (semana actual)
   o «comprometida la próxima semana», acciones según `permissions.actions` (Empezar, Hecho, Volver a por hacer,
   Reabrir, Descartar con motivo obligatorio), comprometer semana actual/siguiente según `can_commit_weeks`, retirar
-  según `can_withdraw`, y editar título y responsable según `can_edit`.
-- **Nueva tarea:** formulario «Nueva tarea» (título y responsable opcional entre miembros no revocados) solo si
+  según `can_withdraw`, y editar título y responsable según `can_edit`. A la vista solo la acción principal (Empezar,
+  Hecho o Reabrir) y «Más acciones», que despliega el resto (`aria-expanded`, cierre con Escape y foco de vuelta).
+  Con dos compromisos, «Retirar el de esta semana» y «Retirar el de la próxima».
+- **Nueva tarea:** botón que despliega el formulario (título y responsable opcional entre miembros no revocados) solo si
   `permissions.can_edit`.
 - **Compromisos no cumplidos:** `pending_causes` con tarea, fase y semana; motivo obligatorio (máx. 1000) editable
   solo si `can_record_cause`, legible sin permiso.
-- **Límite WIP:** editable entre 1 y 20 solo si `can_edit_wip_limit`.
+- **Límite WIP:** dentro de «En curso», junto al contador; «Cambiar límite» despliega el campo (1 a 20) solo si
+  `can_edit_wip_limit`.
+- **Guardado sin recarga:** si la escritura va bien y falla la recarga, el formulario se cierra y la pantalla avisa «Se
+  guardó, pero no se pudo actualizar el tablero.» con «Actualizar», que solo recarga.
+- **Respuestas fuera de orden:** solo se pinta la respuesta de la última petición, para la última fase elegida.
 - **Reglas de interfaz:** tras cada escritura se recarga el tablero (`GET /tasks?phase=N`), sin fiarse de las
   respuestas individuales que traen `commitments: []`; errores del servidor en español junto al campo o acción;
   segundo clic de doble clic ignorado; lo escrito se conserva si falla; estados de carga, error con reintento y
@@ -258,7 +266,8 @@ tras cada escritura.
 - E2E: `frontend/e2e/tasks-board.spec.ts` (crear, comprometer, empezar, terminar, descartar, superar el límite y
   rol sin permiso; sin depender del día de la semana) y alta en `test:e2e`.
 - Pantallazos: `docs/plans/RGB-40/screenshots/front-*.png` (claro y oscuro): tablero, límite superado, descartar
-  con motivo, compromisos no cumplidos, solo lectura y 320 px.
+  con motivo, compromisos no cumplidos, solo lectura, 320 px, «Más acciones», formularios desplegados y guardado sin
+  recarga.
 
 ### Simulación de los `PRY-EJ-*`
 Sin red: `PRY-EJ-001` (fase 3, editor) con tareas en las tres columnas, compromisos de la semana actual y la

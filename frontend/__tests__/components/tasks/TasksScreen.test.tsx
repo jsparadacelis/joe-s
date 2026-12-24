@@ -13,13 +13,20 @@
  *     semana», actions from permissions.actions (Empezar, Hecho, Volver a por hacer, Reabrir, Descartar with a
  *     required reason), commit buttons from permissions.can_commit_weeks, withdraw from can_withdraw and edit title
  *     and assignee from can_edit. All action/submit buttons include the task title in their accessible name.
- *   - «Nueva tarea» only when permissions.can_edit; «Compromisos no cumplidos» with task, phase, week and cause
- *     (required, <= 1000) editable only when can_record_cause; WIP limit 1..20 only when can_edit_wip_limit.
+ *     On sight only the main action (start, finish or reopen); the rest behind «Más acciones» (aria-expanded,
+ *     Escape closes it and returns the focus).
+ *   - Above the board: «Compromisos no cumplidos» (only when there is any) with task, phase, week and cause
+ *     (required, <= 1000) editable only when can_record_cause; and a «Nueva tarea» button that unfolds the form,
+ *     only when permissions.can_edit. The WIP limit 1..20 is edited inside «En curso» behind «Cambiar límite»,
+ *     only when can_edit_wip_limit.
  *   - Every write reloads the board with api.board(code, phase). Errors next to the field (422 with field) or in an
  *     alert; the second click of a double click never fires a second action; drafts stay after a failure; focus
  *     moves to the moved card or the status notice after moving.
+ *   - A saved write whose reload fails is never shown as an error: the form closes and the screen says «Se guardó,
+ *     pero no se pudo actualizar el tablero.» with «Actualizar», which only reloads.
+ *   - Only the answer to the last request, for the last chosen phase, is painted. The phase selector never leaves.
  */
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { TasksScreen } from "@/components/tasks/TasksScreen";
@@ -71,6 +78,31 @@ function setup(initialBoard: TaskBoard | null = board(), api = fakeApi(), props:
 
 const card = (title: string) => screen.getByRole("article", { name: `Tarea: ${title}` });
 const column = (name: string) => screen.getByRole("region", { name });
+type User = ReturnType<typeof userEvent.setup>;
+const moreButton = (title: string) =>
+  within(card(title)).getByRole("button", { name: `Más acciones de la tarea «${title}»` });
+const openMore = (user: User, title: string) => user.click(moreButton(title));
+
+async function openNewTask(user: User) {
+  await user.click(screen.getByRole("button", { name: "Nueva tarea" }));
+  return screen.getByRole("form", { name: "Nueva tarea" });
+}
+
+async function openWipLimit(user: User) {
+  await user.click(within(column("En curso")).getByRole("button", { name: "Cambiar límite" }));
+  return within(column("En curso")).getByRole("form", { name: "Editar límite de trabajo en curso" });
+}
+
+/** A promise settled by hand, to decide the order in which the answers arrive. */
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((ok, fail) => {
+    resolve = ok;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
 
 describe("header and columns", () => {
   it("shows the week range from week_start and the commitment summary", () => {
@@ -137,7 +169,7 @@ describe("header and columns", () => {
     expect(within(progress).getByText("2 / 1")).toBeInTheDocument();
     expect(within(progress).getByText("Por encima del límite de trabajo en curso")).toBeInTheDocument();
     // It only warns: the person can still create and move tasks.
-    const form = screen.getByRole("form", { name: "Nueva tarea" });
+    const form = await openNewTask(user);
     await user.type(within(form).getByLabelText("Título"), "Otra tarea (ejemplo)");
     await user.click(within(form).getByRole("button", { name: "Crear tarea" }));
     await waitFor(() => expect(api.create).toHaveBeenCalled());
@@ -161,10 +193,11 @@ describe("cards, assignees and commitments", () => {
     expect(within(card(next.title)).getByText("Tarea de la próxima semana (ejemplo)")).toHaveClass("wrap-anywhere");
   });
 
-  it("offers the actions the server allows, each named with the task title", () => {
-    setup(board({ columns: { todo: [TODO_TASK], in_progress: [], done_this_week: [] } }));
+  it("offers the actions the server allows, each named with the task title", async () => {
+    const { user } = setup(board({ columns: { todo: [TODO_TASK], in_progress: [], done_this_week: [] } }));
     const panel = card(TODO_TASK.title);
     expect(within(panel).getByRole("button", { name: `Empezar la tarea «${TODO_TASK.title}»` })).toHaveTextContent("Empezar");
+    await openMore(user, TODO_TASK.title);
     expect(within(panel).getByRole("button", { name: `Descartar la tarea «${TODO_TASK.title}»` })).toHaveTextContent("Descartar");
     expect(within(panel).queryByRole("button", { name: /Marcar como hecha/ })).not.toBeInTheDocument();
     expect(within(panel).queryByRole("button", { name: /Volver a por hacer/ })).not.toBeInTheDocument();
@@ -199,6 +232,7 @@ describe("cards, assignees and commitments", () => {
       });
       const api = fakeApi({ board: jest.fn().mockResolvedValue(initial) });
       const view = setup(initial, api);
+      if (action === "return") await openMore(view.user, item.title);
       await view.user.click(within(card(item.title)).getByRole("button", { name: new RegExp(labelPart, "i") }));
       await waitFor(() => expect(api.transition).toHaveBeenCalledWith(CODE, item.id, { action }));
       expect(await screen.findByText(message)).toBeInTheDocument();
@@ -216,6 +250,7 @@ describe("cards, assignees and commitments", () => {
     const api = fakeApi({ board: jest.fn().mockResolvedValue(board({ columns: { todo: [onlyNext], in_progress: [], done_this_week: [] } })) });
     const { user } = setup(board({ columns: { todo: [onlyNext], in_progress: [], done_this_week: [] } }), api);
     const panel = card(onlyNext.title);
+    await openMore(user, onlyNext.title);
     expect(
       within(panel).queryByRole("button", { name: `Comprometer para esta semana la tarea «${onlyNext.title}»` }),
     ).not.toBeInTheDocument();
@@ -241,6 +276,8 @@ describe("cards, assignees and commitments", () => {
     const current = board({ columns: { todo: [withdrawable, locked], in_progress: [], done_this_week: [] } });
     const api = fakeApi({ board: jest.fn().mockResolvedValue(current) });
     const { user } = setup(current, api);
+    await openMore(user, withdrawable.title);
+    await openMore(user, locked.title);
     const withdraw = within(card(withdrawable.title)).getByRole("button", {
       name: `Retirar el compromiso de esta semana de la tarea «${withdrawable.title}»`,
     });
@@ -263,6 +300,7 @@ describe("cards, assignees and commitments", () => {
     });
     const { user } = setup(initial, api);
     const panel = card(TODO_TASK.title);
+    await openMore(user, TODO_TASK.title);
     await user.click(within(panel).getByRole("button", { name: `Descartar la tarea «${TODO_TASK.title}»` }));
     const form = within(panel).getByRole("form", { name: `Descartar tarea «${TODO_TASK.title}»` });
     const reason = within(form).getByLabelText(/Motivo del descarte/);
@@ -286,15 +324,15 @@ describe("cards, assignees and commitments", () => {
     expect(await screen.findByText("Tarea descartada")).toBeInTheDocument();
   });
 
-  it("cancels a discard and brings the focus back to its action", async () => {
+  it("cancels a discard and brings the focus back to «Más acciones»", async () => {
     const { user } = setup(board({ columns: { todo: [TODO_TASK], in_progress: [], done_this_week: [] } }));
     const panel = card(TODO_TASK.title);
-    const discard = within(panel).getByRole("button", { name: `Descartar la tarea «${TODO_TASK.title}»` });
-    await user.click(discard);
+    await openMore(user, TODO_TASK.title);
+    await user.click(within(panel).getByRole("button", { name: `Descartar la tarea «${TODO_TASK.title}»` }));
     const form = within(panel).getByRole("form", { name: `Descartar tarea «${TODO_TASK.title}»` });
     expect(within(form).getByLabelText(/Motivo del descarte/)).toHaveFocus();
     await user.click(within(form).getByRole("button", { name: "Cancelar" }));
-    expect(discard).toHaveFocus();
+    expect(moreButton(TODO_TASK.title)).toHaveFocus();
     expect(within(panel).queryByRole("form", { name: `Descartar tarea «${TODO_TASK.title}»` })).not.toBeInTheDocument();
   });
 
@@ -309,6 +347,7 @@ describe("cards, assignees and commitments", () => {
       board: jest.fn().mockResolvedValue(board({ columns: { todo: [edited], in_progress: [], done_this_week: [] } })),
     });
     const { user } = setup(initial, api);
+    await openMore(user, TODO_TASK.title);
     await user.click(within(card(TODO_TASK.title)).getByRole("button", { name: `Editar la tarea «${TODO_TASK.title}»` }));
     const form = screen.getByRole("form", { name: `Editar tarea «${TODO_TASK.title}»` });
     const title = within(form).getByLabelText("Título");
@@ -358,7 +397,7 @@ describe("cards, assignees and commitments", () => {
     release(TODO_TASK);
     await waitFor(() => expect(api.board).toHaveBeenCalled());
 
-    const create = screen.getByRole("form", { name: "Nueva tarea" });
+    const create = await openNewTask(user);
     const title = within(create).getByLabelText("Título");
     await user.type(title, "Tarea doble (ejemplo)");
     const submit = within(create).getByRole("button", { name: "Crear tarea" });
@@ -375,7 +414,7 @@ describe("new task", () => {
       board: jest.fn().mockResolvedValue(board({ columns: { todo: [created], in_progress: [], done_this_week: [] } })),
     });
     const { user } = setup(board(), api);
-    const form = screen.getByRole("form", { name: "Nueva tarea" });
+    const form = await openNewTask(user);
     expect(within(form).getByLabelText("Título")).toHaveValue("");
     const options = within(within(form).getByLabelText("Responsable"))
       .getAllByRole("option")
@@ -392,7 +431,10 @@ describe("new task", () => {
     );
     expect(api.board).toHaveBeenCalledWith(CODE, 3);
     expect(await screen.findByText("Tarea creada")).toBeInTheDocument();
-    expect(within(form).getByLabelText("Título")).toHaveValue("");
+    // Folded and clean: opening it again starts a new task.
+    expect(screen.queryByRole("form", { name: "Nueva tarea" })).not.toBeInTheDocument();
+    expect(card("Nueva tarea (ejemplo)")).toHaveFocus();
+    expect(within(await openNewTask(user)).getByLabelText("Título")).toHaveValue("");
     expect(card("Nueva tarea (ejemplo)")).toBeInTheDocument();
   });
 
@@ -405,7 +447,7 @@ describe("new task", () => {
         .mockResolvedValue(task({ id: "TSK-EJ-021", title: "Sin responsable (ejemplo)", assignee_id: null })),
     });
     const { user } = setup(board(), api);
-    const form = screen.getByRole("form", { name: "Nueva tarea" });
+    const form = await openNewTask(user);
     const title = within(form).getByLabelText("Título");
     await user.type(title, "  Sin responsable (ejemplo)  ");
     await user.click(within(form).getByRole("button", { name: "Crear tarea" }));
@@ -421,7 +463,7 @@ describe("new task", () => {
     const message = "No tienes permiso para modificar las tareas ni los compromisos de este proyecto.";
     const api = fakeApi({ create: jest.fn().mockRejectedValue(new ApiError(403, "forbidden", message)) });
     const { user } = setup(board(), api);
-    const form = screen.getByRole("form", { name: "Nueva tarea" });
+    const form = await openNewTask(user);
     const title = within(form).getByLabelText("Título");
     await user.type(title, "Tarea rechazada (ejemplo)");
     await user.click(within(form).getByRole("button", { name: "Crear tarea" }));
@@ -431,7 +473,23 @@ describe("new task", () => {
 
   it("is hidden for a read-only board", () => {
     setup(board({ permissions: { can_edit: false, can_edit_wip_limit: true } }));
+    expect(screen.queryByRole("button", { name: "Nueva tarea" })).not.toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Nueva tarea" })).not.toBeInTheDocument();
+  });
+
+  it("sits above the board, folded; it unfolds on its title and keeps the draft when folded again", async () => {
+    const { user } = setup(board());
+    const toggle = screen.getByRole("button", { name: "Nueva tarea" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("form", { name: "Nueva tarea" })).not.toBeInTheDocument();
+    expect(toggle.compareDocumentPosition(column("Por hacer")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const form = await openNewTask(user);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(within(form).getByLabelText("Título")).toHaveFocus();
+    await user.type(within(form).getByLabelText("Título"), "A medias (ejemplo)");
+    await user.click(toggle);
+    expect(screen.queryByRole("form", { name: "Nueva tarea" })).not.toBeInTheDocument();
+    expect(within(await openNewTask(user)).getByLabelText("Título")).toHaveValue("A medias (ejemplo)");
   });
 });
 
@@ -461,7 +519,7 @@ describe("pending miss causes", () => {
     );
     expect(api.board).toHaveBeenCalledWith(CODE, 3);
     expect(await screen.findByText("Motivo de incumplimiento registrado")).toBeInTheDocument();
-    expect(screen.getByText("No hay compromisos incumplidos pendientes de motivo.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Compromisos no cumplidos" })).not.toBeInTheDocument();
   });
 
   it("places a 422 cause error next to the field and preserves the text", async () => {
@@ -491,16 +549,17 @@ describe("pending miss causes", () => {
     expect(within(form).getByLabelText(/Motivo de incumplimiento/)).toHaveValue("Motivo (ejemplo).");
   });
 
-  it("without can_record_cause it is read only; an empty list says so", () => {
+  it("without can_record_cause it is read only; it sits above the board and only when there is any", () => {
     const readOnly = pendingCause({ can_record_cause: false });
     const view = setup(board({ pending_causes: [readOnly] }));
     const block = within(screen.getByRole("region", { name: "Compromisos no cumplidos" })).getByRole("listitem");
     expect(block).toHaveTextContent(readOnly.task_title);
     expect(within(block).queryByRole("textbox")).not.toBeInTheDocument();
     expect(within(block).getByText("Solo el equipo que edita el proyecto puede registrar el motivo.")).toBeInTheDocument();
+    expect(block.compareDocumentPosition(column("Por hacer")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     view.unmount();
     setup(board({ pending_causes: [] }));
-    expect(screen.getByText("No hay compromisos incumplidos pendientes de motivo.")).toBeInTheDocument();
+    expect(screen.queryByText("Compromisos no cumplidos")).not.toBeInTheDocument();
   });
 });
 
@@ -511,7 +570,7 @@ describe("WIP limit", () => {
       board: jest.fn().mockResolvedValue(board({ wip_limit: 6 })),
     });
     const { user } = setup(board({ wip_limit: 4 }), api);
-    const form = screen.getByRole("form", { name: "Editar límite de trabajo en curso" });
+    const form = await openWipLimit(user);
     const input = within(form).getByLabelText("Límite de trabajo en curso");
     expect(input).toHaveValue(4);
     await user.clear(input);
@@ -525,14 +584,16 @@ describe("WIP limit", () => {
     await waitFor(() => expect(api.setWipLimit).toHaveBeenCalledWith(CODE, 6));
     expect(api.board).toHaveBeenCalledWith(CODE, 3);
     expect(await screen.findByText("Límite de trabajo en curso actualizado")).toBeInTheDocument();
-    expect(screen.getByLabelText("Límite de trabajo en curso")).toHaveValue(6);
+    expect(within(column("En curso")).getByText("0 / 6")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Editar límite de trabajo en curso" })).not.toBeInTheDocument();
+    expect(within(await openWipLimit(user)).getByLabelText("Límite de trabajo en curso")).toHaveValue(6);
   });
 
   it("places a 422 limit error next to the field and preserves the value", async () => {
     const message = "El campo «Límite WIP» no es válido: debe ser un número entero entre 1 y 20.";
     const api = fakeApi({ setWipLimit: jest.fn().mockRejectedValue(new ApiError(422, "invalid_field", message, "limit")) });
     const { user } = setup(board({ wip_limit: 4 }), api);
-    const form = screen.getByRole("form", { name: "Editar límite de trabajo en curso" });
+    const form = await openWipLimit(user);
     const input = within(form).getByLabelText("Límite de trabajo en curso");
     await user.clear(input);
     await user.type(input, "5");
@@ -544,12 +605,252 @@ describe("WIP limit", () => {
 
   it("is read only without can_edit_wip_limit", () => {
     setup(board({ wip_limit: 4, permissions: { can_edit: true, can_edit_wip_limit: false } }));
+    expect(screen.queryByRole("button", { name: "Cambiar límite" })).not.toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Editar límite de trabajo en curso" })).not.toBeInTheDocument();
-    expect(screen.getByText("Límite de trabajo en curso: 4")).toBeInTheDocument();
+    expect(within(column("En curso")).getByText("0 / 4")).toBeInTheDocument();
+  });
+});
+
+describe("«Más acciones»", () => {
+  const both = task({
+    id: "TSK-EJ-030",
+    title: "Tarea con dos compromisos (ejemplo)",
+    status: "in_progress",
+    permissions: { can_edit: true, actions: ["finish", "return", "discard"], can_commit_weeks: [] },
+    commitments: [taskCommitment({ week_start: WEEK }), taskCommitment({ week_start: NEXT_WEEK })],
+  });
+  const oneTask = (item: Task) => board({ columns: { todo: [], in_progress: [item], done_this_week: [] } });
+
+  it("shows only the main action until it is unfolded", async () => {
+    const { user } = setup(oneTask(both));
+    const visible = () => within(card(both.title)).getAllByRole("button").map((b) => b.textContent);
+    expect(visible()).toEqual(["Hecho", "Más acciones"]);
+    expect(moreButton(both.title)).toHaveAttribute("aria-expanded", "false");
+    await openMore(user, both.title);
+    expect(moreButton(both.title)).toHaveAttribute("aria-expanded", "true");
+    expect(visible()).toEqual([
+      "Hecho",
+      "Más acciones",
+      "Volver a por hacer",
+      "Retirar el de esta semana",
+      "Retirar el de la próxima",
+      "Editar",
+      "Descartar",
+    ]);
+  });
+
+  it("closes with Escape from any of its buttons and returns the focus", async () => {
+    const { user } = setup(oneTask(both));
+    await openMore(user, both.title);
+    within(card(both.title)).getByRole("button", { name: /Editar la tarea/ }).focus();
+    await user.keyboard("{Escape}");
+    expect(moreButton(both.title)).toHaveAttribute("aria-expanded", "false");
+    expect(moreButton(both.title)).toHaveFocus();
+    expect(within(card(both.title)).queryByRole("button", { name: /Editar la tarea/ })).not.toBeInTheDocument();
+  });
+
+  it("is not offered when the main action is the only one", () => {
+    setup(board({ columns: { todo: [], in_progress: [], done_this_week: [DONE_TASK] } }));
+    expect(within(card(DONE_TASK.title)).getAllByRole("button").map((b) => b.textContent)).toEqual(["Reabrir"]);
+  });
+
+  it("closes after a saved action and stays open, with the reason, after a refused one", async () => {
+    const api = fakeApi({
+      board: jest.fn().mockResolvedValue(oneTask(both)),
+      withdraw: jest
+        .fn()
+        .mockRejectedValueOnce(new ApiError(409, "withdrawal_closed", "El compromiso ya no se puede retirar."))
+        .mockResolvedValue({}),
+    });
+    const { user } = setup(oneTask(both), api);
+    await openMore(user, both.title);
+    const withdrawNext = () => within(card(both.title)).getByRole("button", { name: /Retirar el compromiso de la próxima/ });
+    await user.click(withdrawNext());
+    expect(await within(card(both.title)).findByRole("alert")).toHaveTextContent("El compromiso ya no se puede retirar.");
+    await user.click(withdrawNext());
+    expect(await screen.findByText("Compromiso retirado")).toBeInTheDocument();
+    expect(api.withdraw).toHaveBeenLastCalledWith(CODE, both.id, NEXT_WEEK);
+    expect(moreButton(both.title)).toHaveAttribute("aria-expanded", "false");
+    expect(card(both.title)).toHaveFocus();
+  });
+});
+
+describe("saved, but the board could not be reloaded", () => {
+  const SAVED = "Se guardó, pero no se pudo actualizar el tablero.";
+  const failing = () =>
+    jest.fn().mockResolvedValue(board()).mockRejectedValueOnce(new ApiError(500, "boom", "El servidor falló."));
+
+  it("creating: folds and clears the form, and «Actualizar» only reloads", async () => {
+    const created = task({ id: "TSK-EJ-040", title: "Creada una vez (ejemplo)" });
+    const api = fakeApi({
+      create: jest.fn().mockResolvedValue(created),
+      board: failing()
+        .mockRejectedValueOnce(new ApiError(500, "boom", "El servidor falló."))
+        .mockResolvedValue(board({ columns: { todo: [created], in_progress: [], done_this_week: [] } })),
+    });
+    const { user } = setup(board(), api);
+    const form = await openNewTask(user);
+    await user.type(within(form).getByLabelText("Título"), created.title);
+    await user.click(within(form).getByRole("button", { name: "Crear tarea" }));
+    const notice = (await screen.findByText(SAVED)).closest("[role=status]");
+    expect(notice).toHaveFocus();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText("El servidor falló.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Nueva tarea" })).not.toBeInTheDocument();
+    expect(within(await openNewTask(user)).getByLabelText("Título")).toHaveValue("");
+    expect(column("Por hacer")).toBeInTheDocument();
+
+    // A second failure keeps the notice; the next success removes it.
+    await user.click(screen.getByRole("button", { name: "Actualizar" }));
+    await waitFor(() => expect(api.board).toHaveBeenCalledTimes(2));
+    await user.click(await screen.findByRole("button", { name: "Actualizar" }));
+    expect(await screen.findByRole("article", { name: `Tarea: ${created.title}` })).toBeInTheDocument();
+    expect(screen.queryByText(SAVED)).not.toBeInTheDocument();
+    expect(screen.getByText("Tablero actualizado")).toHaveFocus();
+    expect(api.board).toHaveBeenCalledTimes(3);
+    expect(api.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("starting a task: no error on the card", async () => {
+    const api = fakeApi({ board: failing() });
+    const { user } = setup(board({ columns: { todo: [TODO_TASK], in_progress: [], done_this_week: [] } }), api);
+    await user.click(within(card(TODO_TASK.title)).getByRole("button", { name: /Empezar la tarea/ }));
+    expect(await screen.findByText(SAVED)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Actualizar" }));
+    await waitFor(() => expect(screen.queryByText(SAVED)).not.toBeInTheDocument());
+    expect(api.transition).toHaveBeenCalledTimes(1);
+  });
+
+  it("recording a cause: closes its form so it cannot be sent again", async () => {
+    const item = pendingCause();
+    const api = fakeApi({ board: failing() });
+    const { user } = setup(board({ pending_causes: [item] }), api);
+    const form = screen.getByRole("form", { name: `Registrar motivo de «${item.task_title}»` });
+    await user.type(within(form).getByLabelText(/Motivo de incumplimiento/), "Faltaba un dato (ejemplo).");
+    await user.click(within(form).getByRole("button", { name: "Registrar motivo" }));
+    expect(await screen.findByText(SAVED)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: /Registrar motivo/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Motivo registrado.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Actualizar" }));
+    await waitFor(() => expect(screen.queryByText(item.task_title)).not.toBeInTheDocument());
+    expect(api.recordCause).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("answers out of order", () => {
+  const boardWith = (phase: number, title: string) =>
+    board({
+      phase,
+      columns: { todo: [task({ id: `TSK-EJ-P${phase}`, phase, title })], in_progress: [], done_this_week: [] },
+    });
+
+  it("two phase changes in a row: only the last chosen phase is painted", async () => {
+    const answers = { 1: deferred<TaskBoard>(), 2: deferred<TaskBoard>() };
+    const api = fakeApi({ board: jest.fn((_code: string, phase: 1 | 2) => answers[phase].promise) });
+    const { user } = setup(board(), api);
+    await user.selectOptions(screen.getByLabelText("Fase"), "1");
+    await user.selectOptions(screen.getByLabelText("Fase"), "2");
+    await act(async () => answers[1].resolve(boardWith(1, "De la fase 1 (ejemplo)")));
+    expect(screen.queryByText("De la fase 1 (ejemplo)")).not.toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Cargando las tareas…" })).toBeInTheDocument();
+    await act(async () => answers[2].resolve(boardWith(2, "De la fase 2 (ejemplo)")));
+    expect(screen.getByText("De la fase 2 (ejemplo)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Fase")).toHaveValue("2");
+  });
+
+  it("a late failure of an abandoned phase does not hide the chosen one", async () => {
+    const answers = { 1: deferred<TaskBoard>(), 2: deferred<TaskBoard>() };
+    const api = fakeApi({ board: jest.fn((_code: string, phase: 1 | 2) => answers[phase].promise) });
+    const { user } = setup(board(), api);
+    await user.selectOptions(screen.getByLabelText("Fase"), "1");
+    await user.selectOptions(screen.getByLabelText("Fase"), "2");
+    await act(async () => answers[2].resolve(boardWith(2, "De la fase 2 (ejemplo)")));
+    await act(async () => answers[1].reject(new ApiError(500, "boom", "El servidor falló.")));
+    expect(screen.getByText("De la fase 2 (ejemplo)")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("a phase change during a write reloads the chosen phase and leaves the focus alone", async () => {
+    const write = deferred<Task>();
+    const api = fakeApi({
+      transition: jest.fn(() => write.promise),
+      board: jest.fn(async (_code: string, phase: number) => boardWith(phase, `De la fase ${phase} (ejemplo)`)),
+    });
+    const { user } = setup(boardWith(3, "De la fase 3 (ejemplo)"), api);
+    await user.click(screen.getByRole("button", { name: /Empezar la tarea/ }));
+    await user.selectOptions(screen.getByLabelText("Fase"), "2");
+    expect(await screen.findByText("De la fase 2 (ejemplo)")).toBeInTheDocument();
+    screen.getByLabelText("Fase").focus();
+    await act(async () => write.resolve(task()));
+    expect(await screen.findByText("Tarea movida a En curso")).toBeInTheDocument();
+    expect(api.board.mock.calls.map(([, phase]) => phase)).toEqual([2, 2]);
+    expect(screen.getByText("De la fase 2 (ejemplo)")).toBeInTheDocument();
+    expect(screen.queryByText("De la fase 3 (ejemplo)")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Fase")).toHaveFocus();
+  });
+
+  it("a phase change during the reload of a write discards that reload", async () => {
+    const reload = deferred<TaskBoard>();
+    const api = fakeApi({
+      board: jest.fn((_code: string, phase: number) =>
+        phase === 3 ? reload.promise : Promise.resolve(boardWith(phase, "De la fase 2 (ejemplo)")),
+      ),
+    });
+    const { user } = setup(boardWith(3, "De la fase 3 (ejemplo)"), api);
+    await user.click(screen.getByRole("button", { name: /Empezar la tarea/ }));
+    await waitFor(() => expect(api.board).toHaveBeenCalledWith(CODE, 3));
+    await user.selectOptions(screen.getByLabelText("Fase"), "2");
+    await act(async () => reload.resolve(boardWith(3, "De la fase 3 (ejemplo)")));
+    expect(screen.getByText("De la fase 2 (ejemplo)")).toBeInTheDocument();
+    expect(screen.queryByText("De la fase 3 (ejemplo)")).not.toBeInTheDocument();
+  });
+
+  it("a write refused after leaving its phase is still told", async () => {
+    const write = deferred<Task>();
+    const api = fakeApi({
+      transition: jest.fn(() => write.promise),
+      board: jest.fn().mockResolvedValue(boardWith(2, "De la fase 2 (ejemplo)")),
+    });
+    const { user } = setup(boardWith(3, "De la fase 3 (ejemplo)"), api);
+    await user.click(screen.getByRole("button", { name: /Empezar la tarea/ }));
+    await user.selectOptions(screen.getByLabelText("Fase"), "2");
+    await screen.findByText("De la fase 2 (ejemplo)");
+    await act(async () => write.reject(new ApiError(409, "invalid_transition", "Esa transición no está permitida.")));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "No se pudo guardar el cambio en la fase 3 · Anteproyecto: Esa transición no está permitida.",
+    );
+    expect(screen.getByText("De la fase 2 (ejemplo)")).toBeInTheDocument();
   });
 });
 
 describe("phases, loading and errors", () => {
+  it("keeps the phase selector, with its focus, while loading and after an error", async () => {
+    const first = deferred<TaskBoard>();
+    const api = fakeApi({
+      board: jest.fn().mockReturnValueOnce(first.promise).mockResolvedValue(board({ phase: 1 })),
+    });
+    const { user } = setup(board(), api);
+    const select = screen.getByLabelText("Fase");
+    select.focus();
+    await user.selectOptions(select, "2");
+    expect(screen.getByRole("status", { name: "Cargando las tareas…" })).toBeInTheDocument();
+    expect(select).toBeInTheDocument();
+    expect(select).toHaveFocus();
+    await act(async () => first.reject(new ApiError(500, "boom", "El servidor falló.")));
+    expect(screen.getByRole("alert")).toHaveTextContent("El servidor falló.");
+    expect(select).toHaveFocus();
+    await user.selectOptions(select, "1");
+    expect(await screen.findByRole("region", { name: "Por hacer" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("offers the phase selector when the initial board could not be loaded", () => {
+    setup(null, fakeApi(), { initialError: "No se pudo cargar el tablero.", initialPhase: 3 });
+    expect(screen.getByLabelText("Fase")).toHaveValue("3");
+  });
+
   it("loads another phase on change; a previous phase is read only with a notice", async () => {
     const previous = board({
       phase: 2,
@@ -576,7 +877,7 @@ describe("phases, loading and errors", () => {
     expect(screen.getByRole("status", { name: "Cargando las tareas…" })).toBeInTheDocument();
     expect(api.board).toHaveBeenCalledWith(CODE, 2);
     resolve(previous);
-    expect(await screen.findByText("Fase anterior: las tareas y los compromisos de esta fase son de solo lectura.")).toBeInTheDocument();
+    expect(await screen.findByText("Fase anterior: sus tareas son de solo lectura.")).toBeInTheDocument();
     expect(screen.getByText("Tarea de la fase anterior (ejemplo)")).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Nueva tarea" })).not.toBeInTheDocument();
     expect(within(card("Tarea de la fase anterior (ejemplo)")).queryByRole("button")).not.toBeInTheDocument();
@@ -646,7 +947,15 @@ describe("accessibility", () => {
       },
       pending_causes: [pendingCause()],
     });
-    const { container } = setup(rich);
+    const { user, container } = setup(rich);
+    expect(await axe(container)).toHaveNoViolations();
+    await openMore(user, TODO_TASK.title);
+    await openMore(user, IN_PROGRESS_TASK.title);
+    await user.click(
+      within(card(IN_PROGRESS_TASK.title)).getByRole("button", { name: `Descartar la tarea «${IN_PROGRESS_TASK.title}»` }),
+    );
+    await openNewTask(user);
+    await openWipLimit(user);
     expect(await axe(container)).toHaveNoViolations();
   });
 

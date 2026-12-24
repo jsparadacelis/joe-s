@@ -1,10 +1,10 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { type TasksApi, validateWipLimit } from "@/lib/tasks";
-import { Field, ignoreRepeatSubmit, placeError } from "./fields";
+import { Field, ignoreRepeatSubmit, isRepeatClick, placeError } from "./fields";
 import type { WriteAndReload } from "./TaskCard";
 
 export type WipLimitFormProps = {
@@ -14,13 +14,38 @@ export type WipLimitFormProps = {
   onWrite: WriteAndReload;
 };
 
-/** The WIP limit of the project (RGB-40): editable only when the server's `can_edit_wip_limit` allows it. */
-export function WipLimitForm({ code, wipLimit, api, onWrite }: WipLimitFormProps) {
+/** «Cambiar límite» (RGB-40): unfolds the WIP limit field; shown only when the server's `can_edit_wip_limit` allows it. */
+export function WipLimitForm(props: WipLimitFormProps) {
+  const [open, setOpen] = useState(false);
+  return (
+    // `contents`: the button sits in the column heading, next to the count, and the panel takes the next line.
+    <div className="contents">
+      <Button
+        size="sm"
+        aria-expanded={open}
+        aria-controls="wip-limit-panel"
+        onClick={(event) => {
+          if (!isRepeatClick(event)) setOpen(!open);
+        }}
+      >
+        Cambiar límite
+      </Button>
+      <div id="wip-limit-panel" hidden={!open} className="min-w-0 basis-full">
+        {open ? <LimitForm {...props} onSaved={() => setOpen(false)} /> : null}
+      </div>
+    </div>
+  );
+}
+
+function LimitForm({ code, wipLimit, api, onWrite, onSaved }: WipLimitFormProps & { onSaved: () => void }) {
   const [draft, setDraft] = useState(String(wipLimit));
   const [fieldError, setFieldError] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => inputRef.current?.focus(), []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -38,8 +63,7 @@ export function WipLimitForm({ code, wipLimit, api, onWrite }: WipLimitFormProps
     setFormError(null);
     try {
       await onWrite(() => api.setWipLimit(code, limit), "Límite de trabajo en curso actualizado");
-      // A failed save leaves the draft the person wrote; only the server's accepted limit replaces it.
-      setDraft(String(limit));
+      onSaved();
     } catch (caught) {
       const placed = placeError(caught, ["limit"]);
       if (placed.field === "limit") setFieldError(placed.message);
@@ -66,6 +90,7 @@ export function WipLimitForm({ code, wipLimit, api, onWrite }: WipLimitFormProps
         {(control) => (
           <input
             {...control}
+            ref={inputRef}
             type="number"
             min={1}
             max={20}

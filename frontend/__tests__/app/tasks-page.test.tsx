@@ -148,11 +148,12 @@ describe("/projects/[code]/tasks", () => {
     expect(within(pending).getByRole("listitem")).toBeInTheDocument();
   });
 
-  it("PRY-EJ-002 is read only: no write forms and the WIP limit is a text", async () => {
+  it("PRY-EJ-002 is read only: no write forms and the WIP limit cannot be changed", async () => {
     render(await page("PRY-EJ-002"));
-    expect(screen.queryByRole("form", { name: "Nueva tarea" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("form", { name: "Editar límite de trabajo en curso" })).not.toBeInTheDocument();
-    expect(screen.getByText("Límite de trabajo en curso: 4")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nueva tarea" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cambiar límite" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("form")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "En curso" })).getByText("1 / 4")).toBeInTheDocument();
   });
 
   it("no accessibility violations", async () => {

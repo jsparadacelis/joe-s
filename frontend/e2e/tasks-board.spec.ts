@@ -19,12 +19,16 @@ async function actAs(request: APIRequestContext, identity: typeof PARTNER): Prom
 const card = (page: Page, title: string) => page.getByRole("article", { name: `Tarea: ${title}` });
 const column = (page: Page, name: string) => page.getByRole("region", { name });
 
+const openMore = (page: Page, title: string) =>
+  card(page, title).getByRole("button", { name: `Más acciones de la tarea «${title}»` }).click();
+
 async function createTask(page: Page, title: string): Promise<void> {
+  await page.getByRole("button", { name: "Nueva tarea", exact: true }).click();
   const form = page.getByRole("form", { name: "Nueva tarea" });
   await form.getByLabel("Título").fill(title);
   await form.getByRole("button", { name: "Crear tarea" }).click();
   await expect(card(page, title)).toBeVisible();
-  await expect(form.getByLabel("Título")).toHaveValue("");
+  await expect(form).toHaveCount(0);
 }
 
 async function startTask(page: Page, title: string): Promise<void> {
@@ -33,11 +37,14 @@ async function startTask(page: Page, title: string): Promise<void> {
 }
 
 async function setWipLimit(page: Page, limit: string): Promise<void> {
-  const form = page.getByRole("form", { name: "Editar límite de trabajo en curso" });
+  const inProgress = column(page, "En curso");
+  await inProgress.getByRole("button", { name: "Cambiar límite" }).click();
+  const form = inProgress.getByRole("form", { name: "Editar límite de trabajo en curso" });
   await form.getByLabel("Límite de trabajo en curso").fill(limit);
   await form.getByRole("button", { name: "Guardar límite" }).click();
   await expect(page.getByText("Límite de trabajo en curso actualizado")).toBeVisible();
-  await expect(form.getByLabel("Límite de trabajo en curso")).toHaveValue(limit);
+  await expect(form).toHaveCount(0);
+  await expect(inProgress.getByText(new RegExp(`^\\d+ / ${limit}$`))).toBeVisible();
 }
 
 test.afterEach(async ({ request }) => {
@@ -68,6 +75,7 @@ test("tasks board: create, commit, start, finish, discard, exceed the WIP limit 
   await test.step("crear, comprometer para esta semana, empezar y terminar", async () => {
     await createTask(page, finishedTitle);
     const article = card(page, finishedTitle);
+    await openMore(page, finishedTitle);
     await article.getByRole("button", { name: `Comprometer para esta semana la tarea «${finishedTitle}»` }).click();
     await expect(page.getByText("Tarea comprometida")).toBeVisible();
     await expect(article.getByText("comprometida", { exact: true })).toBeVisible();
@@ -83,6 +91,7 @@ test("tasks board: create, commit, start, finish, discard, exceed the WIP limit 
 
   await test.step("descartar con motivo obligatorio", async () => {
     await createTask(page, discardedTitle);
+    await openMore(page, discardedTitle);
     await card(page, discardedTitle).getByRole("button", { name: `Descartar la tarea «${discardedTitle}»` }).click();
     const form = page.getByRole("form", { name: `Descartar tarea «${discardedTitle}»` });
     await form.getByRole("button", { name: "Confirmar descarte" }).click();
@@ -105,6 +114,7 @@ test("tasks board: create, commit, start, finish, discard, exceed the WIP limit 
 
     // The warning does not block moving tasks: return both to «Por hacer» and restore the demo limit.
     for (const title of [wipOneTitle, wipTwoTitle]) {
+      await openMore(page, title);
       await card(page, title).getByRole("button", { name: `Volver a por hacer la tarea «${title}»` }).click();
       await expect(column(page, "Por hacer").getByRole("article", { name: `Tarea: ${title}` })).toBeVisible();
     }
@@ -115,8 +125,8 @@ test("tasks board: create, commit, start, finish, discard, exceed the WIP limit 
     await actAs(request, READER);
     await page.reload();
     await expect(page.getByRole("heading", { level: 2, name: /^Semana del / })).toBeVisible();
-    await expect(page.getByRole("form", { name: "Nueva tarea" })).toHaveCount(0);
-    await expect(page.getByRole("form", { name: "Editar límite de trabajo en curso" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Nueva tarea" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Cambiar límite" })).toHaveCount(0);
     await expect(card(page, wipOneTitle).getByRole("button")).toHaveCount(0);
     await expect(page.getByRole("form")).toHaveCount(0);
 

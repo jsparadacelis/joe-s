@@ -16,9 +16,6 @@ export type PendingCausesProps = {
 
 /** «Compromisos no cumplidos» (RGB-40): record the miss cause only when the server allows it. */
 export function PendingCauses({ code, causes, api, onWrite }: PendingCausesProps) {
-  if (causes.length === 0) {
-    return <p className="text-s text-muted">No hay compromisos incumplidos pendientes de motivo.</p>;
-  }
   return (
     <ul className="flex min-w-0 flex-col gap-3">
       {causes.map((cause) => (
@@ -40,6 +37,8 @@ function PendingCauseItem({
   onWrite: WriteAndReload;
 }) {
   const [draft, setDraft] = useState("");
+  // Version whose cause was saved: until the board is reloaded, the form does not come back.
+  const [savedVersion, setSavedVersion] = useState<number | null>(null);
   const [fieldError, setFieldError] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -65,6 +64,8 @@ function PendingCauseItem({
         "Motivo de incumplimiento registrado",
         item.task_id,
       );
+      setSavedVersion(item.version);
+      setDraft("");
     } catch (caught) {
       const error = placeError(caught, ["cause"]);
       if (error.field === "cause") setFieldError(error.message);
@@ -85,7 +86,9 @@ function PendingCauseItem({
           {`Fase ${phaseLabel(item.task_phase)} · ${weekRangeLabel(item.week_start)}`}
         </p>
       </div>
-      {item.can_record_cause ? (
+      {savedVersion === item.version ? (
+        <p className="text-s text-muted">Motivo registrado.</p>
+      ) : item.can_record_cause ? (
         <form
           aria-label={`Registrar motivo de «${item.task_title}»`}
           onSubmit={submit}
