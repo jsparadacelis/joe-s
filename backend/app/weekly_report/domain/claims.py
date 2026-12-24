@@ -81,6 +81,25 @@ _PHASE = re.compile(r"\bfase (\d+)\b")
 _FIGURE = re.compile(rf"(\d+(?:[.,]\d+)*)(?:\s+({_NOUN})\b)?")
 _WORD_FIGURE = re.compile(rf"\b({'|'.join(_WORD_NUMBER)})\b(?:\s+({_NOUN})\b)?")
 _ONE = re.compile(rf"\b(?:una?|uno)\s+({_NOUN})\b")
+
+# «Un/una» is read as the figure 1 except in these closed forms, where it only describes. The
+# article alone is dropped: every date or figure around it is still checked. Any other form is
+# refused, because «una semana parada» and «una semana tranquila» look the same to a pattern.
+_BE = r"(?:es|fue|era|ha sido|está siendo)"
+_WEEK_DESCRIPTION = (
+    r"(?:con(?! respecto)\b|(?:(?:muy|bastante) )?(?:tranquil|intens|complicad|buen|mal|movid|"
+    r"cargad|positiv|atípic)a\b|(?:(?:muy|bastante) )?(?:normal|difícil|estable)\b)"
+)
+_DESCRIBED_WEEK = re.compile(
+    rf"((?:^|[.;:])\s*(?:esta (?:semana )?)?{_BE} )una (?=semana {_WEEK_DESCRIPTION})"
+)
+_DESCRIBED_PROJECT = re.compile(rf"(\b{_BE} )un (?=proyecto\b)")
+_DATED_MILESTONE = re.compile(
+    r"()\bun (?=hito (?:previsto |fijado )?(?:para )?(?:el|en) "
+    rf"(?:\d|{_MONTH}|{'|'.join(_WEEKDAYS)}))"
+)
+_NEW_PHASE = re.compile(r"()\buna (?=fase (?:nueva|siguiente)\b)")
+_CURRENT_PAUSE = re.compile(r"(\ben )una (?=pausa\b)")
 _WEEKDAY = re.compile(rf"\b({'|'.join(_WEEKDAYS)})\b")
 _LIGHT = re.compile(rf"\b({'|'.join(_LIGHTS)})\b")
 
@@ -93,6 +112,7 @@ class Evidence:
     dates: frozenset[date] = frozenset()
     phases: frozenset[int] = frozenset()
     lights: frozenset[str] = frozenset()
+    paused: bool = False
     # Verbatim fragments that are data themselves (own codes, catalogue labels).
     literals: tuple[str, ...] = ()
 
@@ -117,6 +137,9 @@ def unsupported_claim(text: str, evidence: Evidence) -> str | None:
     if odd:
         return odd
 
+    for pattern in _descriptions(evidence):
+        rest = pattern.sub(r"\1", rest)
+
     # Each pattern consumes what it recognises, so a day is not read again as a figure.
     for pattern, supported in (
         (_ISO, lambda m: _is_day(evidence, m[3], m[2], m[1])),
@@ -135,6 +158,15 @@ def unsupported_claim(text: str, evidence: Evidence) -> str | None:
                 return match.group()
         rest = pattern.sub(" ", rest)
     return None
+
+
+def _descriptions(evidence: Evidence) -> tuple[re.Pattern[str], ...]:
+    """The forms where the article is not a quantity. The summary speaks of the week and counts
+    projects; an item speaks of one project, so there «es un proyecto» counts nothing."""
+    if PROJECTS in evidence.amounts:
+        return (_DESCRIBED_WEEK,)
+    pause = (_CURRENT_PAUSE,) if evidence.paused else ()
+    return (_DESCRIBED_PROJECT, _DATED_MILESTONE, _NEW_PHASE, *pause)
 
 
 def _is_day(evidence: Evidence, day, month, year) -> bool:

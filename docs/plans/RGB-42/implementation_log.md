@@ -42,3 +42,18 @@ Rama `rgb-42/weekly-report`. Solo backend: contexto nuevo `backend/app/weekly_re
 - Tras la corrección se repitieron los tests de RGB-42 y los de arquitectura: 283 pasan. La suite completa no se repitió
   en local; la ejecuta la CI del PR.
 - `ruff check` y `ruff format --check`: limpios.
+
+## Revisión 1 del PR #156 (artículo «un/una»)
+`claims.py` leía siempre «un/una» + sustantivo como la cifra 1, y una frase normal («Ha sido una semana tranquila.»)
+tiraba el borrador entero.
+
+- **Regla:** sigue contando como 1 salvo en una lista cerrada de formas descriptivas. En el resumen: «es / ha sido / fue
+  una semana» a principio de frase, seguida de «con…» o de un adjetivo de una lista corta. En un proyecto: «es un
+  proyecto…», «un hito el / para el / en <fecha>», «una fase nueva / siguiente» y «en una pausa» si está en pausa.
+  Solo se quita el artículo: las cifras y fechas de alrededor se siguen comprobando.
+- **Se sigue rechazando** cualquier otra forma, por ejemplo «cerramos una semana tranquila», «queda un proyecto por
+  revisar» (si ningún total es 1), «es un problema menor» (si no hay justo uno), «requiere un día de atención» o «se
+  acerca un hito importante».
+- **Instrucciones:** `weekly-report/2` pide al modelo que evite el artículo para describir.
+- **Pruebas:** primero en rojo (9 frases normales rechazadas), después en verde. Tests de RGB-42 y arquitectura: 324
+  pasan. No se repitió la suite completa en local; la ejecuta la CI.

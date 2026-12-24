@@ -234,3 +234,92 @@ def test_the_rejection_detail_is_bounded():
         check(answer(at_risk=[item("9" * MAX_ITEM_CHARS)]))
 
     assert len(raised.value.detail) <= 300
+
+
+def in_summary(text, *projects):
+    sent = packet(*(projects or (late(), late(OTHER))))
+    return reason_or_none(answer(text), sent)
+
+
+PAUSED = {"paused": True, "expected_resumption": None}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Ha sido una semana tranquila.",
+        "Es una semana con retrasos.",
+        "Esta ha sido una semana muy intensa.",
+        "Semana del 21/12/2026: ha sido una semana normal.",
+    ],
+)
+def test_an_article_that_describes_the_week_is_not_a_figure(text):
+    assert in_summary(text) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "changes"),
+    [
+        ("Es un proyecto con 2 riesgos altos abiertos.", {"open_high_risks": 2}),
+        ("Hay un hito el 15/01/2027.", {}),
+        ("Hay un hito previsto para el 15 de enero.", {}),
+        (
+            "Está lista para pasar a una fase nueva, la fase 4.",
+            {"phase": 3, "promotion": Promotion("ready", 4, ())},
+        ),
+        ("Sigue en una pausa sin fecha de reanudación: no disponible.", PAUSED),
+        ("Acumula una semana de retraso.", {"delay_weeks": Decimal("1.0")}),
+        ("Tiene un riesgo alto abierto.", {"open_high_risks": 1}),
+        ("Tiene un problema abierto.", {"open_issues": 1}),
+        ("Hay un compromiso incumplido.", {"missed_commitments": 1}),
+    ],
+)
+def test_an_article_that_describes_or_matches_the_data_of_the_project_is_accepted(text, changes):
+    assert at_risk(text, late(**changes)) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "changes"),
+    [
+        ("Acumula una semana de retraso.", {}),
+        ("Acumula una semana de retraso.", {"delay_weeks": None}),
+        ("Lleva una semana sin avanzar.", {}),
+        ("Es una semana con retraso.", {}),
+        ("Lleva un mes de retraso.", {}),
+        ("Falta un día.", {}),
+        ("Lleva un año.", {}),
+        ("Tiene un riesgo alto.", {"open_high_risks": 2}),
+        ("Tiene un problema.", {"open_issues": 0}),
+        ("Es un problema con 2 riesgos.", {"open_high_risks": 2}),
+        ("Hay un compromiso incumplido.", {"missed_commitments": 3}),
+        ("Hay un hito.", {}),
+        ("Hay un hito el 16/01/2027.", {}),
+        ("Hay un hito el 15/01/2027.", {"next_milestone_on": None}),
+        ("Le falta una fase.", {}),
+        ("Está en una pausa.", {}),
+        ("Ha tenido una pausa.", PAUSED),
+        ("Lleva 1 semana de retraso.", {}),
+        ("Lleva 1 pausa.", PAUSED),
+        ("Es 1 proyecto.", {}),
+    ],
+)
+def test_an_article_that_states_an_unsupported_quantity_is_rejected(text, changes):
+    assert at_risk(text, late(**changes)) == "unsupported_claim"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hay una semana de retraso.",
+        "Es una semana de retraso.",
+        "El retraso es una semana con respecto al plan.",
+        "Se acumula una semana sin avances.",
+        "Hay un proyecto en riesgo.",
+        "Es un proyecto en riesgo.",
+        "Ha sido 1 semana tranquila.",
+        "Hay tres proyectos en riesgo.",
+    ],
+)
+def test_an_article_that_states_a_quantity_in_the_summary_needs_a_total(text):
+    # Two projects, both at risk: no total is 1 (nor 3).
+    assert in_summary(text) == "unsupported_claim"

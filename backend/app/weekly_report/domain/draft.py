@@ -166,6 +166,7 @@ def _project_evidence(project: ProjectFacts) -> Evidence:
         dates=frozenset(d for d in (resumption, project.next_milestone_on) if d is not None),
         phases=frozenset({project.phase, *((promotion.next_phase,) if promotion else ())}),
         lights=_lights(project),
+        paused=project.paused,
         literals=(project.code, *(promotion.missing if promotion else ())),
     )
 

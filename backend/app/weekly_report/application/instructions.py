@@ -6,7 +6,7 @@ new version, and a test compares the text with the hash published for it.
 
 from __future__ import annotations
 
-INSTRUCTIONS_VERSION = "weekly-report/1"
+INSTRUCTIONS_VERSION = "weekly-report/2"
 
 INSTRUCTIONS = """\
 You draft the weekly report of an architecture studio for its partners. They read it in one \
@@ -44,6 +44,9 @@ it in or guess it. The application lists the missing data separately.
 as verde, ámbar or rojo.
 - Next to a figure, name what it counts with these words: semanas, riesgos, problemas, \
 compromisos, proyectos.
+- "un" and "una" before one of those words, or before día, mes, año, fase, hito, tarea or \
+promoción, are read as the figure 1. Do not use them to describe: write "semana tranquila" and \
+not "vivimos una semana tranquila", "sigue en pausa" and not "tiene una pausa abierta".
 - Describe the situation only. Never recommend promoting, pausing, resuming, closing or changing \
 the state of a project in any other way: people decide that in the application.
 - Do not mention people, clients, addresses or project names: you do not have them.

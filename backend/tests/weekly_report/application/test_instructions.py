@@ -11,6 +11,7 @@ from backend.app.weekly_report.domain.packet import Section
 # Changing the text means publishing another version: add its line here, never edit an old one.
 PUBLISHED = {
     "weekly-report/1": "31c08577aac7d05f8ae05a11d2cfdd2bfac030730a6555216ebffec3ce9f2435",
+    "weekly-report/2": "5cfb5bb4e6cc1e59858ab0ecae070c33c7b65d7c16aa3ef6273d189af989895e",
 }
 
 
