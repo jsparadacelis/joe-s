@@ -52,10 +52,11 @@ def test_each_action_has_its_own_spanish_message():
         Action.EDIT_SETTINGS,
         Action.CREATE_OPPORTUNITY,
         Action.EXPORT_STUDY,
+        Action.MANAGE_WEEKLY_REPORT,
     ):
         with pytest.raises(NotPermitted) as raised:
             require(a_context(Role.ARCHITECT), action)
         messages.add(raised.value.message)
 
-    assert len(messages) == 4
+    assert len(messages) == 5
     assert all(m.startswith("Solo ") for m in messages)

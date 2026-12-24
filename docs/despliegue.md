@@ -85,6 +85,44 @@ gcloud run jobs execute rgb-migrar --region $REGION --wait
 
 El Job usa el secreto `database-url` (propietario), el mismo que se usó para migrar a mano. La API usa `database-url-api` (`rgb_api`): no los intercambies. Si el servicio `rgb-api` se despliega con `database-url`, vuelve a conectar como propietario y puede desactivar el disparador de auditoría.
 
+### Reporte semanal con Claude (RGB-42)
+
+**Nada de esto está creado todavía.** Sin `ANTHROPIC_API_KEY` la API funciona igual y `POST /api/weekly-reports` responde 503 `ai_not_configured`.
+
+Antes de activarlo, una persona debe:
+
+- Aceptar la retención de datos: `claude-opus-5-6` exige 30 días de retención en Anthropic y no está disponible con retención cero. Lo que se envía son códigos de proyecto, fases, cifras y fechas; nunca nombres, clientes, direcciones ni textos libres.
+- Crear la clave en la Consola de Claude, con un límite de gasto, y guardarla como secreto (nunca en el repositorio ni en un chat).
+
+Orden: migración 029, secreto, despliegue de la API y Job.
+
+```bash
+# La clave se pega en la terminal; no queda en el historial
+gcloud secrets create anthropic-api-key --data-file=-
+
+# API: permite generar a mano
+gcloud run services update rgb-api --region $REGION \
+  --update-secrets ANTHROPIC_API_KEY=anthropic-api-key:latest
+
+# Job semanal, uno por estudio, con la conexión de la API (rol rgb_api, con RLS), no la del propietario
+gcloud run jobs deploy rgb-reporte-semanal \
+  --source backend --region $REGION \
+  --command python --args=-m,backend.app.weekly_report.run,--study,<id-del-estudio> \
+  --set-secrets DATABASE_URL=database-url-api:latest,ANTHROPIC_API_KEY=anthropic-api-key:latest \
+  --max-retries 1 --task-timeout 10m
+
+# Cada lunes a las 07:00 de Madrid
+gcloud services enable cloudscheduler.googleapis.com
+gcloud scheduler jobs create http rgb-reporte-semanal \
+  --location $REGION --schedule "0 7 * * 1" --time-zone "Europe/Madrid" \
+  --uri "https://run.googleapis.com/v2/projects/$PROYECTO/locations/$REGION/jobs/rgb-reporte-semanal:run" \
+  --http-method POST --oauth-service-account-email <cuenta-con-permiso-run.invoker>
+```
+
+- El comando se puede repetir: si ya hay reporte de la semana no lo toca. Sale con 0 si hay reporte o no hay proyectos en marcha, y con 1 si la generación falla; la causa queda en `ai_runs` (`failure_reason`, `failure_detail`).
+- `WEEKLY_REPORT_MODEL` cambia el modelo sin desplegar código.
+- Si Claude rechaza la petición por sus filtros, Anthropic la sirve con otro modelo (`fallbacks`); el que respondió queda en `ai_runs.model`.
+
 ### Notas
 
 - Escala a cero: la primera petición tras un rato sin uso tarda 6–7 s (arranque en frío). `--min-instances 1` lo evita, pero sale de la capa gratuita (~9–10 $/mes).

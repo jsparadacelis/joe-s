@@ -23,4 +23,5 @@ class Action(str, Enum):
     EDIT_PROJECT = "edit_project"
     EDIT_WIP_LIMIT = "edit_wip_limit"
     EXPORT_STUDY = "export_study"
+    MANAGE_WEEKLY_REPORT = "manage_weekly_report"
     READ = "read"

@@ -84,6 +84,7 @@ _NOT_PERMITTED = {
         "Solo un socio, un director o un director de proyecto puede dar de alta una oportunidad."
     ),
     "export_study": "Solo un socio o un director puede exportar los datos del estudio.",
+    "manage_weekly_report": "Solo un socio o un director puede generar o ver el reporte semanal.",
 }
 
 

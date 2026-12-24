@@ -54,8 +54,15 @@ _PROJECT_RUNNING = frozenset(
     {Action.PAUSE, Action.RESUME, Action.MANAGE_PROJECT_MEMBERS, Action.EDIT_WIP_LIMIT}
 )
 # RGB-44: taking the study's data out (JSON, CSV, project sheet in PDF) is a management act.
+# RGB-42: so is generating and reading the weekly report, which covers every project.
 _MANAGEMENT_ONLY = frozenset(
-    {Action.EDIT_SETTINGS, Action.SCORE, Action.MANAGE_STUDY_MEMBERS, Action.EXPORT_STUDY}
+    {
+        Action.EDIT_SETTINGS,
+        Action.SCORE,
+        Action.MANAGE_STUDY_MEMBERS,
+        Action.EXPORT_STUDY,
+        Action.MANAGE_WEEKLY_REPORT,
+    }
 )
 
 # RGB-36 and RGB-38: these acts belong to the project's own function, with no substitution by
