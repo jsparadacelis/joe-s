@@ -31,3 +31,7 @@
 
 - **Paso 7:** entrar en producción con una sesión real (cartera, un proyecto, «Por promover», ajustes), comprobar que no hay errores de CORS y medir en los logs de `europe-west1` la latencia de servidor (criterio: mediana ≤ 400 ms en caliente).
 - **Paso 8:** tras 24 h sin tráfico en `us-central1`, borrar el servicio y el repositorio de imágenes de allí.
+
+## Publicación (2026-12-25)
+
+Paso 8: borrado el servicio `rgb-api` de us-central1. En 30 días solo tuvo bots y dos `/api/health`. También se borraron sus 16 imágenes; el repositorio de us-central1 queda vacío. Paso 7: la entrada con sesión real y la carga de proyectos, ficha, tareas y ajustes funcionan contra Bélgica.

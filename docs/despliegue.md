@@ -451,3 +451,13 @@ No se borra nada: la pantalla `/login/mfa` y los factores TOTP de Supabase sigue
 - **Backend y front:** sin cambios; sigue `rgb-api-00023-bzj`.
 - **Comprobado:** con el rol `rgb_app`, `resolve_member` y `app_study_id()` responden en producción. **Sin comprobar:** una entrada real con sesión después de la migración (Chrome no estaba conectado).
 - **Vuelta atrás:** ver [el plan](plans/SEC-2/plan.md).
+
+### Despliegue del 2026-12-25 (RGB-40, RGB-42 y RGB-44) y borrado de la API de us-central1
+
+- **Base de datos:** `028_tasks.sql` y `029_weekly_reports.sql` aplicadas con el Job `rgb-migrar` (ejecución `rgb-migrar-r6qws`, reconstruido desde `6fe5983`). `project_tasks`, `task_commitments`, `ai_runs` y `weekly_reports` tienen RLS forzada con una política cada una y `rgb_app` sin DELETE.
+- **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1 --no-traffic` desde `main` (`6fe5983`). Revisión `rgb-api-00024-w6x`, probada por la etiqueta `candidate` y luego con el 100 % del tráfico. `/api/health` 200; `/tasks`, `/export/study.json`, `/export/study.zip`, `/sheet.pdf` y `/weekly-reports` 401 sin sesión. La etiqueta `candidate` apunta ahora a esta revisión.
+- **Front:** PR #155 y #158 mergeados; Vercel en producción (`ff310e7`).
+- **Comprobado con sesión de socio, solo lectura:** entrada (primera tras la 027), pestaña «Tareas y semana» vacía con límite 0/4 y los botones de exportación en Ajustes y de PDF en la ficha. **Sin comprobar:** crear tareas y descargar los archivos.
+- **Reporte semanal:** inactivo; faltan los pasos de «Reporte semanal con Claude (RGB-42)».
+- **API antigua:** borrado el servicio `rgb-api` de us-central1 (RGB-54). En 30 días no tuvo peticiones a `/api/` salvo dos a `/api/health` (un rastreador y una comprobación propia). Se conectaba como propietaria de la base (`database-url`). También se borraron sus 16 imágenes de Artifact Registry; el repositorio de us-central1 queda vacío.
+- **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00023-bzj=100` y revertir los PR #155 y #158. Las migraciones se pueden dejar.
