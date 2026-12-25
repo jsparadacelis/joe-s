@@ -1,7 +1,8 @@
 /**
  * E5 · fixes from the 2026-12-03 audit on `<TechnicalDataEditor>` (RGB-26, RGB-28, RGB-32, RGB-51):
  *  - the row shows the datum's real source (a manual datum on a Catastro field says «Manual»);
- *  - an automatic slope says «Calculado · estimación» with the grid explanation in its description;
+ *  - an automatic slope says «IGN · estimación» (or «Calculado · estimación» for legacy rows) with the
+ *    explanation of its provenance in its description;
  *  - the slope type only says «estimación» while the current slope is also an estimate (RGB-28);
  *  - after editing or restoring the slope, the editor asks for the sheet again and shows the derived
  *    slope type without touching the rest of the data or a draft in another row (RGB-28);
@@ -78,24 +79,50 @@ describe("origin of each datum (RGB-28)", () => {
 });
 
 describe("slope estimate (RGB-26)", () => {
-  it("an automatic slope says it is an estimate and explains the grid", async () => {
+  const IGN_NOTE = "Estimación: pendiente media de la parcela con el modelo del terreno del IGN (5 m).";
+  const LEGACY_NOTE =
+    "Estimación antigua con una malla de unos 90 m. Vuelve a obtener los datos técnicos para actualizarla.";
+  const noteRegex = (text: string) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+
+  it("an automatic slope says it is an estimate and explains the IGN 5 m model", async () => {
     mount();
     await loaded();
+    expect(within(rowOf("Pendiente")).getByText("IGN · estimación")).toBeInTheDocument();
+    expect(control("Pendiente")).toHaveAccessibleDescription(noteRegex(IGN_NOTE));
+  });
+
+  it("a legacy calculated slope keeps its old note and invites to refresh", async () => {
+    mount({}, sheet({ slope: { value: "4", original: "4", source: "calculated" } }));
+    await loaded();
     expect(within(rowOf("Pendiente")).getByText("Calculado · estimación")).toBeInTheDocument();
-    expect(control("Pendiente")).toHaveAccessibleDescription(/Estimación con una malla de unos 90 m; puede no reflejar parcelas pequeñas/);
+    expect(control("Pendiente")).toHaveAccessibleDescription(noteRegex(LEGACY_NOTE));
   });
 
   it("an edited slope is not an estimate", async () => {
     mount({}, sheet({ slope: { value: "7", original: "4", edited: true } }));
     await loaded();
+    expect(within(rowOf("Pendiente")).queryByText("IGN · estimación")).not.toBeInTheDocument();
     expect(within(rowOf("Pendiente")).queryByText("Calculado · estimación")).not.toBeInTheDocument();
-    expect(control("Pendiente")).not.toHaveAccessibleDescription(/malla/);
+    expect(control("Pendiente")).not.toHaveAccessibleDescription(/Estimación/);
   });
 
-  it("the slope type is an estimate while the current slope is too", async () => {
+  it("the slope type is an estimate while the current slope is too and follows its provenance", async () => {
     mount({}, sheet({ slope: { value: "4", original: "4" }, slopeType: { value: "Suave (3–10 %)", original: "Suave (3–10 %)" } }));
     await loaded();
     expect(within(rowOf("Tipo de pendiente")).getByText("Calculado · estimación")).toBeInTheDocument();
+    expect(control("Tipo de pendiente")).toHaveAccessibleDescription(noteRegex(IGN_NOTE));
+  });
+
+  it("a slope type next to a legacy slope explains the old grid", async () => {
+    mount(
+      {},
+      sheet({
+        slope: { value: "4", original: "4", source: "calculated" },
+        slopeType: { value: "Suave (3–10 %)", original: "Suave (3–10 %)" },
+      }),
+    );
+    await loaded();
+    expect(control("Tipo de pendiente")).toHaveAccessibleDescription(noteRegex(LEGACY_NOTE));
   });
 
   it("a slope type next to a slope edited by hand is not an estimate", async () => {
@@ -108,6 +135,7 @@ describe("slope estimate (RGB-26)", () => {
     );
     await loaded();
     expect(within(rowOf("Tipo de pendiente")).queryByText("Calculado · estimación")).not.toBeInTheDocument();
+    expect(control("Tipo de pendiente")).not.toHaveAccessibleDescription(/Estimación/);
   });
 });
 

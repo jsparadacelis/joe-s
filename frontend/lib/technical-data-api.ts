@@ -23,7 +23,8 @@ import {
 /** Origins of the external data a query can fail to reach, as the server names them. */
 export const SOURCE_LABELS: Readonly<Record<string, string>> = {
   inspire: "Polígono INSPIRE",
-  open_meteo: "Altitud y pendiente",
+  open_meteo: "Altitud",
+  ign_relief: "Pendiente",
   pvgis: "Producción fotovoltaica",
 };
 

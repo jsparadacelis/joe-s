@@ -29,6 +29,7 @@ def test_each_definition_matches_the_shared_case(case):
         "id": definition.id,
         "group": definition.group.value,
         "type": definition.type.value,
+        "source": definition.source.value,
         "unit": definition.unit,
         "options": None if definition.options is None else list(definition.options),
     } == case

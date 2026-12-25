@@ -36,7 +36,10 @@ export function ReliefReadings({ readings, viewWindow, exaggeration, plotClipped
             label={plotClipped ? "Desnivel de la parte visible" : "Desnivel"}
             value={`${number(readings.elevationRange, 1)} m`}
           />
-          <Reading label="Pendiente media" value={`${number(readings.meanSlope, 1)} %`} />
+          <Reading
+            label={plotClipped ? "Pendiente media de la parte visible" : "Pendiente media"}
+            value={`${number(readings.meanSlope, 1)} %`}
+          />
         </>
       ) : null}
       <Reading label="Vista" value={`${number(x1 - x0)} × ${number(y1 - y0)} m`} />

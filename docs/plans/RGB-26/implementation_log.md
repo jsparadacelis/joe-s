@@ -45,3 +45,51 @@ No se modificó ni se debilitó ninguna aserción. Se ampliaron `test_refresh_te
 - `ruff check backend` y `ruff format backend`: limpios.
 - `pytest backend` completo con Postgres real (`DATABASE_URL=postgresql://rgb:rgb@localhost:54329/rgb`): **2798 passed** en 7 min 48 s, sin omitidos. Tests nuevos de RGB-26: 157 funciones (varias parametrizadas).
 - Front: `npm --prefix frontend run typecheck` sin errores y `npm --prefix frontend run test` con 102 suites / 2302 tests en verde, sin tocar el front (el cambio de `/refresh` es aditivo).
+
+# RGB-26 · Cierre: pendiente desde el relieve (2026-12-25)
+
+## Qué se hizo
+
+- **Dominio**: `backend/app/external_data/domain/relief_slope.py` con `mean_slope_pct(relief)`, port exacto de `frontend/lib/relief-readings.ts` + `frontend/lib/relief-api.ts` (caja métrica WGS84, anillo exterior de mayor área, relleno de huecos, 61 × 61 muestras, diferencias centrales de 2 m, par-impar, redondeo a 1 decimal). `terrain.py` queda con `TerrainProfile` solo de altitud y `PlotSlope` con `slope_category`; `sampling_positions` devuelve solo el centroide. Se retiran `farthest_vertices` y `horizontal_distance_m` de `Plot` por quedar sin uso.
+- **Aplicación**: `GetPlotSlope` (`get_plot_slope.py`) usa `GetRelief` con margen 25 / lado 300 y su caché; si `parcel_clipped`, reintenta con lado 500; si sigue recortada devuelve `slope_pct=None`. `GetTerrainProfile` pide solo el centroide a Open-Meteo.
+- **API**: `/api/cadastre/{reference}/terrain` compone altitud y pendiente con `terrain_unit_of_work` + `slope_unit_of_work`; `ReliefUnavailable` se contesta con el mismo 503. `dependencies.py` cablea `GetPlotSlope` en el refresco.
+- **Refresco**: `external_mapping.py` separa `OPEN_METEO_FIELDS = ("altitude",)` e `IGN_RELIEF_FIELDS = ("slope", "slopeType")`; `RefreshTechnicalData` admite `get_slope` opcional, pide `ign_relief` como origen independiente y captura `ReliefUnavailable`; si falla INSPIRE, `ign_relief` también se marca no disponible.
+- **Catálogo y migración**: `Source.IGN = "ign"`; `slope` pasa a `Source.IGN` y `slopeType` sigue `Source.CALCULATED`. `030_ign_slope_source.sql` amplía el CHECK de `technical_data.source` con `'ign'` sin tocar filas existentes. `catalog_cases.json` incluye `source` y los dos tests de paridad lo comparan.
+- **Front**: `technical-data.ts` añade `"ign"` a `DatumSource`, `slope` con `source: "ign"` / `origin: "IGN"`, `SOURCE_NAMES.ign = "IGN"`; `isEstimate` acepta `ign`, `calculated` y muestras sin origen; `estimateNote` devuelve la nota del IGN 5 m o la de la malla antigua de ~90 m según la procedencia (para `slopeType` sigue la de la pendiente); `DatumRow` pinta esa nota y el origen «IGN · estimación» / «Calculado · estimación». `technical-data-api.ts` separa `open_meteo: "Altitud"` e `ign_relief: "Pendiente"`; `brief.ts` añade `ign: "IGN"`; `ReliefReadings` rotula «Pendiente media de la parte visible» si la parcela está recortada.
+- **E2E y fixtures**: `open_meteo_ok.json` pasa a una sola elevación (centroide, 33 m); los tests unitarios de multi-punto usan una respuesta inline; `test_app.py` comprueba la elevación del centroide y una lectura del relieve grabado.
+
+## Tests cambiados y por qué
+
+- **Regla antigua de la pendiente (justificado por la decisión de producto):**
+  - `backend/tests/external_data/domain/test_terrain.py`: se retiran los tests de `estimate_slope_pct` y de la regla de los dos vértices; se conservan y adaptan los de `TerrainProfile` (solo altitud) y se añaden los de `PlotSlope` y `sampling_positions` (solo centroide).
+  - `backend/tests/external_data/domain/test_plot.py`: se retiran los tests de `farthest_vertices` y `horizontal_distance_m`, métodos eliminados por no tener más uso.
+  - `backend/tests/external_data/application/test_get_terrain_profile.py`, `backend/tests/api/test_terrain_pv_routes.py`, `backend/tests/api/test_terrain_pv_routes_postgres.py`: el perfil ya no lleva pendiente; la ruta `/terrain` la recibe de un `GetPlotSlope` simulado (en Postgres, relieve plano para un 0 % estable).
+  - `backend/tests/external_data/infrastructure/test_postgres_terrain_cache.py`: la caché antigua con `slope_pct` se lee ignorándolo.
+  - `backend/tests/technical_data/application/test_external_mapping.py`, `test_refresh_technical_data.py`: `open_meteo` solo rellena `altitude`; `slope`/`slopeType` salen de `ign_relief` con `Source.IGN` / `Source.CALCULATED`; se añaden fallos independientes y el caso de INSPIRE caído.
+  - `backend/tests/technical_data/domain/test_catalog.py` y `catalog_cases.json`: el catálogo de `slope` pasa a `ign`; la paridad con el front compara también `source`.
+  - `backend/tests/e2e/test_app.py`, `test_elevation_parser.py`, `test_http_elevation_gateway.py` y `open_meteo_ok.json`: Open-Meteo recibe solo el centroide.
+  - `frontend/__tests__/lib/technical-data-review-fixes.test.ts`, `technical-data.test.ts`, `technical-data-catalog-parity.test.ts`, `TechnicalDataEditorReviewFixes.test.tsx`, `TechnicalDataEditorFollowups.test.tsx`, `brief.test.ts`, `technical-data-api-unavailable.test.ts`, `ReliefViewer.test.tsx`: origen `IGN`, notas nueva/antigua, etiquetas de fuentes separadas y rótulo de pendiente recortada.
+- **Tests nuevos:** `backend/tests/external_data/domain/test_relief_slope.py` (7 casos compartidos + fuera de ventana + huecos), `backend/tests/external_data/application/test_get_plot_slope.py` (reintento 500 m, recorte persistente, propagación de errores), `frontend/__tests__/lib/relief-slope-parity.test.ts` (mismos casos por `reliefFromResponse` + `calculateReadings`), `TestMigration030` en `test_postgres_technical_data.py` (aplicar 030 sobre una base con una fila `calculated` la conserva y acepta `ign`).
+
+## No verificado
+
+- No se ha probado contra los servicios reales (IGN/IDEE, Open-Meteo, Catastro, PVGIS): todo con fixtures y dobles, como el resto de la suite.
+- La migración 030 solo se ha probado en Postgres local; no se ha aplicado en Supabase ni desplegado nada.
+- No se ha abierto Notion ni tocado producción (fuera del alcance de esta sesión).
+- Los pantallazos son con el build real y datos ficticios; no sustituyen una revisión visual humana en producción.
+
+## Pantallazos (`screenshots/`, datos ficticios)
+
+Build real de Next.js (`npm --prefix frontend run build`) con la API local y la demo ficticia (`PRY-2026-004`, estudio de demostración). Para la nota antigua se intercepta la lectura de `/technical-data` y se cambia el origen de `slope` a `calculated`; la nota nueva sale del dato `ign` sembrado por el refresco.
+
+- [`slope-ign-note-light.png`](screenshots/slope-ign-note-light.png): tema claro; «IGN · estimación» y nota «Estimación: pendiente media de la parcela con el modelo del terreno del IGN (5 m).», con `slopeType` en «Calculado · estimación».
+- [`slope-ign-note-dark.png`](screenshots/slope-ign-note-dark.png): el mismo estado en oscuro.
+- [`slope-legacy-note-light.png`](screenshots/slope-legacy-note-light.png): tema claro con una fila antigua `calculated`; «Calculado · estimación» y nota «Estimación antigua con una malla de unos 90 m. Vuelve a obtener los datos técnicos para actualizarla.».
+- [`slope-legacy-note-dark.png`](screenshots/slope-legacy-note-dark.png): el mismo estado antiguo en oscuro.
+
+## Verificación ejecutada
+
+- Backend: `DATABASE_URL=postgresql://rgb:rgb@localhost:54329/rgb pytest backend -n auto -q` → **6880 passed** en 4:57 (Postgres local en el puerto 54329). `ruff check backend` y `ruff format --check backend` limpios.
+- Front: `npm --prefix frontend run typecheck` limpio; `npm --prefix frontend run lint` solo con los 2 avisos preexistentes de `auth.test.ts`; `npm --prefix frontend test -- --runInBand` → **185 suites / 4235 tests passed**; `npm --prefix frontend run build` correcto.
+- E2E de navegador: `scripts/e2e-local.sh --fresh` (con la API simulada de `backend/tests/e2e/app.py`, que ya incluye el relieve del IGN) → **8 passed**, incluido `opportunity-to-preliminary.spec.ts` con la consulta de datos técnicos.
+- Migración 030 aplicada en Postgres local antes de arrancar la API y la siembra demo; no aplicada en Supabase.

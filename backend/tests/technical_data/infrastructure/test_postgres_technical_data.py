@@ -1,11 +1,13 @@
 """Technical data on real Postgres: round trip, order, upsert, study isolation and RLS."""
 
+import shutil
 from datetime import datetime, timezone
 
 import psycopg
 import pytest
 
 from backend.app.shared.db import study_transaction
+from backend.app.shared.migrate import MIGRATIONS_DIR, apply_migrations
 from backend.app.study.domain.context import RequestContext, Role
 from backend.app.technical_data.domain.catalog import CATALOG, Source
 from backend.app.technical_data.domain.datum import TechnicalDatum
@@ -173,6 +175,35 @@ class TestData:
                     (STUDY_A, PROJECT_A, value, source),
                 )
 
+    def test_a_slope_row_can_be_stored_with_the_ign_source_and_legacy_calculated_stays_valid(
+        self, url
+    ):
+        in_study(
+            url,
+            STUDY_A,
+            lambda d: d.save(
+                PROJECT_A,
+                [
+                    queried("slope", "4,2", source=Source.IGN),
+                    TechnicalDatum(
+                        field_id="slopeType",
+                        value="Suave (3–10 %)",
+                        source=Source.CALCULATED,
+                        original="Suave (3–10 %)",
+                    ),
+                ],
+            ),
+        )
+
+        sheet = in_study(url, STUDY_A, lambda d: d.load(PROJECT_A))
+
+        assert sheet.get("slope").source is Source.IGN
+        assert sheet.get("slopeType").source is Source.CALCULATED
+        assert admin_rows(url, "SELECT field_id, source FROM technical_data ORDER BY field_id") == [
+            ("slope", "ign"),
+            ("slopeType", "calculated"),
+        ]
+
     def test_the_application_role_cannot_delete_data(self, url):
         in_study(url, STUDY_A, lambda d: d.save(PROJECT_A, [queried("year", "1958")]))
 
@@ -249,3 +280,44 @@ class TestProjects:
 
     def test_it_can_lock_the_project(self, url):
         assert self.find(url, STUDY_A, "PRY-T-001", lock=True).id == PROJECT_A
+
+
+class TestMigration030:
+    """RGB-26 close-out: the source CHECK accepts `ign` and leaves old `calculated` rows as they are."""
+
+    @pytest.fixture
+    def before_030(self, fresh_schema_url, tmp_path):
+        url, _ = fresh_schema_url
+        for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
+            if path.name < "030":
+                shutil.copy(path, tmp_path / path.name)
+        apply_migrations(url, tmp_path)
+        with psycopg.connect(url, autocommit=True) as admin:
+            admin.execute("INSERT INTO studies (id, name) VALUES (%s, 'A (sample)')", (STUDY_A,))
+            admin.execute(
+                "INSERT INTO projects (study_id, code, name, current_phase) "
+                "VALUES (%s, 'PRY-T-001', 'One (sample)', 2)",
+                (STUDY_A,),
+            )
+            admin.execute(
+                "INSERT INTO technical_data (study_id, project_id, field_id, value, source) "
+                "SELECT %s, id, 'slope', '4,2', 'calculated' FROM projects WHERE code = 'PRY-T-001'",
+                (STUDY_A,),
+            )
+        return url
+
+    def test_existing_calculated_slope_stays_and_ign_is_accepted(self, before_030):
+        apply_migrations(before_030, MIGRATIONS_DIR)
+
+        with psycopg.connect(before_030, autocommit=True) as admin:
+            assert admin.execute(
+                "SELECT source FROM technical_data WHERE field_id = 'slope'"
+            ).fetchall() == [("calculated",)]
+            admin.execute(
+                "INSERT INTO technical_data (study_id, project_id, field_id, value, source) "
+                "SELECT %s, id, 'slopeType', %s, 'ign' FROM projects WHERE code = 'PRY-T-001'",
+                (STUDY_A, "Suave (3–10 %)"),
+            )
+            assert admin.execute(
+                "SELECT field_id, source FROM technical_data ORDER BY field_id"
+            ).fetchall() == [("slope", "calculated"), ("slopeType", "ign")]

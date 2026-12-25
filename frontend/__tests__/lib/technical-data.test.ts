@@ -88,7 +88,7 @@ describe("DEFINITIONS", () => {
     const origin = Object.fromEntries(DEFINITIONS.map((d) => [d.id, d.origin]));
     expect(origin).toMatchObject({
       address: "Catastro", municipality: "Catastro", propertyClass: "Catastro", use: "Catastro", year: "Catastro", builtArea: "Catastro", cadastralPlotArea: "Catastro",
-      polygonPlotArea: "INSPIRE · calculado", coords: "Catastro (CPMRC)", altitude: "Open-Meteo", slope: "Calculado", slopeType: "Calculado",
+      polygonPlotArea: "INSPIRE · calculado", coords: "Catastro (CPMRC)", altitude: "Open-Meteo", slope: "IGN", slopeType: "Calculado",
       climateZone: "CTE DB-HE · Anejo B", seismicAcceleration: "NCSE-02 · Anejo 1", kCoefficient: "NCSE-02 · Anejo 1", windZone: "CTE DB-SE-AE", snowZone: "CTE DB-SE-AE", pvProduction: "PVGIS",
     });
     for (const id of PLANNING_IDS) expect(origin[id]).toBe("Manual");

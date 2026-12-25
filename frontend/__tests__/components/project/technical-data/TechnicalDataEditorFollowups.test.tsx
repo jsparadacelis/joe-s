@@ -3,7 +3,7 @@
  *   alerts(code): Promise<Alert[]>          (GET .../alerts)
  *   capacity(code): Promise<CapacityAnswer> (GET .../capacity)
  * and `RefreshResult` gains `unavailable: string[]`.
- *  - «unavailable» -> warning «No se pudo consultar: <Polígono INSPIRE · Altitud y pendiente · Producción fotovoltaica>.
+ *  - «unavailable» -> warning «No se pudo consultar: <Polígono INSPIRE · Altitud · Pendiente · Producción fotovoltaica>.
  *    Se conservan los datos que ya había; introdúcelos a mano.»; cleared on the next query.
  *  - alerts above the data, reloaded after save, restore, verify, verify-all and query; a failure never blocks.
  *  - capacity of a real project comes from the server; PRY-EJ-* keep the local calculation.
@@ -77,10 +77,10 @@ describe("unavailable sources notice", () => {
   }
 
   it("lists the unavailable sources by their Spanish names and points to the manual route", async () => {
-    await query(["inspire", "open_meteo", "pvgis"]);
+    await query(["inspire", "open_meteo", "ign_relief", "pvgis"]);
     const notice = await screen.findByText(/No se pudo consultar:/);
     expect(notice).toHaveTextContent(
-      "No se pudo consultar: Polígono INSPIRE · Altitud y pendiente · Producción fotovoltaica. Se conservan los datos que ya había; introdúcelos a mano.",
+      "No se pudo consultar: Polígono INSPIRE · Altitud · Pendiente · Producción fotovoltaica. Se conservan los datos que ya había; introdúcelos a mano.",
     );
     expect(notice.closest('[role="status"]')).not.toBeNull();
   });

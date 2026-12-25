@@ -1,4 +1,4 @@
-"""From what the plot, terrain and PV services say to values for the catalog.
+"""From what the plot, terrain, relief and PV services say to values for the catalog.
 
 Only values a service actually gave are returned; the domain then checks each one against its
 field (range, options), so a value that does not fit is reported instead of written. Numbers
@@ -9,12 +9,13 @@ from __future__ import annotations
 
 from backend.app.external_data.domain.plot import Plot
 from backend.app.external_data.domain.pv import PvYield
-from backend.app.external_data.domain.terrain import TerrainProfile
+from backend.app.external_data.domain.terrain import PlotSlope, TerrainProfile
 
-# The data each external origin can fill, in catalog order. The slope and its type are
-# calculated, but from Open-Meteo elevations: they are available (or not) with the altitude.
+# The data each external origin can fill, in catalog order. The altitude comes from Open-Meteo;
+# the slope and its type are derived from the IGN relief (the type's source stays calculated).
 INSPIRE_FIELDS = ("polygonPlotArea",)
-OPEN_METEO_FIELDS = ("altitude", "slope", "slopeType")
+OPEN_METEO_FIELDS = ("altitude",)
+IGN_RELIEF_FIELDS = ("slope", "slopeType")
 PVGIS_FIELDS = ("pvProduction",)
 
 
@@ -30,10 +31,14 @@ def map_plot(plot: Plot) -> dict[str, str]:
 
 
 def map_terrain(profile: TerrainProfile) -> dict[str, str]:
-    mapped = {"altitude": _number(profile.altitude_m, 1)}
-    if profile.slope_pct is not None and profile.slope_category is not None:
-        mapped["slope"] = _number(profile.slope_pct, 1)
-        mapped["slopeType"] = profile.slope_category
+    return {"altitude": _number(profile.altitude_m, 1)}
+
+
+def map_slope(slope: PlotSlope) -> dict[str, str]:
+    mapped: dict[str, str] = {}
+    if slope.slope_pct is not None and slope.slope_category is not None:
+        mapped["slope"] = _number(slope.slope_pct, 1)
+        mapped["slopeType"] = slope.slope_category
     return mapped
 
 

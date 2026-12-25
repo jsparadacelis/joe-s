@@ -243,6 +243,7 @@ describe("labels", () => {
     ["catastro", "Catastro"],
     ["inspire", "INSPIRE"],
     ["open_meteo", "Open-Meteo"],
+    ["ign", "IGN"],
     ["calculated", "Calculado"],
     ["cte", "CTE"],
     ["ncse", "NCSE-02"],

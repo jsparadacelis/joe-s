@@ -13,8 +13,8 @@ def body(payload) -> bytes:
     return json.dumps(payload).encode()
 
 
-def test_the_recorded_answer_gives_the_elevations_in_order():
-    assert parse_elevations(fixture("open_meteo_ok.json"), 3) == [45.0, 29.0, 33.0]
+def test_the_recorded_answer_gives_the_centroid_elevation():
+    assert parse_elevations(fixture("open_meteo_ok.json"), 1) == [33.0]
 
 
 def test_integers_are_accepted_as_numbers():

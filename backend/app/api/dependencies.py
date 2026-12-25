@@ -39,6 +39,7 @@ from backend.app.export.infrastructure.pdf_sheet import FpdfSheetRenderer
 from backend.app.export.infrastructure.postgres_study_snapshot import PostgresStudySnapshot
 from backend.app.external_data.application.get_cadastral_property import GetCadastralProperty
 from backend.app.external_data.application.get_plot_geometry import GetPlotGeometry
+from backend.app.external_data.application.get_plot_slope import GetPlotSlope
 from backend.app.external_data.application.get_pv_yield import GetPvYield
 from backend.app.external_data.application.get_relief import GetRelief
 from backend.app.external_data.application.get_terrain_profile import GetTerrainProfile
@@ -1131,6 +1132,24 @@ def relief_unit_of_work(
     return open_unit
 
 
+SlopeUnitOfWork = Callable[[RequestContext], AbstractContextManager[GetPlotSlope]]
+
+
+def slope_unit_of_work(
+    settings: Annotated[Settings, Depends(get_settings)],
+    open_relief: Annotated[ReliefUnitOfWork, Depends(relief_unit_of_work)],
+) -> SlopeUnitOfWork:
+    """Composition root for the plot slope: the mean of the IGN relief, with the same cache
+    and window defaults as the viewer. No connection is held while a service answers."""
+
+    @contextmanager
+    def open_unit(context: RequestContext) -> Iterator[GetPlotSlope]:
+        with open_relief(context) as get_relief:
+            yield GetPlotSlope(get_relief)
+
+    return open_unit
+
+
 PvUnitOfWork = Callable[[RequestContext], AbstractContextManager[GetPvYield]]
 
 
@@ -1194,12 +1213,13 @@ def refresh_technical_data_unit_of_work(
     open_cadastre: Annotated[CadastreUnitOfWork, Depends(cadastre_unit_of_work)],
     open_plot: Annotated[PlotUnitOfWork, Depends(plot_unit_of_work)],
     open_terrain: Annotated[TerrainUnitOfWork, Depends(terrain_unit_of_work)],
+    open_relief: Annotated[ReliefUnitOfWork, Depends(relief_unit_of_work)],
     open_pv: Annotated[PvUnitOfWork, Depends(pv_unit_of_work)],
 ) -> RefreshTechnicalDataUnitOfWork:
     """Composition root for 'query again'. No connection is taken here: the use case opens a
-    short transaction to check authority, calls the Catastro, INSPIRE, Open-Meteo and PVGIS with
-    none open (each cache access is its own short transaction), and opens another to write the
-    data and their audit."""
+    short transaction to check authority, calls the Catastro, INSPIRE, Open-Meteo, the IGN
+    relief and PVGIS with none open (each cache access is its own short transaction), and opens
+    another to write the data and their audit."""
 
     @contextmanager
     def open_unit(context: RequestContext) -> Iterator[RefreshTechnicalData]:
@@ -1217,6 +1237,7 @@ def refresh_technical_data_unit_of_work(
             open_cadastre(context) as get_property,
             open_plot(context) as get_plot,
             open_terrain(context) as get_terrain,
+            open_relief(context) as get_relief,
             open_pv(context) as get_pv,
         ):
             yield RefreshTechnicalData(
@@ -1224,6 +1245,7 @@ def refresh_technical_data_unit_of_work(
                 open_session,
                 get_plot=get_plot,
                 get_terrain=get_terrain,
+                get_slope=GetPlotSlope(get_relief),
                 get_pv=get_pv,
             )
 

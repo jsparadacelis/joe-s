@@ -12,12 +12,14 @@ from backend.app.api.dependencies import (
     PlotUnitOfWork,
     PvUnitOfWork,
     ReliefUnitOfWork,
+    SlopeUnitOfWork,
     TerrainUnitOfWork,
     cadastre_unit_of_work,
     plot_unit_of_work,
     pv_unit_of_work,
     relief_unit_of_work,
     request_context,
+    slope_unit_of_work,
     terrain_unit_of_work,
 )
 from backend.app.external_data.domain.cadastral_reference import InvalidCadastralReference
@@ -36,6 +38,7 @@ Context = Annotated[RequestContext, Depends(request_context)]
 Unit = Annotated[CadastreUnitOfWork, Depends(cadastre_unit_of_work)]
 PlotUnit = Annotated[PlotUnitOfWork, Depends(plot_unit_of_work)]
 TerrainUnit = Annotated[TerrainUnitOfWork, Depends(terrain_unit_of_work)]
+SlopeUnit = Annotated[SlopeUnitOfWork, Depends(slope_unit_of_work)]
 PvUnit = Annotated[PvUnitOfWork, Depends(pv_unit_of_work)]
 ReliefUnit = Annotated[ReliefUnitOfWork, Depends(relief_unit_of_work)]
 
@@ -71,13 +74,22 @@ def get_plot_geometry(reference: str, context: Context, open_unit: PlotUnit) -> 
 
 
 @router.get("/cadastre/{reference}/terrain")
-def get_terrain_profile(reference: str, context: Context, open_unit: TerrainUnit) -> dict:
+def get_terrain_profile(
+    reference: str, context: Context, open_terrain: TerrainUnit, open_slope: SlopeUnit
+) -> dict:
     try:
-        with open_unit(context) as service:
-            found = service.execute(reference)
+        with open_terrain(context) as service:
+            profile = service.execute(reference)
+        with open_slope(context) as service:
+            slope = service.execute(reference)
     except (InvalidCadastralReference, CadastreError) as error:
         raise _rejected(error) from error
-    return found.to_dict()
+    return {
+        "altitude_m": profile.altitude_m,
+        "slope_pct": slope.slope_pct,
+        "slope_category": slope.slope_category,
+        "estimated": True,
+    }
 
 
 @router.get("/cadastre/{reference}/relief")

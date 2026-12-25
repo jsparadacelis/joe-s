@@ -28,6 +28,7 @@ class Source(str, Enum):
     CATASTRO = "catastro"
     INSPIRE = "inspire"
     OPEN_METEO = "open_meteo"
+    IGN = "ign"
     CALCULATED = "calculated"
     CTE = "cte"
     NCSE = "ncse"
@@ -85,7 +86,7 @@ CATALOG: tuple[DatumDefinition, ...] = (
     DatumDefinition("polygonPlotArea", _PLOT, _NUMBER, Source.INSPIRE, unit="m²"),
     DatumDefinition("coords", _PLOT, _TEXT, Source.CATASTRO),
     DatumDefinition("altitude", _PLOT, _NUMBER, Source.OPEN_METEO, unit="m"),
-    DatumDefinition("slope", _PLOT, _NUMBER, Source.CALCULATED, unit="%"),
+    DatumDefinition("slope", _PLOT, _NUMBER, Source.IGN, unit="%"),
     DatumDefinition("slopeType", _PLOT, _LIST, Source.CALCULATED, options=_SLOPE_TYPES),
     DatumDefinition("climateZone", _CONDITIONS, _LIST, Source.CTE, options=_ZONES),
     DatumDefinition("seismicAcceleration", _CONDITIONS, _LIST, Source.NCSE, options=_ACCELERATIONS),

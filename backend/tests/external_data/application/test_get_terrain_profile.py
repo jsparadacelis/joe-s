@@ -1,4 +1,4 @@
-"""GetTerrainProfile with simulated ports: plot first, elevations only on a miss, 30-day cache."""
+"""GetTerrainProfile with simulated ports: plot first, centroid altitude only on a miss, 30-day cache."""
 
 from datetime import datetime, timedelta, timezone
 from unittest.mock import create_autospec
@@ -27,7 +27,7 @@ from backend.tests.external_data.domain.test_plot import (
 )
 
 NOW = datetime(2026, 11, 1, 10, 0, tzinfo=timezone.utc)
-PROFILE = TerrainProfile(REFERENCE, 100.0, 10.0)
+PROFILE = TerrainProfile(REFERENCE, 100.0)
 
 
 @pytest.fixture
@@ -45,7 +45,7 @@ def get_plot(plot):
 @pytest.fixture
 def gateway():
     stub = create_autospec(ElevationGateway, spec_set=True, instance=True)
-    stub.fetch.return_value = [100.0, 103.0, 95.0]
+    stub.fetch.return_value = [100.0]
     return stub
 
 
@@ -83,7 +83,7 @@ def test_a_cached_profile_is_returned_without_the_plot_or_the_service(
     cache.put.assert_not_called()
 
 
-def test_a_miss_asks_the_centroid_and_the_far_vertices_and_stores_the_profile(
+def test_a_miss_asks_only_the_centroid_and_stores_the_profile(
     use_case, get_plot, gateway, cache, plot
 ):
     result = use_case.execute(" 4714805bc6841s 0001fy ")
@@ -140,7 +140,7 @@ def test_no_cache_session_is_open_while_the_plot_or_the_service_are_queried(
         seen.append(("plot", list(sessions.events))) or _plot_from_metres(TRIANGLE)
     )
     gateway.fetch.side_effect = lambda positions: (
-        seen.append(("elevation", list(sessions.events))) or [100.0, 103.0, 95.0]
+        seen.append(("elevation", list(sessions.events))) or [100.0]
     )
 
     use_case.execute(PROPERTY_REFERENCE)

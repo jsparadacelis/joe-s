@@ -1,4 +1,4 @@
-"""Altitude and slope of a plot: the plot's outline, then a few elevations, through the cache."""
+"""Altitude of a plot: the plot's outline, then the centroid elevation, through the cache."""
 
 from __future__ import annotations
 
