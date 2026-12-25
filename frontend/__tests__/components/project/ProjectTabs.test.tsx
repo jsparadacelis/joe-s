@@ -2,7 +2,8 @@
  * ProjectTabs (`@/components/project/ProjectTabs`): after «Entregables» (RGB-36) come «Cambios» (RGB-38,
  * `/projects/{code}/change-requests`), «Riesgos» (RGB-39, `/projects/{code}/risks`) and «Trámite municipal» (RGB-37,
  * `/projects/{code}/municipal`, after «Riesgos»), each active
- * (aria-current="page") only on its route; the <nav> gets `overflow-x-auto` so the tabs never widen the page.
+ * (aria-current="page") only on its route; «Tareas y semana» (RGB-40, `/projects/{code}/tasks`) comes after
+ * «Plan y tiempos»; the <nav> gets `overflow-x-auto` so the tabs never widen the page.
  */
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -17,6 +18,7 @@ function nav() {
 }
 const PHASE = "Fase y promoción";
 const PLAN = "Plan y tiempos";
+const TASKS = "Tareas y semana";
 const TEAM = "Equipo";
 const DELIVERABLES = "Entregables";
 const CHANGES = "Cambios";
@@ -29,7 +31,44 @@ describe("ProjectTabs", () => {
   it("is a «Secciones del proyecto» navigation whose links have the exact text, «Riesgos» then «Trámite municipal» last", () => {
     render(<ProjectTabs code="PRY-EJ-001" currentPhase={3} />);
     const links = within(nav()).getAllByRole("link");
-    expect(links.map((l) => l.textContent?.trim())).toEqual([PHASE, PLAN, TEAM, DELIVERABLES, CHANGES, RISKS, MUNICIPAL]);
+    expect(links.map((l) => l.textContent?.trim())).toEqual([
+      PHASE,
+      PLAN,
+      TASKS,
+      TEAM,
+      DELIVERABLES,
+      CHANGES,
+      RISKS,
+      MUNICIPAL,
+    ]);
+  });
+
+  it("«Tareas y semana» (RGB-40) leads to the task board after «Plan y tiempos»", () => {
+    render(<ProjectTabs code="PRY-EJ-003" currentPhase={6} />);
+    expect(screen.getByRole("link", { name: TASKS })).toHaveAttribute("href", "/projects/PRY-EJ-003/tasks");
+  });
+
+  it("in the tasks route only «Tareas y semana» has aria-current=page", () => {
+    mockPathname.mockReturnValue("/projects/PRY-EJ-001/tasks");
+    render(<ProjectTabs code="PRY-EJ-001" currentPhase={3} />);
+    for (const link of within(nav()).getAllByRole("link")) {
+      if (link.textContent?.trim() === TASKS) expect(link).toHaveAttribute("aria-current", "page");
+      else expect(link).not.toHaveAttribute("aria-current");
+    }
+  });
+
+  it("«Tareas y semana» is not active in the other routes", () => {
+    for (const path of [
+      "/projects/PRY-EJ-001/phase/3",
+      "/projects/PRY-EJ-001/plan-and-timing",
+      "/projects/PRY-EJ-001/tasks-old",
+      "/projects/PRY-EJ-001/team",
+    ]) {
+      mockPathname.mockReturnValue(path);
+      const { unmount } = render(<ProjectTabs code="PRY-EJ-001" currentPhase={3} />);
+      expect(screen.getByRole("link", { name: TASKS })).not.toHaveAttribute("aria-current");
+      unmount();
+    }
   });
 
   it("«Trámite municipal» (RGB-37) leads to the municipal procedure of the project", () => {
@@ -186,6 +225,8 @@ describe("ProjectTabs", () => {
     await user.tab();
     expect(screen.getByRole("link", { name: PLAN })).toHaveFocus();
     await user.tab();
+    expect(screen.getByRole("link", { name: TASKS })).toHaveFocus();
+    await user.tab();
     expect(screen.getByRole("link", { name: TEAM })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("link", { name: DELIVERABLES })).toHaveFocus();
@@ -213,6 +254,7 @@ describe("ProjectTabs", () => {
   it.each([
     "/projects/PRY-EJ-001/phase/3",
     "/projects/PRY-EJ-001/plan-and-timing",
+    "/projects/PRY-EJ-001/tasks",
     "/projects/PRY-EJ-001/team",
     "/projects/PRY-EJ-001/deliverables",
     "/projects/PRY-EJ-001/change-requests",
