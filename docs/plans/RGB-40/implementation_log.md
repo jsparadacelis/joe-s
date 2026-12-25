@@ -334,3 +334,7 @@ Rehechos tras la revisión y mirados uno a uno:
   control de reloj). Esas reglas están cubiertas por los tests unitarios de `tasks.test.ts` y
   `TasksScreen.test.tsx` con fechas fijas.
 - Los avisos `EBADENGINE` y de Supabase por Node 20 son preexistentes del entorno, no del cambio.
+
+## Publicación (2026-12-25)
+
+Migración 028 aplicada, API `rgb-api-00024-w6x` y PR #155 mergeado. Con sesión de socio, la pestaña «Tareas y semana» carga vacía con el límite 0/4. No se ha creado ninguna tarea en producción.

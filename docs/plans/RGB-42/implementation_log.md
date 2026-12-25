@@ -57,3 +57,7 @@ tiraba el borrador entero.
 - **Instrucciones:** `weekly-report/2` pide al modelo que evite el artículo para describir.
 - **Pruebas:** primero en rojo (9 frases normales rechazadas), después en verde. Tests de RGB-42 y arquitectura: 324
   pasan. No se repitió la suite completa en local; la ejecuta la CI.
+
+## Publicación (2026-12-25)
+
+Migración 029 aplicada y API `rgb-api-00024-w6x` desplegada, sin `ANTHROPIC_API_KEY`: la generación queda inactiva. Pasos para activarla en `docs/despliegue.md`.
