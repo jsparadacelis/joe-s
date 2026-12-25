@@ -43,6 +43,7 @@ beforeEach(() => {
   calls = [];
 });
 afterEach(() => {
+  jest.useRealTimers();
   globalThis.fetch = original;
 });
 
@@ -135,7 +136,16 @@ describe("/projects/[code]/tasks", () => {
     await expect(page("PRY-NOPE")).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
-  it("a PRY-EJ sample uses the simulated API: shows the board and the pending cause with no network", async () => {
+  // The simulated API reads today's date: pin it, because this week's misses only show from Friday.
+  it.each([
+    { day: "Thursday", now: new Date(2026, 11, 24, 12), pendingTitles: ["Cerrar el levantamiento topográfico (ejemplo)"] },
+    {
+      day: "Friday",
+      now: new Date(2026, 11, 25, 12),
+      pendingTitles: ["Cerrar el levantamiento topográfico (ejemplo)", "Revisar la memoria del proyecto (ejemplo)"],
+    },
+  ])("a PRY-EJ sample uses the simulated API with no network: board and pending causes on $day", async ({ now, pendingTitles }) => {
+    jest.useFakeTimers({ now, advanceTimers: true });
     stubApi();
     render(await page("PRY-EJ-001"));
     expect(calls).toEqual([]);
@@ -145,7 +155,7 @@ describe("/projects/[code]/tasks", () => {
     expect(screen.getByRole("region", { name: "Por hacer" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "En curso" })).toHaveTextContent("3 / 4");
     const pending = screen.getByRole("region", { name: "Compromisos no cumplidos" });
-    expect(within(pending).getByRole("listitem")).toBeInTheDocument();
+    expect(within(pending).getAllByRole("heading", { level: 3 }).map((title) => title.textContent)).toEqual(pendingTitles);
   });
 
   it("PRY-EJ-002 is read only: no write forms and the WIP limit cannot be changed", async () => {
