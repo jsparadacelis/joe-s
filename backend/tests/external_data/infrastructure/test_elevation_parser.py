@@ -14,7 +14,7 @@ def body(payload) -> bytes:
 
 
 def test_the_recorded_answer_gives_the_centroid_elevation():
-    assert parse_elevations(fixture("open_meteo_ok.json"), 1) == [33.0]
+    assert parse_elevations(fixture("open_meteo_ok.json"), 1) == [45.0]
 
 
 def test_integers_are_accepted_as_numbers():

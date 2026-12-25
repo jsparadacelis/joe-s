@@ -56,7 +56,7 @@ No se modificó ni se debilitó ninguna aserción. Se ampliaron `test_refresh_te
 - **Refresco**: `external_mapping.py` separa `OPEN_METEO_FIELDS = ("altitude",)` e `IGN_RELIEF_FIELDS = ("slope", "slopeType")`; `RefreshTechnicalData` admite `get_slope` opcional, pide `ign_relief` como origen independiente y captura `ReliefUnavailable`; si falla INSPIRE, `ign_relief` también se marca no disponible.
 - **Catálogo y migración**: `Source.IGN = "ign"`; `slope` pasa a `Source.IGN` y `slopeType` sigue `Source.CALCULATED`. `030_ign_slope_source.sql` amplía el CHECK de `technical_data.source` con `'ign'` sin tocar filas existentes. `catalog_cases.json` incluye `source` y los dos tests de paridad lo comparan.
 - **Front**: `technical-data.ts` añade `"ign"` a `DatumSource`, `slope` con `source: "ign"` / `origin: "IGN"`, `SOURCE_NAMES.ign = "IGN"`; `isEstimate` acepta `ign`, `calculated` y muestras sin origen; `estimateNote` devuelve la nota del IGN 5 m o la de la malla antigua de ~90 m según la procedencia (para `slopeType` sigue la de la pendiente); `DatumRow` pinta esa nota y el origen «IGN · estimación» / «Calculado · estimación». `technical-data-api.ts` separa `open_meteo: "Altitud"` e `ign_relief: "Pendiente"`; `brief.ts` añade `ign: "IGN"`; `ReliefReadings` rotula «Pendiente media de la parte visible» si la parcela está recortada.
-- **E2E y fixtures**: `open_meteo_ok.json` pasa a una sola elevación (centroide, 33 m); los tests unitarios de multi-punto usan una respuesta inline; `test_app.py` comprueba la elevación del centroide y una lectura del relieve grabado.
+- **E2E y fixtures**: `open_meteo_ok.json` pasa a una sola elevación (centroide, 45 m); los tests unitarios de multi-punto usan una respuesta inline; `test_app.py` comprueba la elevación del centroide y una lectura del relieve grabado.
 
 ## Tests cambiados y por qué
 
@@ -69,7 +69,7 @@ No se modificó ni se debilitó ninguna aserción. Se ampliaron `test_refresh_te
   - `backend/tests/technical_data/domain/test_catalog.py` y `catalog_cases.json`: el catálogo de `slope` pasa a `ign`; la paridad con el front compara también `source`.
   - `backend/tests/e2e/test_app.py`, `test_elevation_parser.py`, `test_http_elevation_gateway.py` y `open_meteo_ok.json`: Open-Meteo recibe solo el centroide.
   - `frontend/__tests__/lib/technical-data-review-fixes.test.ts`, `technical-data.test.ts`, `technical-data-catalog-parity.test.ts`, `TechnicalDataEditorReviewFixes.test.tsx`, `TechnicalDataEditorFollowups.test.tsx`, `brief.test.ts`, `technical-data-api-unavailable.test.ts`, `ReliefViewer.test.tsx`: origen `IGN`, notas nueva/antigua, etiquetas de fuentes separadas y rótulo de pendiente recortada.
-- **Tests nuevos:** `backend/tests/external_data/domain/test_relief_slope.py` (7 casos compartidos + fuera de ventana + huecos), `backend/tests/external_data/application/test_get_plot_slope.py` (reintento 500 m, recorte persistente, propagación de errores), `frontend/__tests__/lib/relief-slope-parity.test.ts` (mismos casos por `reliefFromResponse` + `calculateReadings`), `TestMigration030` en `test_postgres_technical_data.py` (aplicar 030 sobre una base con una fila `calculated` la conserva y acepta `ign`).
+- **Tests nuevos:** `backend/tests/external_data/domain/test_relief_slope.py` (8 casos compartidos + fuera de ventana + huecos), `backend/tests/external_data/application/test_get_plot_slope.py` (reintento 500 m, recorte persistente, propagación de errores), `frontend/__tests__/lib/relief-slope-parity.test.ts` (mismos casos por `reliefFromResponse` + `calculateReadings`), `TestMigration030` en `test_postgres_technical_data.py` (aplicar 030 sobre una base con una fila `calculated` la conserva y acepta `ign`).
 
 ## No verificado
 
@@ -93,3 +93,11 @@ Build real de Next.js (`npm --prefix frontend run build`) con la API local y la 
 - Front: `npm --prefix frontend run typecheck` limpio; `npm --prefix frontend run lint` solo con los 2 avisos preexistentes de `auth.test.ts`; `npm --prefix frontend test -- --runInBand` → **185 suites / 4235 tests passed**; `npm --prefix frontend run build` correcto.
 - E2E de navegador: `scripts/e2e-local.sh --fresh` (con la API simulada de `backend/tests/e2e/app.py`, que ya incluye el relieve del IGN) → **8 passed**, incluido `opportunity-to-preliminary.spec.ts` con la consulta de datos técnicos.
 - Migración 030 aplicada en Postgres local antes de arrancar la API y la siembra demo; no aplicada en Supabase.
+
+## Revisión (Claude, 2026-12-25)
+
+- **Fallo corregido:** una pendiente antigua (`calculated`) editada a mano aprendía el valor original nuevo del IGN pero conservaba la procedencia antigua; al pulsar «Restaurar» se habría visto el valor bueno con la nota de la malla de 90 m. `TechnicalDatum.refreshed` actualiza ahora la procedencia junto con el original (test en rojo antes).
+- **Fixture corregida:** `open_meteo_ok.json` había quedado con 33 m, que es la altura de un vértice; el centroide grabado es 45 m.
+- **Paridad con relieve real:** los casos compartidos eran planos, con la misma pendiente en todos los puntos, y no detectaban errores de muestreo. Se añade `recorded_plot`, con las respuestas grabadas de la parcela de prueba: 23,7 %, el valor que mostró el visor en la revisión de RGB-52.
+- **Vuelta atrás:** la API anterior no conoce el origen `ign` ni la caché de terreno sin `slope_pct`. Si hay que volver a ella después de que alguien consulte datos técnicos, antes: `UPDATE technical_data SET source = 'calculated' WHERE source = 'ign'; UPDATE terrain_cache SET fetched_at = 'epoch';`. La migración 030 se puede dejar.
+- **Seguimiento menor:** el subtítulo del bloque «Parcela» dice «Catastro, INSPIRE y Open-Meteo» y no nombra al IGN; la fila de la pendiente sí.

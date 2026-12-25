@@ -44,10 +44,10 @@ class TechnicalDatum:
 
     def refreshed(self, queried: str) -> TechnicalDatum:
         """A new answer from the origin (already valid for this datum). An edited datum keeps
-        the person's value and verification and only learns its new original; any other takes
-        the new value, which must be verified again when it changed."""
+        the person's value and verification and only learns its new original and where that came
+        from; any other takes the new value, which must be verified again when it changed."""
         source = definition_of(self.field_id).source
         if self.edited:
-            return replace(self, original=queried)
+            return replace(self, original=queried, source=source)
         verified = self.verified and self.value == queried
         return replace(self, value=queried, original=queried, source=source, verified=verified)

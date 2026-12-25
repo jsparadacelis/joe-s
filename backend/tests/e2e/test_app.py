@@ -102,13 +102,13 @@ class TestSimulatedExternalServices:
 
         found = services.cadastre.fetch(REFERENCE)
         plot = services.plot.fetch("4714805BC6841S")
-        elevations = services.elevation.fetch([(0.039, 38.6404)])
+        elevations = services.elevation.fetch([(0.0394, 38.6402)])
         relief = services.relief.fetch(_plot_window())
         pv = services.pv.fetch(_pv_location())
 
         assert found.reference == REFERENCE
         assert plot.reference == "4714805BC6841S"
-        assert elevations == [33.0]
+        assert elevations == [45.0]
         assert (relief.ncols, relief.nrows) == (25, 27)
         assert relief.values[0] == 36.752
         assert pv.annual_kwh_per_kwp == pytest.approx(1617.61)
