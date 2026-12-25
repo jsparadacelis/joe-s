@@ -97,3 +97,7 @@ Orden TDD: plan → tests (7 suites en rojo: módulos y funciones inexistentes) 
 
 ## Despliegue
 **No mergear hasta desplegar la API**: las rutas de exportación aún no están en producción y los botones darían error.
+
+## Publicación (2026-12-25)
+
+API `rgb-api-00024-w6x` desplegada y PR #158 mergeado. Con sesión de socio se ven «Descargar JSON» y «Descargar CSV (zip)» en Ajustes y «Descargar PDF» en la ficha. No se ha descargado ningún archivo en producción.
