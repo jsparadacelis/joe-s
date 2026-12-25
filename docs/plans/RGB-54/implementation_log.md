@@ -34,4 +34,4 @@
 
 ## Publicación (2026-12-25)
 
-Paso 8: borrado el servicio `rgb-api` de us-central1. En 30 días solo tuvo bots y dos `/api/health`. El repositorio de imágenes de us-central1 (16 imágenes) sigue ahí. Paso 7: la entrada con sesión real y la carga de proyectos, ficha, tareas y ajustes funcionan contra Bélgica.
+Paso 8: borrado el servicio `rgb-api` de us-central1. En 30 días solo tuvo bots y dos `/api/health`. También se borraron sus 16 imágenes; el repositorio de us-central1 queda vacío. Paso 7: la entrada con sesión real y la carga de proyectos, ficha, tareas y ajustes funcionan contra Bélgica.

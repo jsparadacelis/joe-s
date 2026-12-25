@@ -459,5 +459,5 @@ No se borra nada: la pantalla `/login/mfa` y los factores TOTP de Supabase sigue
 - **Front:** PR #155 y #158 mergeados; Vercel en producción (`ff310e7`).
 - **Comprobado con sesión de socio, solo lectura:** entrada (primera tras la 027), pestaña «Tareas y semana» vacía con límite 0/4 y los botones de exportación en Ajustes y de PDF en la ficha. **Sin comprobar:** crear tareas y descargar los archivos.
 - **Reporte semanal:** inactivo; faltan los pasos de «Reporte semanal con Claude (RGB-42)».
-- **API antigua:** borrado el servicio `rgb-api` de us-central1 (RGB-54). En 30 días no tuvo peticiones a `/api/` salvo dos a `/api/health` (un rastreador y una comprobación propia). Se conectaba como propietaria de la base (`database-url`). Sus imágenes siguen en Artifact Registry de us-central1.
+- **API antigua:** borrado el servicio `rgb-api` de us-central1 (RGB-54). En 30 días no tuvo peticiones a `/api/` salvo dos a `/api/health` (un rastreador y una comprobación propia). Se conectaba como propietaria de la base (`database-url`). También se borraron sus 16 imágenes de Artifact Registry; el repositorio de us-central1 queda vacío.
 - **Vuelta atrás:** `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00023-bzj=100` y revertir los PR #155 y #158. Las migraciones se pueden dejar.
