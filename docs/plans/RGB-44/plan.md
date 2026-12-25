@@ -84,3 +84,39 @@ Nuevos: `backend/app/export/**`, `backend/app/api/export_routes.py`, `backend/te
 
 ## Sin migración
 No hace falta ninguna tabla ni función nueva. Si algo obligara, sería la 028 (la 027 es de SEC-2).
+
+# Front: botones de descarga
+
+## Objetivo
+Que un socio o un director descargue desde la interfaz lo que ya sirve la API: el estudio completo (Ajustes) y la ficha de un proyecto en PDF (junto a la ficha). Sin cambios de backend.
+
+## Qué ve cada rol
+| | Socio y director | Resto de roles, o rol ilegible |
+| --- | --- | --- |
+| Ajustes | Panel «Exportar datos del estudio» con «Descargar JSON» y «Descargar CSV (zip)» | Nada |
+| Ficha (fase 1 de un proyecto real ya promovido) | «Descargar PDF» dentro del panel de la ficha | Nada |
+
+En fase 0 y en los `PRY-EJ-*` no hay botón de PDF para nadie. El rol sale de `GET /api/me`; ocultar es comodidad, quien decide es el servidor y su 403 se enseña con su mensaje.
+
+## Diseño
+- `lib/api.ts`: el envío (URL base, token, errores) se extrae a una función interna que comparten `request` y la nueva `download(path, { signal })`, que devuelve `{ blob, contentDisposition }`. El token solo viaja en la cabecera.
+- `lib/downloads.ts`: `safeFileName(cabecera, nombrePorDefecto)` y `saveBlob(blob, nombre)`. Del nombre recibido se toma el último tramo de la ruta, solo `[A-Za-z0-9._-]`, sin puntos iniciales, con longitud máxima y con la extensión esperada; si no cumple, el nombre por defecto. La URL del blob se libera pasados unos segundos (algunos navegadores la leen después del clic).
+- `lib/me.ts`: `canExport(role)`, separada de `canInvite` porque son permisos distintos aunque hoy coincidan.
+- `components/export/`: `DownloadButton` (estado, errores, anuncio, foco, cancelación), `useCanExport`, `StudyExportPanel` y `SheetPdfDownload`.
+- `ProjectSheet` admite `actions`; la página de la fase decide si pasa el botón.
+
+## Comportamiento
+«Preparando…» y botón desactivado mientras dura, con una guarda síncrona contra el doble clic y anuncio `role="status"`. Al fallar, aviso `role="alert"` con el mensaje del servidor; el mismo botón vuelve a estar activo para reintentar. Al desmontar se aborta la petición y no se guarda nada.
+
+## Tests (antes que el código)
+1. `api-download`: token en cabecera y nunca en la URL, URL base, 403, 404, 500 sin JSON, red caída, corte a mitad del cuerpo, sesión ilegible, señal.
+2. `downloads`: con y sin cabecera, rutas, comillas, caracteres de control, extensión cambiada, longitud; creación y liberación de la URL.
+3. `can-export`: cada rol.
+4. Componentes: doble clic, desmontaje, errores y reintento, roles, foco, axe.
+5. Páginas: Ajustes, fase 0, ejemplos, ficha.
+6. E2E `e2e/downloads.spec.ts`: descarga real de JSON, zip y PDF contra la API local, 403 real y rol sin permiso.
+
+## Archivos
+Nuevos: `frontend/lib/downloads.ts`, `frontend/components/export/*`, sus tests, `frontend/e2e/downloads.spec.ts`, `docs/plans/RGB-44/screenshots/`. Modificados: `frontend/lib/{api,me}.ts`, `frontend/app/settings/page.tsx`, página de la fase, `ProjectSheet.tsx`, `frontend/package.json` (`test:e2e`), `scripts/e2e-local.sh` (comentario).
+
+**Despliegue:** la API con estas rutas debe estar en producción antes de mergear el front.

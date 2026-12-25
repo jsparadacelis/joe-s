@@ -57,3 +57,43 @@ Se fusionó `origin/main` (migración 027) en la rama antes de dar el PR por lis
 3. **La exportación aparece en la auditoría de la siguiente**, pero no en la suya (la auditoría se escribe después de leer).
 4. **`exported_at` en el JSON** es el momento de generar, no el de la instantánea (milisegundos de diferencia).
 5. La ficha PDF usa las etiquetas de la pantalla; si cambian, se duplican (ver arriba).
+
+# Front: botones de descarga (2026-12-24)
+
+## Qué se hizo
+- **Ajustes**: panel «Exportar datos del estudio», al final de la página, con «Descargar JSON» y «Descargar CSV (zip)».
+- **Ficha del proyecto**: «Descargar PDF» dentro del panel de la ficha (vista de la fase 1). No aparece si el proyecto está en fase 0 ni en los `PRY-EJ-*`.
+- Los ven solo socio y director (`canExport`, con el rol de `/api/me`). Con otro rol, mientras carga o si no se puede leer, no se muestra nada.
+- `lib/api.ts`: nueva `download`, que comparte con `request` el envío (URL base, token en cabecera y errores). `lib/downloads.ts`: nombre saneado y guardado del blob.
+- `components/export/`: `DownloadButton`, `useCanExport`, `StudyExportPanel`, `SheetPdfDownload`. `ProjectSheet` acepta `actions`.
+- `npm run test:e2e` incluye `e2e/downloads.spec.ts`, así que también corre en la CI.
+
+Orden TDD: plan → tests (7 suites en rojo: módulos y funciones inexistentes) → código → verde.
+
+## Decisiones
+- **Nombre del archivo**: si el de la cabecera no conserva la extensión esperada (`evil.exe`), se usa el nombre por defecto. Se ignora `filename*`, que la API no envía.
+- **Liberar la URL del blob** a los 10 s y no en el acto: algunos navegadores la leen después del clic.
+- **Reintentar** es el mismo botón, que vuelve a estar activo junto al aviso; no hay un segundo botón.
+- **Al salir de la pantalla** se aborta la petición. El servidor puede haberla auditado ya como exportación correcta aunque el archivo no se guarde.
+- **Aviso de error en su propia línea**: la primera versión lo ponía bajo su botón y empujaba el otro a la derecha; se vio en los pantallazos y se corrigió.
+
+## Verificación (resultados reales, en local)
+- `npm run lint`: 0 errores, 2 avisos previos en `__tests__/lib/auth.test.ts`. `npm run typecheck`: limpio. `npm run build`: correcto.
+- `jest` completo: 181 suites, 4111 tests, todos en verde.
+- `scripts/e2e-local.sh --fresh --drop` con base propia (borrada al terminar): 7 de 7. Descargas reales: el JSON se parsea y trae proyectos; el zip tiene cabecera y cierre válidos con `manifest.json` y `projects.csv`; el PDF empieza por `%PDF-` y termina en `%%EOF`. También un 403 real y un rol sin permiso.
+
+## Pantallazos (build real, datos ficticios)
+| | Claro | Oscuro |
+| --- | --- | --- |
+| Ajustes | [claro](screenshots/settings-export-light.png) | [oscuro](screenshots/settings-export-dark.png) |
+| Preparando | [claro](screenshots/settings-export-preparing-light.png) | [oscuro](screenshots/settings-export-preparing-dark.png) |
+| 403 | [claro](screenshots/settings-export-forbidden-light.png) | [oscuro](screenshots/settings-export-forbidden-dark.png) |
+| Ficha | [claro](screenshots/sheet-pdf-light.png) | [oscuro](screenshots/sheet-pdf-dark.png) |
+
+## Sin verificar
+- Producción y sesión real de Supabase: los E2E usan `AUTH_MODE=dev`, sin token; la cabecera `Authorization` solo está probada con tests unitarios.
+- Firefox y Safari (solo Chromium) y lectores de pantalla reales.
+- Exportaciones grandes: el blob se guarda entero en la memoria del navegador.
+
+## Despliegue
+**No mergear hasta desplegar la API**: las rutas de exportación aún no están en producción y los botones darían error.

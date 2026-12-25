@@ -7,7 +7,7 @@
 #      again on the same data; `--fresh` drops and recreates it first.
 #   2. Starts the test-only API (`backend/tests/e2e/app.py`: recorded external services, identity
 #      switch, audit read-out) on $API_PORT and the production build of the web app on $WEB_PORT.
-#   3. Runs `npm run test:e2e` (portfolio + opportunity-to-preliminary flow).
+#   3. Runs `npm run test:e2e` (portfolio, opportunity-to-preliminary flow and downloads).
 #   4. Stops both processes by PID. `--drop` also drops the database.
 #
 # Usage: scripts/e2e-local.sh [--fresh] [--drop] [--skip-build] [-- <playwright args>]

@@ -26,11 +26,20 @@ export class ApiError extends Error {
 export type ApiRequestInit = { method?: string; body?: unknown };
 export type ApiRequest = <T = unknown>(path: string, init?: ApiRequestInit) => Promise<T>;
 
-/** The only parts of a fetch Response the client relies on. */
+/** A file as it came: `contentDisposition` is the raw header (untrusted), `null` when missing. */
+export interface DownloadedFile {
+  blob: Blob;
+  contentDisposition: string | null;
+}
+export type ApiDownload = (path: string, init?: { signal?: AbortSignal }) => Promise<DownloadedFile>;
+
+/** The only parts of a fetch Response the client relies on; `blob` and `headers` only matter to `download`. */
 export interface ResponseLike {
   ok: boolean;
   status: number;
   text(): Promise<string>;
+  blob?(): Promise<Blob>;
+  headers?: { get(name: string): string | null };
 }
 
 export interface ApiClientOptions {
@@ -63,12 +72,14 @@ function errorFromBody(status: number, text: string): ApiError {
   return new ApiError(status, "unexpected_error", UNEXPECTED_MESSAGE);
 }
 
-export function createApiClient(options: ApiClientOptions = {}): { request: ApiRequest } {
+export function createApiClient(options: ApiClientOptions = {}): { request: ApiRequest; download: ApiDownload } {
   const baseUrl = (options.baseUrl ?? process.env.NEXT_PUBLIC_API_URL ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
 
-  const request: ApiRequest = async <T = unknown>(path: string, init: ApiRequestInit = {}): Promise<T> => {
+  /** Sends a request with the session token and gives back only successful responses; the rest is an ApiError. */
+  async function send(path: string, init: ApiRequestInit & { signal?: AbortSignal }): Promise<ResponseLike> {
     const doFetch = options.fetch ?? ((input: string, requestInit?: RequestInit) => globalThis.fetch(input, requestInit));
     const requestInit: RequestInit = { method: init.method ?? "GET" };
+    if (init.signal) requestInit.signal = init.signal;
     const headers: Record<string, string> = {};
     if (init.body !== undefined) {
       requestInit.body = JSON.stringify(init.body);
@@ -94,15 +105,31 @@ export function createApiClient(options: ApiClientOptions = {}): { request: ApiR
     }
 
     if (!response.ok) throw errorFromBody(response.status, await response.text());
+    return response;
+  }
+
+  const request: ApiRequest = async <T = unknown>(path: string, init: ApiRequestInit = {}): Promise<T> => {
+    const response = await send(path, init);
     if (response.status === 204) return undefined as T;
     return parseJson(await response.text()) as T;
   };
 
-  return { request };
+  const download: ApiDownload = async (path, init = {}) => {
+    const response = await send(path, { signal: init.signal });
+    if (!response.blob) throw new ApiError(response.status, "unexpected_error", UNEXPECTED_MESSAGE);
+    try {
+      return { blob: await response.blob(), contentDisposition: response.headers?.get("Content-Disposition") ?? null };
+    } catch {
+      // The connection was lost halfway through the body.
+      throw new ApiError(0, "network_error", NETWORK_MESSAGE);
+    }
+  };
+
+  return { request, download };
 }
 
 /**
  * Default client. In `dev` mode it sends no token; in `supabase` mode the token comes from the
  * session cookies (server) or the browser session (client), see `@/lib/auth-token`.
  */
-export const { request } = createApiClient({ getToken: getSessionToken });
+export const { request, download } = createApiClient({ getToken: getSessionToken });

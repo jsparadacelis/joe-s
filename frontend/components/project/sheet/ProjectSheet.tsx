@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Panel } from "@/components/ui/Panel";
 import { SheetBlock } from "@/components/project/sheet/SheetBlock";
 import { PromotePanel } from "@/components/project/sheet/PromotePanel";
@@ -10,6 +10,8 @@ import type { ProjectType, Scale } from "@/lib/plan-settings";
 
 export interface ProjectSheetProps {
   sheet: ProjectSheetModel;
+  /** Controls about the whole sheet (RGB-44: the PDF download), under the title. */
+  actions?: ReactNode;
   /** Saves a partial update; replaceable in tests. */
   save?: (update: SheetUpdate) => Promise<ProjectSheetModel>;
   /** Loads the proposed plan of a type and scale; replaceable in tests. */
@@ -18,7 +20,7 @@ export interface ProjectSheetProps {
   promote?: () => Promise<PromoteResult>;
 }
 
-export function ProjectSheet({ sheet: initial, save, loadPlan, promote }: ProjectSheetProps) {
+export function ProjectSheet({ sheet: initial, actions, save, loadPlan, promote }: ProjectSheetProps) {
   // The API answers every save with the whole sheet: it replaces this state.
   const [sheet, setSheet] = useState(initial);
   // A new sheet handed in by the parent replaces the one held here (adjusting state while rendering).
@@ -37,6 +39,7 @@ export function ProjectSheet({ sheet: initial, save, loadPlan, promote }: Projec
           ? "Edita cada bloque y guarda. Los campos obligatorios vacíos están marcados."
           : "Solo lectura. Los campos obligatorios vacíos están marcados."
       }>
+      {actions}
       {frozen ? (
         <p className="rounded-base bg-surface-2 px-3 py-2 text-s font-medium">{`Ficha v${sheet.frozen_version} congelada · solo lectura`}</p>
       ) : null}

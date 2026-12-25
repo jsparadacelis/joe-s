@@ -14,7 +14,17 @@ jest.mock("@/components/settings/TeamEditor", () => ({
   TeamEditor: () => <div data-testid="team-editor" />,
 }));
 
+jest.mock("@/components/export/StudyExportPanel", () => ({
+  StudyExportPanel: () => <div data-testid="study-export-panel" />,
+}));
+
 describe("page /settings", () => {
+  it("renders the study export (RGB-44) at the end, after the team", () => {
+    render(<SettingsPage />);
+    const exportPanel = screen.getByTestId("study-export-panel");
+    expect(screen.getByTestId("team-editor").compareDocumentPosition(exportPanel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("renders the scoring settings editor (RGB-14)", () => {
     render(<SettingsPage />);
     expect(screen.getByTestId("scoring-settings-editor")).toBeInTheDocument();
