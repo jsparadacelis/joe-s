@@ -452,6 +452,14 @@ No se borra nada: la pantalla `/login/mfa` y los factores TOTP de Supabase sigue
 - **Comprobado:** con el rol `rgb_app`, `resolve_member` y `app_study_id()` responden en producción. **Sin comprobar:** una entrada real con sesión después de la migración (Chrome no estaba conectado).
 - **Vuelta atrás:** ver [el plan](plans/SEC-2/plan.md).
 
+### Despliegue del 2026-12-26 (RGB-26: pendiente desde el relieve del IGN)
+
+- **Base de datos:** `030_ign_slope_source.sql` aplicada con el MCP de Supabase y registrada a mano en `schema_migrations`. Solo admite `ign` como origen; no cambia filas.
+- **Backend:** `gcloud run deploy rgb-api --source backend --region europe-west1 --no-traffic --tag candidate` desde la rama del PR #161, igual a lo mergeado en `main` (`8415354`). Revisión `rgb-api-00042-yog`, probada por la etiqueta y luego con el 100 % del tráfico. `/api/health` 200; `/portfolio` y `/technical-data` 401 sin sesión.
+- **Front:** PR #161 mergeado; Vercel en producción. **Incidencia:** el primer `update-traffic` falló por un error de argumentos y el PR se mergeó antes de mover el tráfico. Se corrigió mientras Vercel compilaba, así que la web nueva no llegó a usar la API antigua. Antes de mergear hay que comprobar qué revisión tiene el tráfico: `/api/health` responde 200 también en la antigua.
+- **Comprobado con sesión de socio (PRY-2026-001):** nota «Estimación antigua» antes de consultar; tras «Volver a consultar», pendiente 3,7 % «Suave» con origen IGN (antes 0 % «Llana»), igual que el visor 3D. Al cambiar el valor, la pendiente vuelve a quedar sin verificar. Sin errores en los registros.
+- **Vuelta atrás:** la API anterior no sabe leer el origen `ign`. Primero `UPDATE technical_data SET source = 'calculated' WHERE source = 'ign'; UPDATE terrain_cache SET fetched_at = 'epoch';`, luego `gcloud run services update-traffic rgb-api --region europe-west1 --to-revisions rgb-api-00024-w6x=100` y revertir el PR #161. La migración se puede dejar.
+
 ### Despliegue del 2026-12-25 (RGB-40, RGB-42 y RGB-44) y borrado de la API de us-central1
 
 - **Base de datos:** `028_tasks.sql` y `029_weekly_reports.sql` aplicadas con el Job `rgb-migrar` (ejecución `rgb-migrar-r6qws`, reconstruido desde `6fe5983`). `project_tasks`, `task_commitments`, `ai_runs` y `weekly_reports` tienen RLS forzada con una política cada una y `rgb_app` sin DELETE.

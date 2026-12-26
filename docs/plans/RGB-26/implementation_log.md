@@ -101,3 +101,7 @@ Build real de Next.js (`npm --prefix frontend run build`) con la API local y la 
 - **Paridad con relieve real:** los casos compartidos eran planos, con la misma pendiente en todos los puntos, y no detectaban errores de muestreo. Se añade `recorded_plot`, con las respuestas grabadas de la parcela de prueba: 23,7 %, el valor que mostró el visor en la revisión de RGB-52.
 - **Vuelta atrás:** la API anterior no conoce el origen `ign` ni la caché de terreno sin `slope_pct`. Si hay que volver a ella después de que alguien consulte datos técnicos, antes: `UPDATE technical_data SET source = 'calculated' WHERE source = 'ign'; UPDATE terrain_cache SET fetched_at = 'epoch';`. La migración 030 se puede dejar.
 - **Seguimiento menor:** el subtítulo del bloque «Parcela» dice «Catastro, INSPIRE y Open-Meteo» y no nombra al IGN; la fila de la pendiente sí.
+
+## Publicación (2026-12-26)
+
+Migración 030, API `rgb-api-00042-yog` y PR #161 en producción. Probado con el IGN real en PRY-2026-001: de 0 % «Llana» (malla de 90 m) a 3,7 % «Suave» (IGN), el mismo valor que el visor 3D. Detalle y vuelta atrás en `docs/despliegue.md`.
