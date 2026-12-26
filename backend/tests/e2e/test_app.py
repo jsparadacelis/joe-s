@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from backend.app.audit.domain.event import AuditEvent, Outcome
 from backend.app.audit.infrastructure.postgres_audit_log import PostgresAuditLog
 from backend.app.external_data.domain.errors import CadastreUnavailable
+from backend.app.external_data.domain.relief import ReliefWindow
 from backend.app.shared.config import Settings
 from backend.app.shared.db import study_transaction
 from backend.app.study.domain.context import RequestContext, Role
@@ -101,14 +102,15 @@ class TestSimulatedExternalServices:
 
         found = services.cadastre.fetch(REFERENCE)
         plot = services.plot.fetch("4714805BC6841S")
-        elevations = services.elevation.fetch(
-            [(0.0394, 38.6402), (0.0396, 38.6398), (0.039, 38.6404)]
-        )
+        elevations = services.elevation.fetch([(0.0394, 38.6402)])
+        relief = services.relief.fetch(_plot_window())
         pv = services.pv.fetch(_pv_location())
 
         assert found.reference == REFERENCE
         assert plot.reference == "4714805BC6841S"
-        assert elevations == [45.0, 29.0, 33.0]
+        assert elevations == [45.0]
+        assert (relief.ncols, relief.nrows) == (25, 27)
+        assert relief.values[0] == 36.752
         assert pv.annual_kwh_per_kwp == pytest.approx(1617.61)
         assert services.unmatched == []
 
@@ -129,6 +131,11 @@ def _pv_location():
     from backend.app.external_data.domain.pv import PvLocation
 
     return PvLocation(38.640, 0.039)
+
+
+def _plot_window():
+    # The window of the test plot with margin 25 and side 300 (the recorded 25 x 27 grid).
+    return ReliefWindow(0.03866314, 38.63959584, 0.04014612, 38.64081273, 125.0, 131.18)
 
 
 class TestAuditReadOut:

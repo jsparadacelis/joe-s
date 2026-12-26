@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import psycopg
 import pytest
+from psycopg.types.json import Jsonb
 
 from backend.app.external_data.domain.terrain import TerrainProfile
 from backend.app.external_data.infrastructure.postgres_terrain_cache import PostgresTerrainCache
@@ -17,7 +18,7 @@ STUDY_A = "11111111-1111-1111-1111-111111111111"
 STUDY_B = "22222222-2222-2222-2222-222222222222"
 NOW = datetime(2026, 11, 1, 10, 0, tzinfo=timezone.utc)
 MAX_AGE = timedelta(days=30)
-PROFILE = TerrainProfile(REFERENCE, 33.0, 4.2)
+PROFILE = TerrainProfile(REFERENCE, 33.0)
 
 
 def a_context(study_id):
@@ -51,11 +52,18 @@ def test_a_stored_profile_is_read_back_equal(url):
     assert in_study(url, STUDY_A, lambda c: c.get(REFERENCE, MAX_AGE)) == PROFILE
 
 
-def test_a_profile_without_slope_survives_the_round_trip(url):
-    flat = TerrainProfile(REFERENCE, 12.5, None)
-    in_study(url, STUDY_A, lambda c: c.put(flat, NOW))
+def test_a_legacy_payload_with_slope_is_read_as_altitude_only(url):
+    legacy = {"altitude_m": 12.5, "slope_pct": 8.2, "slope_category": "Suave (3–10 %)"}
+    with psycopg.connect(url, autocommit=True) as admin:
+        admin.execute(
+            "INSERT INTO terrain_cache (study_id, reference, payload) VALUES (%s, %s, %s)",
+            (STUDY_A, REFERENCE, Jsonb(legacy)),
+        )
 
-    assert in_study(url, STUDY_A, lambda c: c.get(REFERENCE, MAX_AGE)) == flat
+    stored = in_study(url, STUDY_A, lambda c: c.get(REFERENCE, MAX_AGE))
+
+    assert stored == TerrainProfile(REFERENCE, 12.5)
+    assert stored.to_dict() == {"altitude_m": 12.5}
 
 
 def test_an_unknown_reference_is_absent(url):
@@ -69,8 +77,8 @@ def test_another_study_does_not_see_the_entry(url):
 
 
 def test_each_study_keeps_its_own_entry_for_the_same_reference(url):
-    in_study(url, STUDY_A, lambda c: c.put(TerrainProfile(REFERENCE, 1.0, 1.0), NOW))
-    in_study(url, STUDY_B, lambda c: c.put(TerrainProfile(REFERENCE, 2.0, 2.0), NOW))
+    in_study(url, STUDY_A, lambda c: c.put(TerrainProfile(REFERENCE, 1.0), NOW))
+    in_study(url, STUDY_B, lambda c: c.put(TerrainProfile(REFERENCE, 2.0), NOW))
 
     assert in_study(url, STUDY_A, lambda c: c.get(REFERENCE, MAX_AGE)).altitude_m == 1.0
     assert in_study(url, STUDY_B, lambda c: c.get(REFERENCE, MAX_AGE)).altitude_m == 2.0
@@ -86,9 +94,9 @@ def test_an_entry_is_valid_for_thirty_days_and_not_a_moment_longer(url):
 
 
 def test_putting_again_replaces_the_entry_and_restarts_its_age(url):
-    in_study(url, STUDY_A, lambda c: c.put(TerrainProfile(REFERENCE, 1.0, 1.0), NOW))
+    in_study(url, STUDY_A, lambda c: c.put(TerrainProfile(REFERENCE, 1.0), NOW))
     later = NOW + timedelta(days=40)
-    in_study(url, STUDY_A, lambda c: c.put(TerrainProfile(REFERENCE, 2.0, 2.0), later), later)
+    in_study(url, STUDY_A, lambda c: c.put(TerrainProfile(REFERENCE, 2.0), later), later)
 
     stored = in_study(url, STUDY_A, lambda c: c.get(REFERENCE, MAX_AGE), later)
     assert stored.altitude_m == 2.0

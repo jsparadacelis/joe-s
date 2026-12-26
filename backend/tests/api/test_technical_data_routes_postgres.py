@@ -13,16 +13,23 @@ from backend.app.api.dependencies import (
     get_settings,
     plot_gateway,
     pv_gateway,
+    relief_gateway,
 )
 from backend.app.api.main import create_app
-from backend.app.external_data.domain.errors import CadastreUnavailable, ExternalServiceUnavailable
+from backend.app.external_data.domain.errors import (
+    CadastreUnavailable,
+    ExternalServiceUnavailable,
+    ReliefUnavailable,
+)
 from backend.app.external_data.domain.ports import (
     CadastreGateway,
     ElevationGateway,
     PlotGateway,
     PvGateway,
+    ReliefGateway,
 )
 from backend.app.external_data.domain.pv import PvYield
+from backend.app.external_data.domain.relief import ElevationGrid
 from backend.app.shared.config import Settings
 from backend.app.technical_data.domain.catalog import CATALOG
 from backend.tests.external_data.domain.test_cadastral_property import REFERENCE, a_property
@@ -60,21 +67,28 @@ def gateway():
     return stub
 
 
+def _flat_relief(window):
+    columns, rows = window.grid_size
+    return ElevationGrid(columns, rows, tuple(0.0 for _ in range(columns * rows)))
+
+
 @pytest.fixture
 def external(gateway):
-    """The plot, elevation and PV services, simulated: nothing here reaches the real ones."""
+    """The plot, elevation, relief and PV services, simulated: nothing reaches the real ones."""
     plots = create_autospec(PlotGateway, spec_set=True, instance=True)
     plots.fetch.return_value = _plot_from_metres(TRIANGLE)  # 2,700 m²
     elevations = create_autospec(ElevationGateway, spec_set=True, instance=True)
-    elevations.fetch.return_value = [100.0, 103.0, 95.0]  # 5 m over 50 m: 10 %
+    elevations.fetch.return_value = [100.0]
+    relief = create_autospec(ReliefGateway, spec_set=True, instance=True)
+    relief.fetch.side_effect = _flat_relief
     pv = create_autospec(PvGateway, spec_set=True, instance=True)
     pv.fetch.side_effect = lambda location: PvYield(location, 1617.61, 35.0, -3.0)
-    return plots, elevations, pv
+    return plots, elevations, relief, pv
 
 
 @pytest.fixture
 def client_for(url, gateway, external):
-    plots, elevations, pv = external
+    plots, elevations, relief, pv = external
 
     def make(study_id=STUDY_A, role="project_director"):
         settings = Settings(_env_file=None, database_url=url, dev_study_id=study_id, dev_role=role)
@@ -83,6 +97,7 @@ def client_for(url, gateway, external):
         app.dependency_overrides[cadastre_gateway] = lambda: gateway
         app.dependency_overrides[plot_gateway] = lambda: plots
         app.dependency_overrides[elevation_gateway] = lambda: elevations
+        app.dependency_overrides[relief_gateway] = lambda: relief
         app.dependency_overrides[pv_gateway] = lambda: pv
         return TestClient(app)
 
@@ -291,8 +306,8 @@ def test_a_refresh_fills_the_data_of_every_origin_and_audits_them(client_for, ur
     expected = {
         "polygonPlotArea": ("2700", "inspire"),
         "altitude": ("100", "open_meteo"),
-        "slope": ("10", "calculated"),
-        "slopeType": ("Moderada (10–20 %)", "calculated"),
+        "slope": ("0", "ign"),
+        "slopeType": ("Llana (< 3 %)", "calculated"),
         "pvProduction": ("1618", "pvgis"),
     }
     for field_id, (value, source) in expected.items():
@@ -302,7 +317,7 @@ def test_a_refresh_fills_the_data_of_every_origin_and_audits_them(client_for, ur
 
 
 def test_a_source_down_saves_the_rest_and_reports_it(client_for, external, url):
-    _, elevations, _ = external
+    _, elevations, _, _ = external
     elevations.fetch.side_effect = ExternalServiceUnavailable()
     client = client_for()
 
@@ -312,23 +327,41 @@ def test_a_source_down_saves_the_rest_and_reports_it(client_for, external, url):
     assert response.status_code == 200 and body["unavailable"] == ["open_meteo"]
     assert datum(body, "builtArea")["value"] == "308"
     assert datum(body, "pvProduction")["value"] == "1618"
-    assert all(datum(body, f)["value"] == "" for f in ("altitude", "slope", "slopeType"))
+    assert datum(body, "altitude")["value"] == ""
+    assert datum(body, "slope")["value"] == "0"
+    assert datum(body, "slopeType")["value"] == "Llana (< 3 %)"
     stored = client.get(URL).json()
     assert datum(stored, "polygonPlotArea")["value"] == "2700"
     assert audit(url)[0][4]["unavailable"] == ["open_meteo"]
 
 
+def test_relief_down_saves_altitude_and_reports_only_ign_relief(client_for, external, url):
+    _, _, relief, _ = external
+    relief.fetch.side_effect = ReliefUnavailable()
+    client = client_for()
+
+    response = client.post(f"{URL}/refresh", json={"cadastral_reference": REFERENCE})
+
+    body = response.json()
+    assert response.status_code == 200 and body["unavailable"] == ["ign_relief"]
+    assert datum(body, "altitude")["value"] == "100"
+    assert datum(body, "slope")["value"] == ""
+    assert datum(body, "slopeType")["value"] == ""
+    assert datum(body, "pvProduction")["value"] == "1618"
+    assert audit(url)[0][4]["unavailable"] == ["ign_relief"]
+
+
 def test_a_later_refresh_fills_what_was_unavailable_and_keeps_edits_and_verification(
     client_for, external
 ):
-    _, elevations, _ = external
+    _, elevations, _, _ = external
     elevations.fetch.side_effect = ExternalServiceUnavailable()
     client = client_for()
     client.post(f"{URL}/refresh", json={"cadastral_reference": REFERENCE})
     client.put(f"{URL}/pvProduction", json={"value": "1700"})
     client.post(f"{URL}/pvProduction/verify")
     elevations.fetch.side_effect = None
-    elevations.fetch.return_value = [100.0, 103.0, 95.0]
+    elevations.fetch.return_value = [100.0]
 
     body = client.post(f"{URL}/refresh", json={"cadastral_reference": REFERENCE}).json()
 
@@ -341,14 +374,15 @@ def test_a_later_refresh_fills_what_was_unavailable_and_keeps_edits_and_verifica
 def test_the_plot_down_reports_the_three_origins_and_saves_the_catastro(client_for, external):
     from backend.app.external_data.domain.errors import PlotNotFound
 
-    plots, elevations, pv = external
+    plots, elevations, relief, pv = external
     plots.fetch.side_effect = PlotNotFound()
 
     body = client_for().post(f"{URL}/refresh", json={"cadastral_reference": REFERENCE}).json()
 
-    assert body["unavailable"] == ["inspire", "open_meteo", "pvgis"]
+    assert body["unavailable"] == ["inspire", "open_meteo", "ign_relief", "pvgis"]
     assert datum(body, "builtArea")["value"] == "308"
     elevations.fetch.assert_not_called()
+    relief.fetch.assert_not_called()
     pv.fetch.assert_not_called()
 
 
@@ -356,13 +390,13 @@ def test_no_connection_is_held_while_the_external_services_answer(url, gateway, 
     """Pool of one: while Open-Meteo waits, another request of the same study completes."""
     import threading
 
-    _, elevations, _ = external
+    _, elevations, _, _ = external
     entered, release = threading.Event(), threading.Event()
 
     def slow(positions):
         entered.set()
         assert release.wait(timeout=20)
-        return [100.0, 103.0, 95.0]
+        return [100.0]
 
     elevations.fetch.side_effect = slow
     from backend.app.shared.db import close_pools, open_pool
@@ -377,7 +411,8 @@ def test_no_connection_is_held_while_the_external_services_answer(url, gateway, 
         app.dependency_overrides[cadastre_gateway] = lambda: gateway
         app.dependency_overrides[plot_gateway] = lambda: external[0]
         app.dependency_overrides[elevation_gateway] = lambda: elevations
-        app.dependency_overrides[pv_gateway] = lambda: external[2]
+        app.dependency_overrides[relief_gateway] = lambda: external[2]
+        app.dependency_overrides[pv_gateway] = lambda: external[3]
         client = TestClient(app)
         results = []
         worker = threading.Thread(

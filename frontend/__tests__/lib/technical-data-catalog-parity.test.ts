@@ -6,6 +6,7 @@ interface CatalogCase {
   id: string;
   group: string;
   type: string;
+  source: string;
   unit: string | null;
   options: string[] | null;
 }
@@ -27,6 +28,7 @@ describe("technical data catalog parity with the server", () => {
       id: definition.id,
       group: definition.group,
       type: definition.type,
+      source: definition.source,
       unit: definition.unit ?? null,
       options: definition.options ? [...definition.options] : null,
     }).toEqual(shared);

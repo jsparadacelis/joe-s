@@ -14,6 +14,7 @@ from backend.app.external_data.infrastructure.http_elevation_gateway import (
 from backend.tests.external_data.infrastructure.recorded import fixture
 
 POSITIONS = [(0.03943209, 38.64023416), (0.039617, 38.639844), (0.038965, 38.64042)]
+MULTI_OK = json.dumps({"elevation": [45.0, 29.0, 33.0]}).encode()
 JSON_HEADERS = {"content-type": "application/json; charset=utf-8"}
 
 
@@ -23,8 +24,10 @@ class Service:
         self.answers = list(answers) or [self.ok()]
 
     @staticmethod
-    def ok(name="open_meteo_ok.json", status=200):
-        return httpx.Response(status, content=fixture(name), headers=JSON_HEADERS)
+    def ok(name="open_meteo_ok.json", status=200, content=None):
+        return httpx.Response(
+            status, content=fixture(name) if content is None else content, headers=JSON_HEADERS
+        )
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -39,7 +42,7 @@ def gateway(service: Service) -> HttpElevationGateway:
 
 
 def test_one_get_with_comma_separated_latitudes_then_longitudes_in_order():
-    service = Service()
+    service = Service(Service.ok(content=MULTI_OK))
 
     elevations = gateway(service).fetch(POSITIONS)
 
@@ -111,7 +114,7 @@ def test_a_400_with_error_true_is_unavailable_and_is_not_retried():
 
 
 def test_a_5xx_is_retried_once_and_a_good_second_answer_is_used():
-    service = Service(httpx.Response(503), Service.ok())
+    service = Service(httpx.Response(503), Service.ok(content=MULTI_OK))
 
     assert gateway(service).fetch(POSITIONS) == [45.0, 29.0, 33.0]
     assert len(service.requests) == 2

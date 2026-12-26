@@ -6,8 +6,14 @@ from unittest.mock import create_autospec
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.api.dependencies import get_settings, pv_unit_of_work, terrain_unit_of_work
+from backend.app.api.dependencies import (
+    get_settings,
+    pv_unit_of_work,
+    slope_unit_of_work,
+    terrain_unit_of_work,
+)
 from backend.app.api.main import create_app
+from backend.app.external_data.application.get_plot_slope import GetPlotSlope
 from backend.app.external_data.application.get_pv_yield import GetPvYield
 from backend.app.external_data.application.get_terrain_profile import GetTerrainProfile
 from backend.app.external_data.domain.cadastral_reference import InvalidCadastralReference
@@ -15,16 +21,18 @@ from backend.app.external_data.domain.errors import (
     CadastreUnavailable,
     ExternalServiceUnavailable,
     PlotNotFound,
+    ReliefUnavailable,
 )
 from backend.app.external_data.domain.pv import PvLocation, PvYield
-from backend.app.external_data.domain.terrain import TerrainProfile
+from backend.app.external_data.domain.terrain import PlotSlope, TerrainProfile
 from backend.app.shared.config import Settings
 from backend.tests.api.auth_support import supabase_client
 from backend.tests.external_data.domain.test_plot import PROPERTY_REFERENCE, REFERENCE
 
 TERRAIN = f"/api/cadastre/{PROPERTY_REFERENCE}/terrain"
 PV = f"/api/cadastre/{PROPERTY_REFERENCE}/pv"
-PROFILE = TerrainProfile(REFERENCE, 33.0, 4.2)
+PROFILE = TerrainProfile(REFERENCE, 33.0)
+SLOPE = PlotSlope(REFERENCE, 4.2)
 YIELD = PvYield(PvLocation(38.640, 0.039), 1617.61, 35.0, -3.0)
 
 
@@ -34,12 +42,17 @@ def terrain():
 
 
 @pytest.fixture
+def slope():
+    return create_autospec(GetPlotSlope, spec_set=True, instance=True)
+
+
+@pytest.fixture
 def pv():
     return create_autospec(GetPvYield, spec_set=True, instance=True)
 
 
 @pytest.fixture
-def client(terrain, pv):
+def client(terrain, slope, pv):
     settings = Settings(_env_file=None)
     app = create_app(settings)
     app.dependency_overrides[get_settings] = lambda: settings
@@ -54,14 +67,18 @@ def client(terrain, pv):
         return lambda: fake_unit
 
     app.dependency_overrides[terrain_unit_of_work] = unit(terrain)
+    app.dependency_overrides[slope_unit_of_work] = unit(slope)
     app.dependency_overrides[pv_unit_of_work] = unit(pv)
     test_client = TestClient(app)
     test_client.contexts = contexts
     return test_client
 
 
-def test_terrain_answers_200_with_the_profile_in_english_keys(client, terrain):
+def test_terrain_answers_200_with_altitude_and_the_relief_slope_in_english_keys(
+    client, terrain, slope
+):
     terrain.execute.return_value = PROFILE
+    slope.execute.return_value = SLOPE
 
     response = client.get(TERRAIN)
 
@@ -73,15 +90,42 @@ def test_terrain_answers_200_with_the_profile_in_english_keys(client, terrain):
         "estimated": True,
     }
     terrain.execute.assert_called_once_with(PROPERTY_REFERENCE)
-    assert len(client.contexts) == 1
+    slope.execute.assert_called_once_with(PROPERTY_REFERENCE)
+    assert len(client.contexts) == 2
 
 
-def test_terrain_without_a_slope_says_so_with_nulls(client, terrain):
-    terrain.execute.return_value = TerrainProfile(REFERENCE, 33.0, None)
+def test_terrain_without_a_slope_says_so_with_nulls(client, terrain, slope):
+    terrain.execute.return_value = PROFILE
+    slope.execute.return_value = PlotSlope(REFERENCE, None)
 
     body = client.get(TERRAIN).json()
 
     assert body["slope_pct"] is None and body["slope_category"] is None
+
+
+def test_terrain_combines_each_source_independently(client, terrain, slope):
+    terrain.execute.return_value = PROFILE
+    slope.execute.side_effect = ReliefUnavailable()
+
+    response = client.get(TERRAIN)
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": {
+            "code": "relief_unavailable",
+            "message": "No se pudo obtener el relieve. Puedes seguir sin el visor 3D.",
+        }
+    }
+
+
+def test_terrain_reports_an_altitude_failure_without_asking_for_the_slope(client, terrain, slope):
+    terrain.execute.side_effect = ExternalServiceUnavailable()
+
+    response = client.get(TERRAIN)
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "external_service_unavailable"
+    slope.execute.assert_not_called()
 
 
 def test_pv_answers_200_with_the_yield_and_its_assumptions(client, pv):
@@ -131,7 +175,7 @@ ERRORS = [
 @pytest.mark.parametrize(("error", "status", "code", "message"), ERRORS)
 @pytest.mark.parametrize("path", ["terrain", "pv"])
 def test_errors_use_the_detail_code_message_shape(
-    client, terrain, pv, path, error, status, code, message
+    client, terrain, slope, pv, path, error, status, code, message
 ):
     {"terrain": terrain, "pv": pv}[path].execute.side_effect = error
 

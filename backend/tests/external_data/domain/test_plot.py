@@ -305,38 +305,5 @@ def test_vertices_of_several_polygons_follow_each_exterior_and_skip_holes():
     assert plot.vertices == OUTER[:-1] + SECOND[:-1]
 
 
-def test_the_farthest_vertices_come_first_with_their_distance_to_the_centroid_in_metres():
-    plot = _plot_from_metres(TRIANGLE)
-
-    (first, first_m), (second, second_m) = plot.farthest_vertices(2)
-
-    assert first == plot.vertices[1] and first_m == pytest.approx(63.246, abs=0.01)
-    assert second == plot.vertices[2] and second_m == pytest.approx(50.0, abs=0.01)
-
-
-def test_asking_for_more_vertices_than_exist_returns_them_all():
-    assert len(_plot_from_metres(TRIANGLE).farthest_vertices(10)) == 3
-
-
-def test_equally_far_vertices_keep_their_order_in_the_outline():
-    plot = a_plot()  # a square: the four corners are equally far from the centre
-
-    assert [v for v, _ in plot.farthest_vertices(2)] == list(plot.vertices[:2])
-
-
-def test_a_repeated_vertex_is_counted_once():
-    ring = [(0, 0), (90, 0), (90, 0), (0, 60)]
-
-    assert len(_plot_from_metres(ring).farthest_vertices(10)) == 3
-
-
-def test_the_distance_between_two_positions_is_horizontal_metres():
-    plot = _plot_from_metres(TRIANGLE)
-
-    assert plot.horizontal_distance_m(plot.vertices[0], plot.vertices[1]) == pytest.approx(
-        90.0, abs=0.01
-    )
-
-
 def test_the_utm_zone_of_a_plot_is_public_and_follows_its_centre():
     assert a_plot().utm_zone == 30

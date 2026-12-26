@@ -254,8 +254,10 @@ describe("ReliefViewer · readings and notices", () => {
     expect(screen.queryByText("Parcela mayor que la ventana: se muestra centrada en su centroide.")).not.toBeInTheDocument();
     expect(screen.getByText("Altitud en la parte visible")).toBeInTheDocument();
     expect(screen.getByText("Desnivel de la parte visible")).toBeInTheDocument();
+    expect(screen.getByText("Pendiente media de la parte visible")).toBeInTheDocument();
     expect(screen.queryByText("Altitud en la parcela")).not.toBeInTheDocument();
     expect(screen.queryByText("Desnivel")).not.toBeInTheDocument();
+    expect(screen.queryByText("Pendiente media")).not.toBeInTheDocument();
   });
 
   it("still shows the indicative notice with both clipping notices", async () => {

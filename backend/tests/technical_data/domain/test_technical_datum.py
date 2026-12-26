@@ -160,3 +160,15 @@ class TestRefreshed:
             Source.CATASTRO,
             False,
         )
+
+
+def test_an_edited_legacy_datum_learns_where_its_new_original_comes_from():
+    """An old 90 m slope (`calculated`) edited by a person: 'query again' brings an IGN original,
+    so restoring it must not present the new value as the old estimate."""
+    legacy = TechnicalDatum("slope", "34,6", Source.CALCULATED, original="34,6")
+
+    queried = legacy.edit("12").refreshed("23,7")
+
+    assert (queried.value, queried.original, queried.source) == ("12", "23,7", Source.IGN)
+    assert queried.restore().value == "23,7"
+    assert queried.restore().source is Source.IGN

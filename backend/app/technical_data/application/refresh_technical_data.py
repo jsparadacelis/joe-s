@@ -21,9 +21,10 @@ from backend.app.access.domain.ports import ProjectRoleReader
 from backend.app.audit.domain.ports import AuditLog
 from backend.app.external_data.application.get_cadastral_property import GetCadastralProperty
 from backend.app.external_data.application.get_plot_geometry import GetPlotGeometry
+from backend.app.external_data.application.get_plot_slope import GetPlotSlope
 from backend.app.external_data.application.get_pv_yield import GetPvYield
 from backend.app.external_data.application.get_terrain_profile import GetTerrainProfile
-from backend.app.external_data.domain.errors import CadastreError
+from backend.app.external_data.domain.errors import CadastreError, ReliefUnavailable
 from backend.app.study.domain.context import RequestContext
 from backend.app.technical_data.application.cadastral_mapping import CADASTRE_FIELDS, map_property
 from backend.app.technical_data.application.common import (
@@ -33,11 +34,13 @@ from backend.app.technical_data.application.common import (
     clip,
 )
 from backend.app.technical_data.application.external_mapping import (
+    IGN_RELIEF_FIELDS,
     INSPIRE_FIELDS,
     OPEN_METEO_FIELDS,
     PVGIS_FIELDS,
     map_plot,
     map_pv,
+    map_slope,
     map_terrain,
 )
 from backend.app.technical_data.domain.ports import (
@@ -89,8 +92,8 @@ class ExternalAnswers:
 
 
 class RefreshTechnicalData:
-    """`get_plot`, `get_terrain` and `get_pv` are the origins beyond the Catastro; an origin
-    that is not given is simply not queried."""
+    """`get_plot`, `get_terrain`, `get_slope` and `get_pv` are the origins beyond the Catastro;
+    an origin that is not given is simply not queried."""
 
     def __init__(
         self,
@@ -100,6 +103,7 @@ class RefreshTechnicalData:
         *,
         get_plot: GetPlotGeometry | None = None,
         get_terrain: GetTerrainProfile | None = None,
+        get_slope: GetPlotSlope | None = None,
         get_pv: GetPvYield | None = None,
     ) -> None:
         self._get_property = get_property
@@ -107,6 +111,7 @@ class RefreshTechnicalData:
         self._clock = clock
         self._get_plot = get_plot
         self._get_terrain = get_terrain
+        self._get_slope = get_slope
         self._get_pv = get_pv
 
     def execute(
@@ -166,9 +171,9 @@ class RefreshTechnicalData:
         )
 
     def _query_external(self, reference: str) -> ExternalAnswers:
-        """Ask each origin on its own: one that fails costs only its own data. Terrain and PV
-        need the plot's outline, so when INSPIRE fails they are reported unavailable without
-        asking again (the same slow call would only be repeated)."""
+        """Ask each origin on its own: one that fails costs only its own data. Terrain, slope
+        and PV need the plot's outline, so when INSPIRE fails they are reported unavailable
+        without asking again (the same slow call would only be repeated)."""
         steps = []
         if self._get_plot is not None:
             steps.append(
@@ -180,6 +185,14 @@ class RefreshTechnicalData:
                     "open_meteo",
                     OPEN_METEO_FIELDS,
                     lambda: map_terrain(self._get_terrain.execute(reference)),
+                )
+            )
+        if self._get_slope is not None:
+            steps.append(
+                (
+                    "ign_relief",
+                    IGN_RELIEF_FIELDS,
+                    lambda: map_slope(self._get_slope.execute(reference)),
                 )
             )
         if self._get_pv is not None:
@@ -194,7 +207,7 @@ class RefreshTechnicalData:
                 continue
             try:
                 values.update(query())
-            except CadastreError:
+            except (CadastreError, ReliefUnavailable):
                 unavailable.append(origin)
                 outline_missing = outline_missing or origin == "inspire"
             else:

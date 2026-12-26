@@ -8,6 +8,7 @@ import pytest
 from backend.app.access.domain.project_roles import ProjectRole
 from backend.app.external_data.application.get_cadastral_property import GetCadastralProperty
 from backend.app.external_data.application.get_plot_geometry import GetPlotGeometry
+from backend.app.external_data.application.get_plot_slope import GetPlotSlope
 from backend.app.external_data.application.get_pv_yield import GetPvYield
 from backend.app.external_data.application.get_terrain_profile import (
     GetTerrainProfile,
@@ -18,9 +19,10 @@ from backend.app.external_data.domain.errors import (
     CadastreUnavailable,
     ExternalServiceUnavailable,
     PlotNotFound,
+    ReliefUnavailable,
 )
 from backend.app.external_data.domain.pv import PvLocation, PvYield
-from backend.app.external_data.domain.terrain import TerrainProfile
+from backend.app.external_data.domain.terrain import PlotSlope, TerrainProfile
 from backend.app.lifecycle.domain.errors import NoAuthority
 from backend.app.technical_data.application.common import TechnicalDataResult
 from backend.app.technical_data.application.refresh_technical_data import (
@@ -240,7 +242,14 @@ def get_plot():
 @pytest.fixture
 def get_terrain():
     stub = create_autospec(GetTerrainProfile, spec_set=True, instance=True)
-    stub.execute.return_value = TerrainProfile(PLOT_REFERENCE, 33.0, 4.2)
+    stub.execute.return_value = TerrainProfile(PLOT_REFERENCE, 33.0)
+    return stub
+
+
+@pytest.fixture
+def get_slope():
+    stub = create_autospec(GetPlotSlope, spec_set=True, instance=True)
+    stub.execute.return_value = PlotSlope(PLOT_REFERENCE, 4.2)
     return stub
 
 
@@ -252,13 +261,14 @@ def get_pv():
 
 
 @pytest.fixture
-def refresh_all(get_property, get_plot, get_terrain, get_pv, sessions):
+def refresh_all(get_property, get_plot, get_terrain, get_slope, get_pv, sessions):
     use_case = RefreshTechnicalData(
         get_property,
         sessions,
         clock=lambda: NOW,
         get_plot=get_plot,
         get_terrain=get_terrain,
+        get_slope=get_slope,
         get_pv=get_pv,
     )
     return lambda raw=REFERENCE: use_case.execute(a_context(), "PRY-T-001", raw)
@@ -277,7 +287,7 @@ def test_fills_the_external_data_with_their_origins(refresh_all, data):
     expected = {
         "polygonPlotArea": ("2700", Source.INSPIRE),
         "altitude": ("33", Source.OPEN_METEO),
-        "slope": ("4,2", Source.CALCULATED),
+        "slope": ("4,2", Source.IGN),
         "slopeType": ("Suave (3–10 %)", Source.CALCULATED),
         "pvProduction": ("1618", Source.PVGIS),
     }
@@ -290,30 +300,31 @@ def test_fills_the_external_data_with_their_origins(refresh_all, data):
 
 
 def test_the_services_are_asked_for_the_normalized_reference_the_catastro_returned(
-    refresh_all, get_property, get_plot, get_terrain, get_pv, data
+    refresh_all, get_property, get_plot, get_terrain, get_slope, get_pv, data
 ):
     data.load.return_value = a_sheet()
     get_property.execute.return_value = a_property()
 
     refresh_all(" 9872023vh5797s 0001wx ")
 
-    for service in (get_plot, get_terrain, get_pv):
+    for service in (get_plot, get_terrain, get_slope, get_pv):
         service.execute.assert_called_once_with(REFERENCE)
 
 
 @pytest.mark.parametrize(
     ("failing", "unavailable", "untouched"),
     [
-        ("terrain", ("open_meteo",), {"altitude", "slope", "slopeType"}),
+        ("terrain", ("open_meteo",), {"altitude"}),
+        ("slope", ("ign_relief",), {"slope", "slopeType"}),
         ("pv", ("pvgis",), {"pvProduction"}),
     ],
 )
 def test_one_source_down_saves_the_catastro_and_the_other_sources(
-    refresh_all, get_terrain, get_pv, data, failing, unavailable, untouched
+    refresh_all, get_terrain, get_slope, get_pv, data, failing, unavailable, untouched
 ):
     previous = [a_row(field_id, "7", source=Source.CATASTRO) for field_id in untouched]
     data.load.return_value = a_sheet(*previous)
-    {"terrain": get_terrain, "pv": get_pv}[
+    {"terrain": get_terrain, "slope": get_slope, "pv": get_pv}[
         failing
     ].execute.side_effect = ExternalServiceUnavailable()
 
@@ -331,17 +342,32 @@ def test_one_source_down_saves_the_catastro_and_the_other_sources(
     data.record_query.assert_called_once_with("project-1", REFERENCE, NOW)
 
 
+def test_unavailable_relief_only_loses_the_slope(refresh_all, get_slope, data):
+    data.load.return_value = a_sheet()
+    get_slope.execute.side_effect = ReliefUnavailable()
+
+    result = refresh_all()
+
+    assert result.error is None
+    assert result.unavailable == ("ign_relief",)
+    assert result.unmapped == ()
+    assert result.sheet.get("altitude").value == "33"
+    assert result.sheet.get("slope").value == ""
+    assert result.sheet.get("pvProduction").value == "1618"
+
+
 @pytest.mark.parametrize("error", [PlotNotFound(), CadastreUnavailable()])
 def test_the_plot_down_also_leaves_what_needs_its_outline_unavailable(
-    refresh_all, get_plot, get_terrain, get_pv, data, error
+    refresh_all, get_plot, get_terrain, get_slope, get_pv, data, error
 ):
     data.load.return_value = a_sheet()
     get_plot.execute.side_effect = error
 
     result = refresh_all()
 
-    assert result.unavailable == ("inspire", "open_meteo", "pvgis")
+    assert result.unavailable == ("inspire", "open_meteo", "ign_relief", "pvgis")
     get_terrain.execute.assert_not_called()  # it would ask the plot again, and wait again
+    get_slope.execute.assert_not_called()
     get_pv.execute.assert_not_called()
     assert saved_ids(data) == {
         "address",
@@ -357,15 +383,16 @@ def test_the_plot_down_also_leaves_what_needs_its_outline_unavailable(
 
 
 def test_every_source_down_still_saves_the_catastro(
-    refresh_all, get_plot, get_terrain, get_pv, data, audit_log
+    refresh_all, get_plot, get_terrain, get_slope, get_pv, data, audit_log
 ):
     data.load.return_value = a_sheet()
     get_terrain.execute.side_effect = ExternalServiceUnavailable()
+    get_slope.execute.side_effect = ReliefUnavailable()
     get_pv.execute.side_effect = ExternalServiceUnavailable()
 
     result = refresh_all()
 
-    assert result.unavailable == ("open_meteo", "pvgis")
+    assert result.unavailable == ("open_meteo", "ign_relief", "pvgis")
     assert saved_ids(data) == {"address", "municipality", "propertyClass", "use", "year"} | {
         "builtArea",
         "cadastralPlotArea",
@@ -373,7 +400,7 @@ def test_every_source_down_still_saves_the_catastro(
         "polygonPlotArea",
     }
     (event,) = ok_events(audit_log)
-    assert event.new_value["unavailable"] == ["open_meteo", "pvgis"]
+    assert event.new_value["unavailable"] == ["open_meteo", "ign_relief", "pvgis"]
 
 
 def test_an_edited_external_datum_keeps_the_persons_value_and_verification(refresh_all, data):
@@ -448,10 +475,10 @@ def test_manual_planning_data_are_still_untouched(refresh_all, data):
 
 
 def test_a_plot_without_a_slope_reports_slope_and_its_type_as_unmapped(
-    refresh_all, get_terrain, data
+    refresh_all, get_slope, data
 ):
     data.load.return_value = a_sheet()
-    get_terrain.execute.return_value = TerrainProfile(PLOT_REFERENCE, 33.0, None)
+    get_slope.execute.return_value = PlotSlope(PLOT_REFERENCE, None)
 
     result = refresh_all()
 
@@ -460,11 +487,9 @@ def test_a_plot_without_a_slope_reports_slope_and_its_type_as_unmapped(
     assert result.sheet.get("altitude").value == "33"
 
 
-def test_a_value_that_does_not_fit_its_field_is_unmapped_not_written(
-    refresh_all, get_terrain, data
-):
+def test_a_value_that_does_not_fit_its_field_is_unmapped_not_written(refresh_all, get_slope, data):
     data.load.return_value = a_sheet()
-    get_terrain.execute.return_value = TerrainProfile(PLOT_REFERENCE, 33.0, 140.0)  # > 100 %
+    get_slope.execute.return_value = PlotSlope(PLOT_REFERENCE, 140.0)  # > 100 %
 
     result = refresh_all()
 
@@ -504,7 +529,7 @@ def test_audits_the_external_changes_and_the_unavailable_sources(
 
 
 def test_nothing_external_is_asked_without_authority_or_in_the_wrong_phase(
-    refresh_all, roles, projects, get_plot, get_terrain, get_pv
+    refresh_all, roles, projects, get_plot, get_terrain, get_slope, get_pv
 ):
     roles.roles_of.return_value = frozenset({ProjectRole.ARCHITECT})
     assert isinstance(refresh_all().error, NoAuthority)
@@ -512,25 +537,25 @@ def test_nothing_external_is_asked_without_authority_or_in_the_wrong_phase(
     projects.find.return_value = a_project(3)
     assert isinstance(refresh_all().error, TechnicalDataNotEditable)
 
-    for service in (get_plot, get_terrain, get_pv):
+    for service in (get_plot, get_terrain, get_slope, get_pv):
         service.execute.assert_not_called()
 
 
 def test_nothing_external_is_asked_when_the_catastro_fails(
-    refresh_all, get_property, get_plot, get_terrain, get_pv, data
+    refresh_all, get_property, get_plot, get_terrain, get_slope, get_pv, data
 ):
     get_property.execute.side_effect = CadastreUnavailable()
 
     with pytest.raises(CadastreUnavailable):
         refresh_all()
 
-    for service in (get_plot, get_terrain, get_pv):
+    for service in (get_plot, get_terrain, get_slope, get_pv):
         service.execute.assert_not_called()
     data.save.assert_not_called()
 
 
 def test_the_external_services_are_called_with_no_unit_of_work_open(
-    refresh_all, get_plot, get_terrain, get_pv, sessions, data
+    refresh_all, get_plot, get_terrain, get_slope, get_pv, sessions, data
 ):
     data.load.return_value = a_sheet()
     seen = []
@@ -543,12 +568,13 @@ def test_the_external_services_are_called_with_no_unit_of_work_open(
         return call
 
     get_plot.execute.side_effect = watching(_plot_from_metres(TRIANGLE))
-    get_terrain.execute.side_effect = watching(TerrainProfile(PLOT_REFERENCE, 33.0, 4.2))
+    get_terrain.execute.side_effect = watching(TerrainProfile(PLOT_REFERENCE, 33.0))
+    get_slope.execute.side_effect = watching(PlotSlope(PLOT_REFERENCE, 4.2))
     get_pv.execute.side_effect = watching(PvYield(PvLocation(38.64, 0.039), 1617.61))
 
     refresh_all()
 
-    assert seen == [(1, 1)] * 3
+    assert seen == [(1, 1)] * 4
     assert sessions.opened.open.call_count == 2
 
 

@@ -9,7 +9,7 @@ import { validateCadastralReference } from "@/lib/cadastral-reference";
 export type DataGroupId = "plot" | "conditions" | "planning";
 export type DatumType = "text" | "number" | "list";
 /** Same ids as the server's `Source` (`backend/app/technical_data/domain/catalog.py`). */
-export type DatumSource = "catastro" | "inspire" | "open_meteo" | "calculated" | "cte" | "ncse" | "pvgis" | "manual";
+export type DatumSource = "catastro" | "inspire" | "open_meteo" | "ign" | "calculated" | "cte" | "ncse" | "pvgis" | "manual";
 
 export interface DataGroup {
   id: DataGroupId;
@@ -80,7 +80,7 @@ export const DEFINITIONS: readonly DatumDefinition[] = [
   { id: "polygonPlotArea", group: "plot", label: "Sup. de parcela (polígono)", type: "number", source: "inspire", origin: "INSPIRE · calculado", unit: "m²" },
   { id: "coords", group: "plot", label: "Coordenadas", type: "text", source: "catastro", origin: "Catastro (CPMRC)" },
   { id: "altitude", group: "plot", label: "Altitud", type: "number", source: "open_meteo", origin: "Open-Meteo", unit: "m" },
-  { id: "slope", group: "plot", label: "Pendiente", type: "number", source: "calculated", origin: "Calculado", unit: "%" },
+  { id: "slope", group: "plot", label: "Pendiente", type: "number", source: "ign", origin: "IGN", unit: "%" },
   { id: "slopeType", group: "plot", label: "Tipo de pendiente", type: "list", source: "calculated", origin: "Calculado", options: SLOPE_TYPES },
   { id: "climateZone", group: "conditions", label: "Zona climática", type: "list", source: "cte", origin: "CTE DB-HE · Anejo B", options: ZONES },
   { id: "seismicAcceleration", group: "conditions", label: "Aceleración sísmica básica", type: "list", source: "ncse", origin: "NCSE-02 · Anejo 1", options: ACCELERATIONS },
@@ -124,6 +124,7 @@ const SOURCE_NAMES: Readonly<Record<string, string>> = {
   catastro: "Catastro",
   inspire: "INSPIRE",
   open_meteo: "Open-Meteo",
+  ign: "IGN",
   calculated: "Calculado",
   cte: "CTE",
   ncse: "NCSE-02",
@@ -140,8 +141,10 @@ export function originLabel(definition: DatumDefinition, datum: TechnicalDatum):
   return SOURCE_NAMES[datum.source] ?? datum.source;
 }
 
-/** The slope comes from a coarse elevation grid (Open-Meteo, ~90 m); its type is derived from it. */
+/** The slope is estimated from the terrain model (IGN 5 m, or the old ~90 m grid); its type is derived from it. */
 const ESTIMATED = new Set(["slope", "slopeType"]);
+/** Automatic slope sources: the current IGN relief and the legacy `calculated` rows (RGB-26). */
+const AUTOMATIC_SLOPE_SOURCES = new Set(["ign", "calculated"]);
 
 /**
  * True for a slope (or slope type) with a value taken as the automatic source gave it.
@@ -150,13 +153,28 @@ const ESTIMATED = new Set(["slope", "slopeType"]);
  */
 export function isEstimate(definition: DatumDefinition, datum: TechnicalDatum, slope?: TechnicalDatum): boolean {
   if (!ESTIMATED.has(definition.id) || datum.value === "" || isEdited(datum)) return false;
-  const cameFromSource = !datum.source || datum.source === definition.source;
+  const cameFromSource = !datum.source || datum.source === definition.source || AUTOMATIC_SLOPE_SOURCES.has(datum.source);
   if (!cameFromSource) return false;
   if (definition.id === "slopeType") return slope !== undefined && isEstimate(SLOPE_DEFINITION, slope);
   return true;
 }
 
 const SLOPE_DEFINITION = DEFINITIONS.find((d) => d.id === "slope")!;
+
+export const IGN_ESTIMATE_NOTE =
+  "Estimación: pendiente media de la parcela con el modelo del terreno del IGN (5 m).";
+export const LEGACY_ESTIMATE_NOTE =
+  "Estimación antigua con una malla de unos 90 m. Vuelve a obtener los datos técnicos para actualizarla.";
+
+/**
+ * Explanation of an estimated slope (or slope type): the current IGN relief, or the legacy
+ * `calculated` rows from the old ~90 m grid. `null` when the datum is not an automatic estimate.
+ */
+export function estimateNote(definition: DatumDefinition, datum: TechnicalDatum, slope?: TechnicalDatum): string | null {
+  if (!isEstimate(definition, datum, slope)) return null;
+  const source = definition.id === "slopeType" ? slope?.source : datum.source;
+  return source === "calculated" ? LEGACY_ESTIMATE_NOTE : IGN_ESTIMATE_NOTE;
+}
 
 /**
  * The catalog category of a slope in %, with the same cuts as the server

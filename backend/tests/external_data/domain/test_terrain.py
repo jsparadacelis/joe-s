@@ -1,4 +1,7 @@
-"""Terrain: sampling points, the slope rule and its categories (limits 3/10/20/35 %)."""
+"""Terrain: the altitude profile (centroid only), the relief slope and its categories.
+
+Slope limits are 3/10/20/35 %.
+"""
 
 import math
 
@@ -7,8 +10,8 @@ import pytest
 from backend.app.external_data.domain.terrain import (
     SLOPE_CATEGORIES,
     InvalidTerrainData,
+    PlotSlope,
     TerrainProfile,
-    estimate_slope_pct,
     profile_from_elevations,
     sampling_positions,
     slope_category,
@@ -50,118 +53,82 @@ def test_a_slope_that_is_not_a_percentage_has_no_category(bad):
         slope_category(bad)
 
 
-# --- the slope rule ---------------------------------------------------------------------------
+# --- sampling and the altitude profile --------------------------------------------------------
 
 
-def test_the_slope_is_the_largest_height_difference_over_its_horizontal_distance():
-    # |103-100| = 3 over 50 m, |95-100| = 5 over 100 m: the 5 m difference wins -> 5 %.
-    assert estimate_slope_pct(100.0, [(103.0, 50.0), (95.0, 100.0)]) == 5.0
-
-
-def test_downhill_and_uphill_count_the_same():
-    assert estimate_slope_pct(100.0, [(90.0, 100.0)]) == estimate_slope_pct(100.0, [(110.0, 100.0)])
-
-
-def test_equal_height_differences_use_the_first_sample():
-    assert estimate_slope_pct(100.0, [(103.0, 50.0), (97.0, 100.0)]) == 6.0
-
-
-def test_the_slope_is_rounded_to_one_decimal():
-    assert estimate_slope_pct(100.0, [(101.0, 3.0)]) == 33.3
-
-
-def test_a_flat_site_has_zero_slope():
-    assert estimate_slope_pct(33.0, [(33.0, 60.0), (33.0, 50.0)]) == 0.0
-
-
-def test_a_sample_at_the_centroid_is_ignored():
-    assert estimate_slope_pct(100.0, [(110.0, 0.0), (101.0, 50.0)]) == 2.0
-
-
-@pytest.mark.parametrize("samples", [[], [(110.0, 0.0)]])
-def test_without_a_sample_away_from_the_centroid_the_slope_is_unknown(samples):
-    assert estimate_slope_pct(100.0, samples) is None
-
-
-# --- sampling and profile ---------------------------------------------------------------------
-
-
-def test_the_sampling_positions_are_the_centroid_then_the_two_farthest_vertices():
+def test_the_only_sampling_position_is_the_centroid():
     plot = _plot_from_metres(TRIANGLE)
 
-    assert sampling_positions(plot) == (
-        plot.centroid,
-        plot.vertices[1],
-        plot.vertices[2],
-    )
+    assert sampling_positions(plot) == (plot.centroid,)
 
 
-def test_a_profile_uses_the_centroid_altitude_and_the_slope_of_the_far_vertices():
+def test_the_profile_uses_only_the_centroid_altitude():
     plot = _plot_from_metres(TRIANGLE)
 
-    profile = profile_from_elevations(plot, [100.0, 103.0, 95.0])  # 3/63.25, 5/50 -> 10.0 %
+    profile = profile_from_elevations(plot, [100.04])
 
-    assert profile == TerrainProfile(REFERENCE, 100.0, 10.0)
-    assert profile.slope_category == "Moderada (10–20 %)"
+    assert profile == TerrainProfile(REFERENCE, 100.0)
 
 
-def test_a_flat_plot_gives_a_zero_slope_profile():
+def test_the_altitude_is_rounded_to_one_decimal():
     plot = _plot_from_metres(TRIANGLE)
 
-    profile = profile_from_elevations(plot, [50.0, 50.0, 50.0])
-
-    assert (profile.altitude_m, profile.slope_pct, profile.slope_category) == (
-        50.0,
-        0.0,
-        SLOPE_CATEGORIES[0],
-    )
+    assert profile_from_elevations(plot, [100.06]).altitude_m == 100.1
 
 
-def test_a_wrong_number_of_elevations_is_rejected():
+@pytest.mark.parametrize("elevations", [[], [100.0, 103.0], [100.0, 103.0, 95.0]])
+def test_a_wrong_number_of_elevations_is_rejected(elevations):
     with pytest.raises(ValueError):
-        profile_from_elevations(_plot_from_metres(TRIANGLE), [100.0, 103.0])
+        profile_from_elevations(_plot_from_metres(TRIANGLE), elevations)
 
 
-# --- the profile ------------------------------------------------------------------------------
+# --- the slope --------------------------------------------------------------------------------
 
 
-def test_a_profile_without_slope_has_no_category_and_says_so():
-    profile = TerrainProfile(REFERENCE, 25.0, None)
-
-    assert profile.slope_category is None
-    assert profile.to_dict() == {
-        "altitude_m": 25.0,
-        "slope_pct": None,
-        "slope_category": None,
-        "estimated": True,
-    }
+def test_a_plot_slope_derives_its_category_from_its_value():
+    assert PlotSlope(REFERENCE, 4.2).slope_category == "Suave (3–10 %)"
 
 
-def test_to_dict_has_the_api_shape_with_english_keys():
-    assert TerrainProfile(REFERENCE, 33.0, 4.2).to_dict() == {
-        "altitude_m": 33.0,
-        "slope_pct": 4.2,
-        "slope_category": "Suave (3–10 %)",
-        "estimated": True,
-    }
-
-
-def test_from_dict_recomputes_the_category_and_ignores_other_keys():
-    stored = {"altitude_m": 33.0, "slope_pct": 22.0, "slope_category": "stale", "x": 1}
-
-    profile = TerrainProfile.from_dict(REFERENCE, stored)
-
-    assert profile == TerrainProfile(REFERENCE, 33.0, 22.0)
-    assert profile.slope_category == "Pronunciada (20–35 %)"
+def test_a_plot_slope_without_a_value_has_no_category():
+    assert PlotSlope(REFERENCE, None).slope_category is None
 
 
 @pytest.mark.parametrize(
     "args",
     [
-        ("SHORT", 1.0, 1.0),
-        (REFERENCE, math.nan, 1.0),
-        (REFERENCE, 1.0, -1.0),
-        (REFERENCE, 1.0, math.inf),
+        ("SHORT", 1.0),
+        (REFERENCE, -0.1),
+        (REFERENCE, math.nan),
+        (REFERENCE, math.inf),
+    ],
+)
+def test_an_invalid_plot_slope_is_rejected(args):
+    with pytest.raises(InvalidTerrainData):
+        PlotSlope(*args)
+
+
+# --- the profile ------------------------------------------------------------------------------
+
+
+def test_to_dict_has_the_altitude_only_in_english_keys():
+    assert TerrainProfile(REFERENCE, 33.0).to_dict() == {"altitude_m": 33.0}
+
+
+def test_from_dict_reads_the_altitude_and_ignores_a_legacy_flat_slope_payload():
+    stored = {"altitude_m": 33.0, "slope_pct": 22.0, "slope_category": "stale", "x": 1}
+
+    profile = TerrainProfile.from_dict(REFERENCE, stored)
+
+    assert profile == TerrainProfile(REFERENCE, 33.0)
+    assert profile.to_dict() == {"altitude_m": 33.0}
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("SHORT", 1.0),
+        (REFERENCE, math.nan),
+        (REFERENCE, math.inf),
     ],
 )
 def test_an_invalid_profile_is_rejected(args):

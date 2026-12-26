@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { StatusChip } from "@/components/ui/StatusChip";
-import { isEdited, isEstimate, originLabel, type TechnicalDatum, type DatumDefinition } from "@/lib/technical-data";
+import { estimateNote, isEdited, isEstimate, originLabel, type TechnicalDatum, type DatumDefinition } from "@/lib/technical-data";
 
 export type DatumRowProps = {
   definition: DatumDefinition;
@@ -22,8 +22,6 @@ export type DatumRowProps = {
   onEditStart: (id: string) => void;
 };
 
-const ESTIMATE_NOTE = "Estimación con una malla de unos 90 m; puede no reflejar parcelas pequeñas.";
-
 const CONTROL =
   "w-full rounded-base border bg-surface px-2.5 py-1.5 text-s text-ink tabular-nums disabled:bg-surface-2 disabled:text-muted";
 
@@ -32,8 +30,9 @@ function DatumRowBase({ definition, datum, slope, disabled, saving, error, onVal
   const edited = isEdited(datum);
   // RGB-28: the datum's real source (a value typed in by hand is «Manual»), not only the catalog's.
   const origin = originLabel(definition, datum);
-  // RGB-26: the automatic slope comes from a coarse grid; say so.
+  // RGB-26: the automatic slope is an estimate from the terrain model; say which one.
   const estimate = isEstimate(definition, datum, slope);
+  const note = estimateNote(definition, datum, slope);
   const controlId = `datum-${id}`;
   const originId = `datum-${id}-origin`;
   const errorId = `datum-${id}-error`;
@@ -155,9 +154,9 @@ function DatumRowBase({ definition, datum, slope, disabled, saving, error, onVal
         </label>
       </div>
 
-      {estimate ? (
+      {note ? (
         <p id={estimateId} className="col-span-2 col-start-2 text-xs text-muted">
-          {ESTIMATE_NOTE}
+          {note}
         </p>
       ) : null}
 
